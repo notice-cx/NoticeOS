@@ -26,7 +26,7 @@ The line below says whether it is over:
 | The line says | What it means |
 |---|---|
 | **Still coming** | The bot made visits on the newest day. The line says how many. |
-| **Almost gone** | The bot still made visits on the newest day, but at most one for every 20 on its largest day. The line has both numbers, such as **3 visits on Jul 4, after 980 on Jun 29**. It has not stopped, and it can grow again. |
+| **Almost gone** | The bot still made visits on the newest day, but at most one for every 20 on its largest day. The line has both numbers, such as **3 visits on Jul 4, after 980 on Jun 29**. It has not stopped, and it can grow again. When Google Analytics lists only part of the newest day, Notice says **Still coming**. |
 | **Stopped** | The bot has been away for at least three finished days, and for longer than it ever paused before. It can come back. |
 | **Too early to tell if it stopped** | The bot is missing, but for too few finished days, or it has paused that long before. |
 | **Not known if it still comes** | Google Analytics may still count it without listing it, or it may go on with another browser version. |
@@ -149,7 +149,7 @@ For visits that come on later days the two answers differ, so that real people a
 
 The other rows are ordinary computers and phones, also those with an old or a hidden browser version, visits from one source, visits to many rarely visited pages, and a busy time. Real people can look just like the bot there, on the same day or a few days later. So when such a bot goes on, its row asks you again.
 
-Visits that your answer does not cover count as unclear. Only those of a busy time stay where they were. The row says how many there are and when the first of them came, and a new answer covers them too. Visits for which [a saved answer has no room](#what-is-saved-with-an-answer) are left out by a new answer too. The row says how many these are, and when they are all that is left, it offers just **Undo**. After **This is a bot** on one of these other rows, fewer than 20 such visits are not mentioned.
+Visits that your answer does not cover count as unclear. Only those of a busy time stay where they were. The row says how many there are and when the first of them came, and a new answer covers them too. When the row has more sources or days than [a saved answer has room for](#what-is-saved-with-an-answer), a new answer leaves some out too. The row says how many visits these are, and when they are all that is left, it offers just **Undo**. After **This is a bot** on one of these other rows, fewer than 20 such visits are not mentioned.
 
 When you answer about the same row again, the new answer decides the visits that the row has now. Your earlier answer still decides the visits that have moved to another row since. **Undo** takes back the new answer, and the earlier one holds again for this row too. When you change your answer before Notice has checked the visits again, the new one takes the place of the earlier one. **Undo** then takes back both. An answer that you gave at an earlier check holds again, and without one the row has no answer.
 

@@ -248,9 +248,9 @@ test('"a bot" does not cover kinds without a number in the saved answer, and "re
   assert.deepEqual([bot, people].map((answer) => decide(many({ k: 160, x: 90, y: 50 }), answer).days), [[[160, 140, 0]], [[0, 0, 300]]]);
   // One has gone and the other has grown, so nobody knows whether these were seen.
   assert.deepEqual(decide(many({ k: 160, y: 40 }), bot).days, [[160, 40, 0]]);
-  // The row says so, and which part of the rest a new answer would leave out as well.
+  // The row says so, and that a new answer has room for all of them.
   const told = (kinds, ...words) => { const { days: [[bots]], row } = decide(many(kinds), ...words); const { outdatedCorrection: { visits, noRoom } = {}, onlyHere } = row('device:many'); return [bots, visits, noRoom, onlyHere]; };
-  assert.deepEqual([told(seen, bot), told({ ...seen, k: 200 }, bot), told({ ...seen, k: 200, x: 0, y: 0 }, bot)], [[160, 40, 40, undefined], [160, 80, 40, undefined], [160, 40, undefined, undefined]]);
+  assert.deepEqual([told(seen, bot), told({ ...seen, k: 200 }, bot), told({ ...seen, k: 200, x: 0, y: 0 }, bot)], [[160, 40, undefined, undefined], [160, 80, undefined, undefined], [160, 40, undefined, undefined]]);
   assert.deepEqual(told(seen, people), [0, undefined, undefined, 40]);
   // An earlier answer that has the numbers still covers them.
   assert.deepEqual(told(seen, whole, bot), [200, undefined, undefined, undefined]);

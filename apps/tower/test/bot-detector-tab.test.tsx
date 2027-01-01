@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { Toaster, toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { applyBotCorrections, type BotMark, type BotReport } from "@noticeos/contract/bot-detector";
+import { applyBotCorrections, botAnswer as seenAnswer, type BotMark, type BotReport } from "@noticeos/contract/bot-detector";
 import type { AssetDetailPayload } from "@shared/asset-detail";
 import type { AssetDetailFor } from "@shared/asset-detail-views";
 import { botAnswerKey, botCode, botCorrections, botDecisionKey, botMarkNote, readBotSeries, writeBotSeries } from "@noticeos/contract/bot-corrections";
@@ -863,36 +863,50 @@ describe("an answer about visits that are in another row now", () => {
     expect(row(unclear.name)).toHaveTextContent(/The numbers on this page follow this answer\. If 1,200 of these visits come into another row later, it does not cover them there/);
   });
 
-  it("says what a saved answer has no room for, and does not ask for it again", () => {
+  it("asks again about visits that a saved answer had no room for, when a new one has room", () => {
     const at = "2026-07-04T10:00:00.000Z";
     const key = botDecisionKey(crowd.id);
     const [last] = crowd.days.slice(-1);
     const left = crowd.visits - last!.extra;
     const note = botMarkNote({ from: crowd.from, to: crowd.to, busiest: 1, engaged: null, version: null, spread: null, shown: [last!.extra], kinds: [], rest: [last!.extra], unnamed: crowd.visits });
     open(detail(site, { decisions: [{ kind: "finding", key, status: "marked", decidedAt: at, updatedAt: at, note } as never] }));
-    expect(row(crowd.title)).toHaveTextContent(`It does not cover ${left.toLocaleString("en-US")} visits, the first on Jun 15: a saved answer has no room for them.`);
+    expect(row(crowd.title)).toHaveTextContent(`It does not cover ${left.toLocaleString("en-US")} visits, the first on Jun 15: they can be others than the visits you saw. A new answer covers them too.`);
     expect(row(crowd.title)).toHaveTextContent(`If ${crowd.visits.toLocaleString("en-US")} of these visits come into another row later, it does not cover them there: the saved answer does not have a number for every kind of device, source and page in this row.`);
-    expect(row(crowd.title)).not.toHaveTextContent("A new answer covers them too");
-    expect(within(row(crowd.title)).getAllByRole("button").map((button) => button.textContent)).toEqual(["", "Undo"]);
+    expect(within(row(crowd.title)).getAllByRole("button").map((button) => button.textContent)).toEqual(["", "This is a bot", "Undo"]);
   });
 
-  it("tells the visits that a saved answer has no room for from those that a new one covers", () => {
-    // A row with three kinds, and an answer that has a number for the first one only.
-    const shared = structuredClone(site);
-    const group = shared.groups.find(({ id }) => id === unclear.id)!;
-    const [first, second, third] = ["one", "two", "three"].map(botCode);
-    const shares = group.days.map(({ visits }) => [visits - 20, 12, 8]);
-    group.kinds = [first, second, third].map((code, index) => ({ code: code!, visits: writeBotSeries(shares.map((visits) => visits[index]!)) }));
-    const seen = (cut: number) => stored({ id: group.id, at: SOUP.at }, "marked", 0, { from: group.firstSeen, to: group.lastSeen, shown: shares.map(([visits]) => visits! - cut + 20),
-      kinds: [{ code: first!, shown: shares.map(([visits]) => visits! - cut) }, { code: second! }, { code: third! }] });
-    const noRoom = 20 * group.days.length;
-    open(detail(shared, { decisions: [seen(0)] }));
+  it("tells the visits that no answer has room for from those that a new one covers", () => {
+    // Eighty sources, more than a saved answer can have a number for.
+    const wide = (fewer = 0) => {
+      const shared = structuredClone(site);
+      const group = shared.groups.find(({ id }) => id === unclear.id)!;
+      const sources = Array.from({ length: 80 }, (_, source) => group.days.map((_, day) => 11 + ((day + source) % 7)));
+      const visits = group.days.map((_, day) => sources.reduce((sum, source) => sum + source[day]!, 1000 - fewer));
+      group.days = group.days.map((day, index) => ({ ...day, visits: visits[index]! }));
+      group.visits = visits.reduce((sum, count) => sum + count, 0);
+      group.kinds = [visits.map((count, day) => count - sources.reduce((sum, source) => sum + source[day]!, 0)), ...sources].map((shown, source) => ({ code: botCode(`source ${source}`), visits: writeBotSeries(shown) }));
+      return { shared, group };
+    };
+    const saved = (seen: BotReport) => {
+      const given = seenAnswer(seen, seen, unclear.id, "bot");
+      if (!("mark" in given)) throw new Error("no such row");
+      return { kind: "finding", key: botDecisionKey(unclear.id), status: "marked", decidedAt: SOUP.at, updatedAt: SOUP.at, note: botMarkNote(given.mark) } as never;
+    };
+    const { shared, group } = wide();
+    const decision = saved(shared);
+    const unnumbered = botCorrections([decision])[0]!.mark!.kinds!.filter(({ shown }) => !shown).map(({ code }) => code);
+    expect(unnumbered.length).toBeGreaterThan(20);
+    const noRoom = group.kinds!.filter(({ code }) => unnumbered.includes(code)).flatMap(({ visits }) => readBotSeries(visits)!).reduce((sum, count) => sum + count, 0);
+    open(detail(shared, { decisions: [decision] }));
     expect(row(group.name)).toHaveTextContent(`It does not cover ${noRoom.toLocaleString("en-US")} visits, the first on ${formatSeriesDate(group.firstSeen)}: a saved answer has no room for them, so they count as unclear.`);
-    expect(within(row(group.name)).getAllByRole("button").map((button) => button.textContent)).not.toContain("This is a bot");
+    expect(row(group.name)).not.toHaveTextContent("A new answer covers them too");
+    const buttons = () => within(row(group.name)).getAllByRole("button").map((button) => button.textContent);
+    expect(buttons()).not.toContain("This is a bot");
     cleanup();
-    open(detail(shared, { decisions: [seen(5)] }));
-    expect(row(group.name)).toHaveTextContent(`It does not cover ${(25 * group.days.length).toLocaleString("en-US")} visits, the first on ${formatSeriesDate(group.firstSeen)}, so they count as unclear. A saved answer has no room for ${noRoom.toLocaleString("en-US")} of them. The rest can be others than the visits you saw, and a new answer covers those.`);
-    for (const ask of ["These are real people", "This is a bot"]) expect(within(row(group.name)).getByRole("button", { name: `${ask}: ${group.name}` })).toBeInTheDocument();
+    // The largest source has five more visits a day now.
+    open(detail(shared, { decisions: [saved(wide(5).shared)] }));
+    expect(row(group.name)).toHaveTextContent(`It does not cover ${(noRoom + 5 * group.days.length).toLocaleString("en-US")} visits, the first on ${formatSeriesDate(group.firstSeen)}, so they count as unclear. A saved answer has no room for ${noRoom.toLocaleString("en-US")} of them. The rest can be others than the visits you saw, and a new answer covers those.`);
+    expect(buttons()).toEqual(expect.arrayContaining(["These are real people", "This is a bot"]));
   });
 
   it("lets a person take back an answer whose saved days the row does not have any more", async () => {

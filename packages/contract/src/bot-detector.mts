@@ -106,8 +106,8 @@ export interface OutdatedCorrection {
   /** The first day it does not cover, and the visits of all such days. */
   from: string;
   visits: number;
-  /** So many of these visits had no room in the stored answer. A new one would leave them
-   * out too. Absent when none. */
+  /** So many of these visits a new answer would leave out too, because the store has no
+   * room for them. Absent when none. */
   noRoom?: number;
 }
 
@@ -1106,7 +1106,18 @@ interface Word {
   more: Pick<BotGroup, 'outdatedCorrection' | 'earlierAnswers' | 'onlyHere' | 'answeredAs'>;
 }
 
-function wordOn({ row, on, taken, held, heldOn: heldIn }: Place, answers: readonly Answer[]): Word {
+/** As many of the visits of these days as no answer decides and a new one would leave
+ * out too, because they do not fit into its note. */
+function withoutRoom({ row, on }: Pick<Place, 'row' | 'on'>, { verdict, ...own }: Answer, dates: readonly string[], report: BotReport): number {
+  const whole = markOf(row, report, verdict);
+  if (!whole) return 0;
+  const mark = fitBotMark(whole);
+  const unnumbered = isByKind({ ...own, verdict, mark }, row) ? unnumberedIn(mark) : [];
+  const isCut = (date: string) => daysFrom(date, mark.to) >= (mark.shown?.length ?? 0);
+  return sum(dates.map((date) => freeIn(on.get(date)?.filter(({ code }) => isCut(date) || (code !== null && unnumbered.includes(code))))));
+}
+
+function wordOn({ row, on, taken, held, heldOn: heldIn }: Place, answers: readonly Answer[], report: BotReport): Word {
   const own = answers.find((answer) => isOwn(answer, row));
   const takenBy = (answer: Answer) => sum(taken.filter((share) => share.answer === answer).map(({ visits }) => visits));
   const cells = [...on.values()].flat();
@@ -1125,10 +1136,9 @@ function wordOn({ row, on, taken, held, heldOn: heldIn }: Place, answers: readon
   const { mark } = own ?? {};
   const unnumbered = mark ? unnumberedIn(mark) : [];
   const isEach = own !== undefined && isByKind(own, row);
-  /** Whether the visits of a day came before those that the answer has a number for. */
-  const isCut = (date: string) => mark?.shown !== undefined && date >= mark.from && daysFrom(date, mark.to) >= mark.shown.length;
-  const noRoom = sum(open.map(({ date }) => (isCut(date) ? freeIn(on.get(date))
-    : !isEach || !mark || date < mark.from || date > mark.to ? 0 : freeIn(on.get(date)?.filter(({ code }) => code !== null && unnumbered.includes(code))))));
+  // The row can have fewer days and kinds than it had then, so room is measured with an
+  // answer that somebody gives now.
+  const noRoom = isTold ? withoutRoom({ row, on }, own, open.map(({ date }) => date), report) : 0;
   const onlyHere = mark ? (mark.unnamed ?? 0) + (isEach ? 0 : sum((mark.shown ?? []).map((_, back) => kindsOn(mark, unnumbered, dayBefore(mark.to, back))))) : 0;
   const unsure = new Map<Answer, number>();
   for (const date of on.keys()) {
@@ -1194,7 +1204,7 @@ export function applyBotCorrections(report: BotReport, corrections: readonly Bot
   const groups = report.groups.map((group): BotGroup => {
     const place = places.get(group);
     if (!place) return group;
-    const { word, isAgreed, on, heldOn, isTouched, more } = wordOn(place, answers);
+    const { word, isAgreed, on, heldOn, isTouched, more } = wordOn(place, answers, report);
     if (!isTouched) return { ...group, ...more };
     const verdict = word?.verdict ?? group.verdict;
     if (word) wanted.set(group.id, word.verdict);
@@ -1228,7 +1238,7 @@ export function applyBotCorrections(report: BotReport, corrections: readonly Bot
   const crowds = report.crowds.map((crowd): BotCrowd => {
     const place = places.get(crowd);
     if (!place) return crowd;
-    const { word, on, isTouched, more } = wordOn(place, answers);
+    const { word, on, isTouched, more } = wordOn(place, answers, report);
     if (!isTouched) return { ...crowd, ...more };
     const verdict = word?.verdict ?? crowd.verdict;
     if (word) wanted.set(crowd.id, word.verdict);

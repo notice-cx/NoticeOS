@@ -661,10 +661,11 @@ Windows and not on a Mac.
 - **What an answer leaves out.** Visits of a group that the answer does not cover are
   `unclear`, and those of a crowd stay where they were. `outdatedCorrection` has the
   first day with any and how many they are. A new answer covers them too, except for
-  `noRoom` of them, for which the note has no room. When that is all of them, the page
-  offers only **Undo**, also when the row has none of the saved days any more. When
-  "Bot" leaves out fewer than 20 visits of a row that does not go on, nobody is asked
-  about them: the usual number of a busy day moves by a few each morning.
+  `noRoom` of them, for which its note has no room. This is measured with the row as it
+  is now, because it can have fewer days and kinds than it had then. When `noRoom` is
+  all of them, the page offers only **Undo**. When "Bot" leaves out fewer than 20 visits
+  of a row that does not go on, nobody is asked about them: the usual number of a busy
+  day moves by a few each morning.
 - **The stored answer** is a note of at most 2,000 characters. It has codes and no
   names, and it leaves out each kind with fewer than five visits, because one person
   can make that many. Their number is in `rest`, and they are decided only in the

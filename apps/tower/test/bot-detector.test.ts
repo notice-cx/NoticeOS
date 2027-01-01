@@ -3,7 +3,7 @@ import { applyBotCorrections, type BotDay, type BotGroup, type BotReport } from 
 import { botCorrections, botDecisionKey, botMarkNote } from "@noticeos/contract/bot-corrections";
 import { planBotAlerts } from "@noticeos/contract/bot-alert";
 import { botAnswer, botsApart, isAway, partsSince, readBotAnswer, readBotDays, readBotReport, type BotAnswer, type BotShareDay } from "../shared/bot-detector";
-import { botNotes, comingOf, tellNote } from "../shared/bot-story";
+import { botNotes, comingOf, madeOn, tellNote } from "../shared/bot-story";
 import { translateAlert } from "../shared/alert-language";
 import type { AssetDecision, HandoffTask } from "../shared/asset-detail";
 import type { AnnotationItem } from "../shared/annotations";
@@ -131,6 +131,12 @@ describe("the site's current answer", () => {
     expect(coming(then(41))).toBe("Still coming: last seen on Jul 4, with 41 visits.");
     // It still comes, so nothing is called over: only its size is told.
     expect([then(1).coming!.state, coming(then(0))]).toEqual(["coming", "Too early to tell if it stopped: last seen on Jun 29."]);
+    // The report of a day that Google Analytics cut off can have a trace of a full day.
+    const cut = (...dates: string[]) => {
+      const whole = report({ crowds: [], visitors: [{ ...square!, visits: (date) => (date === "2026-06-29" ? 800 : date === END ? 3 : 0) }] });
+      return coming(botAnswer({ ...whole, days: whole.days.map((day) => (dates.includes(day.date) ? { ...day, truncated: true } : day)) }));
+    };
+    expect([cut(END), cut("2026-06-29")]).toEqual(["Still coming: last seen on Jul 4, with 3 visits.", "Almost gone: 3 visits on Jul 4, after 800 on Jun 29."]);
     // What is left of one bot says nothing about the others.
     expect(coming(then(3, [phone!]))).toBe("Almost gone: 3 visits on Jul 4, after 800 on Jun 29. Another bot still comes, with 22 visits on Jul 4.");
     expect(coming(then(300, [phone!]))).toBe("Still coming: last seen on Jul 4, with 300 visits.");
@@ -299,6 +305,17 @@ describe("a person's corrections", () => {
     };
     expect(told([ended!])).toMatchObject({ state: "stopped", lastSeen: quiet.to, others: 0 });
     expect(told([ended!, goesOn!])).toMatchObject({ state: "stopped", lastSeen: quiet.to, others: 1, othersVisits: 500 });
+  });
+
+  it("counts in each of two busy times of one day only the visits that the answer about it covers", () => {
+    const [one, other] = ["forum.example.net", "news.example.net"].map((source) => ({ from: END, to: END, visits: 500, source }));
+    const both = report({ visitors: [], crowds: [one!, other!] });
+    const half = both.crowds.map(({ id, from, to }) => ({ id, verdict: "bot" as const, mark: { from, to, busiest: 250, engaged: 0, version: null, spread: null, shown: [250] } }));
+    const after = applyBotCorrections(both, half);
+    expect(after.crowds.map(({ days }) => days.map(({ extra, people }) => [extra, people]))).toEqual([[[500, 250]], [[500, 250]]]);
+    expect(after.crowds.map(({ id }) => madeOn(after, id, END))).toEqual([250, 250]);
+    expect(comingOf(after, [], after.crowds[0]!.id)).toMatchObject({ state: "coming", visits: 250 });
+    expect(comingOf(after, [], null)).toMatchObject({ state: "coming", visits: 500 });
   });
 
   it("counts visits that a later answer does not cover as unclear, and not as the person's answer", () => {

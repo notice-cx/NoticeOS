@@ -64,7 +64,8 @@ The signed-in workspace and navigation drawer use warmer neutrals.
   bottom of a stack. `PART` in `BotMarks.tsx` holds the four names and colours,
   and every bar, chart and legend takes them from it. The small daily chart
   draws every bar in the colour of **Likely bots** (`inked` on `BarStrip`),
-  because a grey bar would read as **Odd, but unclear**. Google Analytics gave no
+  because a grey bar would read as **Odd, but unclear**. A day without any has no bar,
+  only a thin grey line. Google Analytics gave no
   device details for the second kind, so such a visit never has the colour of a
   person. `unchecked` has the hue of `chart-distorted`, which also marks a limit
   of the measurement, and it is never used for text.
@@ -247,7 +248,8 @@ redirect intact.
   repeats them. Each percentage is the rounded share of its own figure, so the
   four need not add up to 100. “At least” is rounded down. When Notice cannot
   tell for more than half of the visits, the headline or the sentence under it
-  says so (`mostAreUnknown`). From
+  says so (`mostAreUnknown`). With too few finished visits or no whole day, the page
+  says only that. From
   one visit in five the headline names the odd visits that Notice cannot tell,
   unless more than that look automated (`oddIsLarge`): “No clear bots found”
   would be good news there. A group that the detection calls larger than all known
@@ -260,9 +262,10 @@ redirect intact.
   other visits are in its row, and what other bots made on the same day is in
   the chart's note. One line under the sentence says whether it is
   over (`comingLine`): still coming, almost gone, stopped, too early to tell, or
-  not known. “Almost gone” is a bot whose newest day has at most 5% of the visits
+  not known. “Almost gone” is a bot whose newest day has at least one visit and at most 5% of those
   of its largest day (`GONE_SHARE`, the same limit as for a fix that worked), and
-  the line has both numbers. On a phone the main button comes right under that
+  the line has both numbers. A newest day that Google Analytics cut short never
+  counts as almost gone. On a phone the main button comes right under that
   line at full width, with what it does below it, so that it is on the first
   screen. The days that are not whole follow.
   The chart marks a day only when it stands out from the others. A bot that left
