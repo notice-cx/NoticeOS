@@ -604,8 +604,11 @@ Windows and not on a Mac.
   the `code` of its cleaned name and its visits on each day. A kind is listed when at
   least one row has five of its visits (`LEAST_KIND_VISITS`), because one person can
   make fewer. The visits of the others are only counted, in `unlisted`. Where these
-  can be of a kind that an answer names, "Bot" does not cover them, and after "People"
-  they are `unclear` in the row of a bot. The codes of an answer are looked up in
+  can be of a kind that an answer names, "Bot" does not cover them. After "People",
+  four a day for each such kind are `unclear` in the row of a bot, because a row has no
+  more of a kind that is not listed. In other rows than its own this ends when none came
+  for more than five days. They cannot be of a kind when the ids of both rows name
+  another browser, system, screen or language. The codes of an answer are looked up in
   every row of a later report, so it does not matter which row has the visits by then.
   Of several answers about one kind and day the newest decides, by `updatedAt` of the
   decision.
