@@ -5,7 +5,7 @@ import type { SurfaceAnnotation } from "@shared/surface";
 import { HeroChart, type HeroCallout, type HeroSeries } from "@/components/surface/HeroChart";
 import { formatInt, formatSeriesDate } from "@/lib/format";
 import { PART, type Part } from "./BotMarks";
-import { countingFrom, storyNote, storySentence } from "./bot-figures";
+import { countingFrom, storyNote, wholeStory } from "./bot-figures";
 import type { BotFixed } from "./bot-fixes";
 
 const DAY_MS = 86_400_000;
@@ -51,7 +51,7 @@ export function DayChart({ report, split, from, to, fixes, site }: {
     .filter((note) => note.story ?? note.text);
   const missing = Object.fromEntries(botDayGaps(report, from, to).missing.map((date) => [date, "Notice has no report for this day."]));
   const notesByDate = { ...missing, ...Object.fromEntries(days.map((day) => [day.date, [
-    ...inRange.filter((note) => note.date <= day.date && note.to >= day.date).map((note) => storySentence(note.story) ?? note.text),
+    ...inRange.filter((note) => note.date <= day.date && note.to >= day.date).map((note) => wholeStory(note.story) ?? note.text),
     ...(day.basis === "pages" ? ["Google Analytics gave no device details for this day."] : []),
     ...(day.truncated ? [day.missingVisits
       ? `Google Analytics' report about pages has ${formatInt(day.missingVisits)} more visits for this day than its report about devices.`

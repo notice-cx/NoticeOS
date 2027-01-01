@@ -257,11 +257,14 @@ redirect intact.
   sentence, the small chart and the action name the same one. Every number in
   the opening and in the chart's notes counts the days that are shown
   (`tellNote`), so one bot never has more visits than all bots together; its
-  other visits are in its row. One line under the sentence says whether it is
+  other visits are in its row, and what other bots made on the same day is in
+  the chart's note. One line under the sentence says whether it is
   over (`comingLine`): still coming, almost gone, stopped, too early to tell, or
   not known. “Almost gone” is a bot whose newest day has at most 5% of the visits
   of its largest day (`GONE_SHARE`, the same limit as for a fix that worked), and
-  the line has both numbers.
+  the line has both numbers. On a phone the main button comes right under that
+  line at full width, with what it does below it, so that it is on the first
+  screen. The days that are not whole follow.
   The chart marks a day only when it stands out from the others. A bot that left
   and the result of a fix have their own sections. A number that is not known is
   written as “Not known”, and a day that is missing, cut short or still being

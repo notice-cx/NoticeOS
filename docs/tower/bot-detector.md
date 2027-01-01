@@ -19,7 +19,7 @@ The largest line is the answer, such as **At least 4% of visits look automated**
 
 When Notice cannot tell for more than half of the visits, the page says so at the top, such as **At least 3% of visits look automated, but Notice cannot tell for over half**. A small part of likely bots is not good news then.
 
-When bots made one day stand out, the next sentence says what happened, such as **On Jun 29, one bot made 980 of that day's 2,448 visits**. The small chart beside it draws the share of likely bots on each day, in the same color as **Likely bots** in the large bar, and marks the same day. When no day stands out, it marks none and says how the days compare, such as **About the same every day: 3% to 6%**.
+When bots made one day stand out, the next sentence says what happened, such as **On Jun 29, one bot made 980 of that day's 2,448 visits**. The small chart beside it draws the share of likely bots on each day, in the same color as **Likely bots** in the large bar, and marks the same day. When no day stands out, it marks none and says how the days compare, such as **About the same every day: 3% to 6%**. What other bots made on a marked day is in **Visits a day** further down.
 
 The line below says whether it is over:
 

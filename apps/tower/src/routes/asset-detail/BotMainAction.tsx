@@ -7,11 +7,17 @@ import { shiftLabel } from "@shared/surface";
 import { Button } from "@/components/ui/button";
 import { coversPart, isFixable, mayGetRule, noRuleReason, type FixableBot } from "@/lib/bot-fix-task";
 import { formatInt, formatSeriesDate } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import type { BotFixed } from "./bot-fixes";
 import { countVisits, dayList, knownByDay, manyAreOdd, oddIsLarge, roundPercent } from "./bot-figures";
 
 /** The section the main action leads to when nothing needs a fix. */
 export const UNSURE_ID = "not-sure";
+
+/** On a phone the main button comes right under the answer at full width, and what
+ * it does stands below it. Anything else here follows. */
+const FIRST = "max-sm:order-first";
+const MAIN_BUTTON = `${FIRST} max-sm:w-full`;
 
 const Advice = ({ children }: { children: ReactNode }) => (
   <p className="m-0 w-full max-w-prose text-sm leading-relaxed text-secondary-foreground wrap-anywhere" data-bot-advice="">{children}</p>
@@ -33,7 +39,7 @@ function BotCalled({ bot, answer }: { bot: BotGroup; answer: BotAnswer }) {
 function FixSays({ bot, answer, product }: { bot: FixableBot; answer: BotAnswer; product: string }) {
   const part = coversPart(bot) ? roundPercent(bot.fix.catches, bot.visits) : null;
   return (
-    <span id="bot-fix-says" className="min-w-0 max-w-md flex-1 basis-60 text-sm leading-relaxed text-muted-foreground wrap-anywhere">
+    <span id="bot-fix-says" className={cn("min-w-0 max-w-md flex-1 basis-60 text-sm leading-relaxed text-muted-foreground wrap-anywhere", FIRST)}>
       Prepares a task for whoever works on <bdi>{product}</bdi>: keep {part ? "a part of " : ""}<BotCalled bot={bot} answer={answer} /> out of Google Analytics{part ? `, ${part} of its visits` : ""}. Nobody is blocked, and past numbers do not change.
     </span>
   );
@@ -56,8 +62,8 @@ function NoRule({ bot, answer, obvious }: { bot: BotGroup; answer: BotAnswer; ob
 
 const ShowPeopleOnly = ({ to }: { to: string }) => (
   <>
-    <Button asChild aria-describedby="bot-people-says"><Link to={to}>Show people only <ArrowRight aria-hidden /></Link></Button>
-    <span id="bot-people-says" className="min-w-0 max-w-md flex-1 basis-60 text-sm leading-relaxed text-muted-foreground">
+    <Button asChild aria-describedby="bot-people-says" className={MAIN_BUTTON}><Link to={to}>Show people only <ArrowRight aria-hidden /></Link></Button>
+    <span id="bot-people-says" className={cn("min-w-0 max-w-md flex-1 basis-60 text-sm leading-relaxed text-muted-foreground", FIRST)}>
       Opens your visits without the likely bots. Visits that Notice cannot tell stay in. This only changes what you see.
     </span>
   </>
@@ -65,7 +71,7 @@ const ShowPeopleOnly = ({ to }: { to: string }) => (
 
 /** Leads to the groups that nobody can name yet, and puts the keyboard there. */
 const ToUnsure = ({ main, children }: { main: boolean; children: ReactNode }) => (
-  <Button type="button" variant={main ? "default" : "outline"} size={main ? "default" : "sm"} onClick={() => {
+  <Button type="button" variant={main ? "default" : "outline"} size={main ? "default" : "sm"} className={main ? MAIN_BUTTON : undefined} onClick={() => {
     const section = document.getElementById(UNSURE_ID);
     section?.scrollIntoView();
     section?.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
@@ -180,7 +186,7 @@ export function MainAction({ answer, product, next, working, away, finished, bus
   if (next && isFixable(next)) {
     return (
       <>
-        <Button type="button" aria-describedby="bot-fix-says" onClick={() => onFix(next)} data-bot-fix-this="">Fix this <ArrowRight aria-hidden /></Button>
+        <Button type="button" aria-describedby="bot-fix-says" className={MAIN_BUTTON} onClick={() => onFix(next)} data-bot-fix-this="">Fix this <ArrowRight aria-hidden /></Button>
         <FixSays bot={next} answer={answer} product={product} />
         {more}
       </>

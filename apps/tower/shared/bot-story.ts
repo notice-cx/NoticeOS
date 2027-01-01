@@ -15,6 +15,8 @@ export interface BotStory {
   began: string | null;
   /** What happened then. Follows "On Jun 29, ". */
   text: string;
+  /** What other bots made on the same days, as a sentence of its own. */
+  others: string | null;
 }
 
 const sum = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0);
@@ -61,7 +63,7 @@ export function tellNote(report: BotReport, note: BotNote, start: string, end: s
   if (from > to) return null;
   const within = <T extends { date: string }>(days: readonly T[]): T[] => days.filter((day) => day.date >= from && day.date <= to);
   const [then, of] = from === to ? ["that day", "that day's "] : ["in these days", ""];
-  const story = { ref: note.ref, from, to, began: null };
+  const story = { ref: note.ref, from, to, began: null, others: null };
   const crowd = report.crowds.find((entry) => entry.id === note.ref);
   if (crowd) {
     const extra = sum(within(crowd.days).map((day) => marked(report, day)));
@@ -93,7 +95,8 @@ export function tellNote(report: BotReport, note: BotNote, start: string, end: s
   return {
     ...story,
     began: note.date < start ? firstSeen : null,
-    text: others >= 1 ? `${what} Other bots made ${formatCount(others)} ${then}.` : what,
+    text: what,
+    others: others >= 1 ? `Other bots made ${formatCount(others)} ${then}.` : null,
   };
 }
 

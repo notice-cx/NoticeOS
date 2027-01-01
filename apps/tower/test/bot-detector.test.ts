@@ -13,7 +13,7 @@ import { ruleTests, rulesInCode } from "@/lib/bot-fix-rule";
 import { taskHandoffPrefill } from "@/lib/task-handoff";
 import {
   answerDays, answerSentence, answerShares, botHeadline, comingLine, dayList, floorPercent, gapSentence, knownByDay, oddIn, oddIsLarge, partPercents,
-  peopleOnlyPath, shareSentence, storySentence, whenItCame, withoutBots,
+  peopleOnlyPath, shareSentence, storyNote, storySentence, whenItCame, wholeStory, withoutBots,
 } from "@/routes/asset-detail/bot-figures";
 import { botFixes } from "@/routes/asset-detail/bot-fixes";
 import { exampleBotReport, exampleDays, exampleSite, exampleVisitors, type ExampleVisits } from "../../../scripts/demo-bot-visits.mts";
@@ -168,7 +168,17 @@ describe("the site's current answer", () => {
   });
 
   it("tells what one bot did in the figures of that day, and says that they are", () => {
-    expect(said(botAnswer(site))).toBe("On Jun 29, one bot made 980 of that day's 2,448 visits, mostly to pages under /de, /es and /fr. Other bots made 22 that day.");
+    expect(said(botAnswer(site))).toBe("On Jun 29, one bot made 980 of that day's 2,448 visits, mostly to pages under /de, /es and /fr.");
+  });
+
+  it("leaves what other bots made that day to the chart", () => {
+    // Another bot's 22 visits on the newest day are in the line below the sentence,
+    // and the same number for another day beside it would look like a mistake.
+    const { story } = botAnswer(site);
+    expect(coming(botAnswer(site))).toMatch(/ Another bot still comes, with 22 visits on Jul 4\.$/);
+    expect(wholeStory(story)).toBe(`${storySentence(story)} Other bots made 22 that day.`);
+    expect(storyNote(story!).text).toMatch(/^One bot made 980 of .* Other bots made 22 that day\.$/);
+    expect(wholeStory(null)).toBeNull();
   });
 
   it("counts a bot that began earlier from the headline's first day, as the headline does", () => {

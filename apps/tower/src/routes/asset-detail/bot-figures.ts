@@ -198,19 +198,22 @@ const capital = (text: string): string => text.charAt(0).toUpperCase() + text.sl
 
 /** What a story is about, with the day its bot first came when the days shown
  * leave out some of it. */
-export function storyText({ text, began }: BotStory): string {
-  return began ? `${text} It first came on ${formatSeriesDate(began)}.` : text;
+function storyText({ text, began }: BotStory, others: string | null): string {
+  return [text, others, began ? `It first came on ${formatSeriesDate(began)}.` : null].filter(Boolean).join(" ");
 }
 
-/** What happened on which days, in the figures of those days. */
-export function storySentence(story: BotStory | null): string | null {
-  if (!story) return null;
-  const days = story.from === story.to ? `On ${formatSeriesDate(story.from)}` : `From ${dayRange(story.from, story.to)}`;
-  return `${days}, ${storyText(story)}`;
-}
+const storyDays = ({ from, to }: BotStory): string => (from === to ? `On ${formatSeriesDate(from)}` : `From ${dayRange(from, to)}`);
 
-/** The same under its days as a heading. */
-export const storyNote = (story: BotStory): { title: string; text: string } => ({ title: `${dayRange(story.from, story.to)}:`, text: capital(storyText(story)) });
+/** What happened on which days, in the figures of those days, for the answer at the
+ * top. What other bots made then is left to the chart: near the line about the bots
+ * that still come, it would read as the same number with another day. */
+export const storySentence = (story: BotStory | null): string | null => story && `${storyDays(story)}, ${storyText(story, null)}`;
+
+/** The same for the chart, with the other bots. */
+export const wholeStory = (story: BotStory | null): string | null => story && `${storyDays(story)}, ${storyText(story, story.others)}`;
+
+/** The whole story under its days as a heading. */
+export const storyNote = (story: BotStory): { title: string; text: string } => ({ title: `${dayRange(story.from, story.to)}:`, text: capital(storyText(story, story.others)) });
 
 const COMING: Record<BotComing["state"], string> = {
   coming: "Still coming",

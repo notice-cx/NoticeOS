@@ -13,7 +13,7 @@ import { botFixHandoff, isFixable, mayGetRule, type FixableBot } from "@/lib/bot
 import { formatInt, formatSeriesDate } from "@/lib/format";
 import { findingEvidenceUrl, taskHandoffPrefill } from "@/lib/task-handoff";
 import { cn } from "@/lib/utils";
-import { AnswerText, Figures } from "./BotAnswer";
+import { AnswerGaps, AnswerText, Figures } from "./BotAnswer";
 import { DayChart } from "./BotDayChart";
 import { BotFixSheet } from "./BotFixSheet";
 import { MainAction, UNSURE_ID } from "./BotMainAction";
@@ -63,20 +63,24 @@ export function BotDetectorTab({ data, nowMs }: { data: AssetDetailFor<"bot-dete
   return <Reading key={data.asset.id} data={data} reading={reading} />;
 }
 
-function Opening({ eyebrow, title, text, action, aside }: {
+function Opening({ eyebrow, title, text, gaps, action, aside }: {
   eyebrow: ReactNode;
   title: string;
   text: ReactNode;
+  /** The days that are not whole. They follow the action on a phone, so that it is
+   * on the first screen. */
+  gaps?: ReactNode;
   action?: ReactNode;
   aside?: ReactNode;
 }) {
   return (
     <section data-surface-hero="" aria-labelledby="bot-answer" className={cn("grid gap-x-12 gap-y-6 pt-2", aside && "@3xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]")}>
-      <div className="min-w-0">
+      <div className="flex min-w-0 flex-col">
         <p className="m-0 text-sm font-medium text-muted-foreground">{eyebrow}</p>
         <h2 id="bot-answer" tabIndex={-1} className="m-0 mt-2 max-w-2xl text-balance text-display text-foreground outline-none max-sm:text-[2.1rem]">{title}</h2>
         <div className="mt-3 max-w-prose text-base leading-relaxed text-secondary-foreground wrap-anywhere">{text}</div>
-        {action ? <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-3">{action}</div> : null}
+        {gaps}
+        {action ? <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-3 max-sm:mt-4 max-sm:empty:hidden">{action}</div> : null}
       </div>
       {aside}
     </section>
@@ -221,7 +225,8 @@ function Reading({ data, reading: { id, report: saved, analyzedAt } }: { data: A
       <Opening
         eyebrow={answerDays(answer) ?? "Google Analytics visits"}
         title={botHeadline(answer)}
-        text={<AnswerText answer={{ ...answer, gaps: { ...answer.gaps, counting } }} visits={listed.visits} />}
+        text={<AnswerText answer={answer} visits={listed.visits} />}
+        gaps={<AnswerGaps gaps={{ ...answer.gaps, counting }} />}
         aside={answer.state === "bots" ? <ShareStrip shares={answerShares(answer)} className="self-end" /> : undefined}
         action={<MainAction answer={answer} product={asset.displayName} next={next} working={worked ? { bot: worked, task: taskOf(worked) } : null}
           away={away ? { bot: away, since: partsSince(report, away) } : null}

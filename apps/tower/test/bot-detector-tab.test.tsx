@@ -217,6 +217,16 @@ describe("each state has its own answer", () => {
     expect(screen.getByLabelText(/^Visits a day on Meadow Board, split into “Look like people”, “No device details”, “Odd, but unclear”, “Likely bots”/)).toBeInTheDocument();
   });
 
+  it("tells at the top about one bot, and on the chart also about the others of that day", async () => {
+    const { container } = open(detail(site));
+    expect(container.querySelector("[data-surface-hero]")).toHaveTextContent(/On Jun 29, one bot made 980 of that day's 2,448 visits, .*Almost gone:/);
+    expect(container.querySelector("[data-surface-hero]")).not.toHaveTextContent("Other bots");
+    const chart = container.querySelector<HTMLElement>('[data-bot-section="Visits a day"]')!;
+    expect(chart).toHaveTextContent(/Jun 29: One bot made 980 .* Other bots made 22 that day\./);
+    fireEvent.click(within(chart).getByText("View data"));
+    expect(await within(chart).findByRole("table")).toHaveTextContent(/On Jun 29, one bot made 980 .* Other bots made 22 that day\./);
+  });
+
   it("draws likely bots in one colour, in the large bar and on every day of the small chart", () => {
     const { container } = open(detail(site));
     const ink = (mark: Element) => [...mark.classList].filter((name) => name.startsWith("text-"));
@@ -898,6 +908,11 @@ describe("Fix this", () => {
     press(`Evidence: ${bot.name}`);
     expect(within(row(bot.name)).getByRole("heading", { name: "A rule can still follow" })).toBeInTheDocument();
     expect(row(bot.name)).toHaveTextContent(bot.fix.affected);
+  });
+
+  it("names the days that Google Analytics is still counting once, where the fix waits for all of them", () => {
+    const { container } = open(detail(report({ crowds: [], visitors: [{ ...exampleVisitors(END, 1400)[0]!, visits: (date) => (date >= "2026-07-02" ? 900 : 0) }] })));
+    expect(container.querySelector("[data-surface-hero]")!.textContent!.match(/Google Analytics is still counting Jul 2 to Jul 4\./g)).toHaveLength(1);
   });
 
   describe("for a bot that has not come for several days", () => {

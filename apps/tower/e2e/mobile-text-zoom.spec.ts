@@ -100,6 +100,13 @@ async function checkTextZoom(page: Page, request: APIRequestContext, paths: stri
           tiles.filter(tile => tile.scrollHeight > tile.clientHeight + 1).map(tile => tile.textContent));
         expect.soft(cutTiles, label).toEqual([]);
       }
+      if (path === botDetector && width === 390) {
+        // What to do comes right under whether the bot still comes, before what explains it.
+        const order = ['[data-bot-coming]', '[data-bot-fix-this]', '#bot-fix-says', '[data-bot-gaps]'];
+        const boxes = await Promise.all(order.map(async part => (await page.locator(part).boundingBox())!));
+        expect.soft(boxes.slice(1).every((box, index) => box.y >= boxes[index]!.y + boxes[index]!.height), label).toBe(true);
+        expect.soft(boxes[1]!.width, label).toBe((await page.locator('[data-bot-detector]').boundingBox())!.width);
+      }
       if (path === '/' && width === 390) {
         await page.getByRole('button', { name: 'Open navigation' }).click();
         const drawer = page.getByRole('dialog', { name: 'Navigation' });
