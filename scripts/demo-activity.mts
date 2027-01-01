@@ -533,6 +533,7 @@ export function createDemoActivity(input: DemoScenario): {
   collection(at: string): DemoActivityCollection;
   adRevenue(asset: string, date: string): number;
   seededReports(): DemoSearchReport[];
+  withBots(reports: readonly DemoSearchReport[]): DemoSearchReport[];
   homeOutage(date: string): DemoHomeOutage;
   homeFetch(at: string): DemoHomeFetch;
   pageSpeed(date: string): DemoPageSpeed[];
