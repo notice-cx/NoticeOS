@@ -183,23 +183,31 @@ const onePage = (name: string, date: string, index: number): string => `/recipes
 /** `count` shortened Chrome versions, from `first` up. */
 const shortened = (first: number, count: number): string[] => Array.from({ length: count }, (_, at) => `${first + at}.0.0.0`);
 
+/** A large day comes back after this many days, so a site that goes on past `end`
+ * keeps its history and always has a recent one. */
+const REPEATS_AFTER = 35;
+const isRepeat = (date: string, first: string): boolean =>
+  date >= first && ((Date.parse(date) - Date.parse(first)) / DAY_MS) % REPEATS_AFTER === 0;
+
 /** The kinds of visitor an example site has besides its usual people: a bot that
  * came in a burst, one that gave itself away a month ago and still comes daily,
- * and three groups nobody can judge. */
-export function exampleVisitors(end: string, visits: number): ExampleVisitor[] {
+ * and three groups nobody can judge. A day stays what it was when the site is read
+ * again later, past `end`, where `later` says how many visits the site has then. */
+export function exampleVisitors(end: string, visits: number, later: (date: string) => number = () => visits): ExampleVisitor[] {
+  const usual = (date: string): number => (date > end ? later(date) : visits);
   const burst = before(end, 5);
   const first = before(end, 30);
   // A few more or fewer each day, and never by chance: a report is the same on
   // every run.
   const about = (share: number, least: number) => (date: string) =>
-    Math.max(least, Math.round(visits * share * (1 + 0.25 * Math.sin(Date.parse(date) / DAY_MS * 2.3))));
+    Math.max(least, Math.round(usual(date) * share * (1 + 0.25 * Math.sin(Date.parse(date) / DAY_MS * 2.3))));
   const phone = about(0.02, 5);
   return [
     { browser: 'Chrome', versions: ['139.0.0.0'], systems: ['Macintosh'], screen: '1366x1366',
-      visits: (date) => date === burst ? Math.round(visits * 0.7) : date > before(end, 12) ? 3 : 0,
-      page: (index, date) => date === burst ? `/${['de', 'fr', 'es', 'pt'][index % 4]}/recipes/page-${index}` : onePage('page', date, index) },
+      visits: (date) => isRepeat(date, burst) ? Math.round(usual(date) * 0.7) : date > before(end, 12) ? 3 : 0,
+      page: (index, date) => isRepeat(date, burst) ? `/${['de', 'fr', 'es', 'pt'][index % 4]}/recipes/page-${index}` : onePage('page', date, index) },
     { browser: 'Chrome', versions: shortened(118, 5), systems: ['Windows', 'Macintosh', 'Linux', 'iOS'], screen: '375x812',
-      visits: (date) => date === first ? Math.round(visits * 0.6) : date > first ? phone(date) : 0, page: (index, date) => onePage('page', date, index) },
+      visits: (date) => isRepeat(date, first) ? Math.round(usual(date) * 0.6) : date > first ? phone(date) : 0, page: (index, date) => onePage('page', date, index) },
     { browser: 'Chrome', versions: shortened(118, 16), systems: ['Windows'], screen: '1280x1200',
       visits: about(0.03, 6), page: (index, date) => onePage('archive', date, index) },
     { browser: 'Chrome', versions: ['139.0.0.0'], systems: ['Windows'], screen: '1800x1125', visits: about(0.012, 4) },
@@ -210,11 +218,11 @@ export function exampleVisitors(end: string, visits: number): ExampleVisitor[] {
 
 /** One example site, seen from its newest day: everything the page can say
  * about a site with bots, unclear visitors and busy days that are people. */
-export function exampleSite(end: string, visits = 1400): ExampleVisits {
+export function exampleSite(end: string, visits = 1400, later?: (date: string) => number): ExampleVisits {
   return {
     days: exampleDays(end, 45, visits),
     devicesFrom: before(end, 34),
-    visitors: exampleVisitors(end, visits),
+    visitors: exampleVisitors(end, visits, later),
     crowds: [{ from: before(end, 19), to: before(end, 17), visits: Math.round(visits * 0.93), source: 'classroom.google.com' }],
   };
 }

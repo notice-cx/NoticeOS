@@ -124,7 +124,7 @@ You may know something that the reports do not show.
 
 The numbers on this page, on **Overview** and under **People only** follow your answer at once, and Notice remembers it for this product. **Undo** in the same row takes it back. The row stays where it is until you open the page again. After that it is listed under what you said.
 
-An answer counts for the visits as you saw them. Notice can finish a new report while the page is open. When these visits are missing from it or look different there, Notice does not save the answer, says so, and shows the new report. Look at the visits again, and then answer. They look different when Notice now says something else about them, when clearly more or fewer of the visitors stay, or when they have another browser version or open other pages. More visits alone are no reason.
+An answer counts for the visits as you saw them. Notice can finish a new report while the page is open. When these visits are missing from it or look different there, Notice does not save the answer, says so, and shows the new report. Look at the visits again, and then answer. They look different when Notice now says something else about them, when clearly more or fewer of the visitors stay, or when they have another browser version or open other pages. More visits alone are a reason only when there are many more: on the busiest day at least three times as many, and at least 50 more.
 
 When the newest check for bots failed, Notice does not save an answer either, because it cannot tell whether the visits still look the same. The page then says **The last check for bots failed**. Answer again after the next check.
 
@@ -152,7 +152,7 @@ Two mistakes remain possible. A bot with the same browser, system, screen and la
 
 ### Read your visits without bots
 
-On **Growth**, the **Sessions** chart has a switch. **People only** leaves the likely bots out. A line above the chart says that it is on, how many visits it leaves out, and how many visits without device details and how many unclear ones stay in. A dot above each bar still shows all visits. **All visits** turns it off.
+On **Growth**, the **Sessions** chart has a switch. **People only** leaves the likely bots out. A line above the chart says that it is on, how many visits it leaves out, and how many visits without device details and how many unclear ones stay in. A dot above each bar still shows all visits. **All visits** turns it off. Days on which Google Analytics does not list every visit by device are left out, and the line names them. The switch is not there when no day has those details.
 
 These numbers come from Google Analytics' report about devices. That report counts more visits than the daily total, so the two do not have to match.
 
@@ -162,14 +162,14 @@ These numbers come from Google Analytics' report about devices. That report coun
 
 - the exact rule, such as "the browser is Chrome, the system is Mac and the screen is exactly 1366 × 1366"
 - who the rule could wrongly affect
-- how to test it on a copy of the website, so that no test adds a visit to your numbers, in Google Analytics or in another counter on the page
+- how to test it on a copy of the website, and what to block first, so that no test adds a visit to your numbers in Google Analytics or in another counter on the page
 
 **Create task** then opens the task form, filled in. Nothing is created until you confirm it there. **Copy the text** gives you the same task for somebody who does not use Ntasks.
 
 | The fix does | The fix does not |
 |---|---|
 | stop your website from sending this bot's visits to Google Analytics, from the day the change is published | block anybody, or show anybody another page |
-| leave every other visitor counted | remove visits that Google Analytics already counted |
+| leave visitors who do not match the rule counted | remove visits that Google Analytics already counted |
 | wait for your approval before it is published | publish anything by itself |
 
 Sometimes a rule can keep out only a part of a bot, because on its other systems people have the same screen. The text beside the button then says how large that part is, such as **25% of its visits**. The others still come.
@@ -183,7 +183,7 @@ Notice offers a fix only for a bot that it is very sure of. For any other bot th
 
 ### When a bot stops coming
 
-When a bot has been away for three finished days, the line under the answer says **Stopped** and the day it was last seen. It no longer needs a fix first, so the page tells you what the visits since then look like. When many of them are odd, the button leads to those groups. **Fix this** stays in the bot's row, because a bot can come back.
+When a bot has been away for at least three finished days, and for longer than it ever paused before, the line under the answer says **Stopped** and the day it was last seen. It no longer needs a fix first, so the page tells you what the visits since then look like. When many of them are odd, the button leads to those groups. **Fix this** stays in the bot's row, because a bot can come back.
 
 Notice calls a bot gone after five finished days without it, or after twice its longest pause so far. From then on, a large bot is no longer part of the numbers at the top. It is listed under **Seen earlier**. When the numbers then hold no likely bot, the line says **An earlier bot stopped**.
 
@@ -198,7 +198,7 @@ Once the task is finished, **After a fix** compares the days before and after.
 | **Too early to tell** | There are fewer than five finished days since the change, or fewer than twice the bot's longest pause. It can take a week or more. |
 | **Not known** | There is nothing from before the change to compare with, or the bot was always too small to see it leave. |
 
-Notice takes the day from the release that names the task, and otherwise from the day the task was closed. So the task asks for its ID in the commit or the release note before the change is published. See [Record your releases](/guides/record-your-releases).
+Notice takes the day from the release that names the task, and otherwise from the day the task was closed as done. A task closed for another reason, such as **Won't do**, gives no day. So the task asks for its ID in the commit or the release note before the change is published. See [Record your releases](/guides/record-your-releases).
 
 ## When there is no answer
 

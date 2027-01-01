@@ -41,7 +41,7 @@ export const READ_MODEL_TOOLS: readonly ReadModelTool[] = Object.freeze([
   {
     name: "property_report",
     description:
-      "The full read model behind one asset's Tower page: P&L for the period, open flags, signal freshness, the tracked SERP panel with its AI-Overview readings, the saved findings, the queries and pages whose search numbers moved, ranked keywords, and the page faults the nightly check found. This is the single richest call — prefer it over several narrow ones.",
+      "The full read model behind one asset's Tower page: P&L for the period, open flags, signal freshness, the tracked SERP panel with its AI-Overview readings, the saved findings, the queries and pages whose search numbers moved, ranked keywords, and the page faults the nightly check found. Of Bot Detector it holds the answer alone: the groups, their evidence and the split of each day are in the asset's data panel. This is the single richest call — prefer it over several narrow ones.",
     inputSchema: {
       type: "object",
       properties: {

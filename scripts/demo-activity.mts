@@ -833,23 +833,29 @@ export function createDemoActivity(input: DemoScenario): {
     }) }));
     return { synthetic: true, version: DEMO_ACTIVITY_VERSION, scenarioHash: hash, at, date, assets };
   };
-  /** The reports of the latest Monday the cutoff has reached: the week the
-   * seed already holds, so a site's search movers read from the first visit. */
-  const seededReports = (): DemoSearchReport[] => {
+  /** The latest Monday the cutoff has reached. */
+  const seededMonday = (): string => {
     const back = (new Date(anchor * DAY).getUTCDay() + 6) % 7;
     let monday = shiftDemoDay(referenceDate, -back);
     if (`${monday}T05:30:00.000Z` > scenario.manifest.cutoff) monday = shiftDemoDay(monday, -7);
-    return searchReports(monday);
+    return monday;
   };
+  /** The reports of that Monday: the week the seed already holds, so a site's
+   * search movers read from the first visit. */
+  const seededReports = (): DemoSearchReport[] => searchReports(seededMonday());
   /** What Bot Detector says about one site's visits up to `end`: the site's own
-   * daily visits, with synthetic bots on top. */
+   * daily visits, with synthetic bots on top. The bots are set by the week the seed
+   * holds, so a later report adds days and changes none. */
   const botReport = (assetId: string, end: string): BotReport => {
     const input = assetInputs.find(entry => entry.asset.id === assetId);
     const last = dateNumber(end) - anchor;
     if (!input || last > DEMO_ACTIVITY_LIMITS.daysFromAnchor) refuse();
-    const days = Array.from({ length: BOT_DAYS }, (_, i) => ({ date: shiftDemoDay(end, i - BOT_DAYS + 1), visits: input.sessionsOn(last - BOT_DAYS + 1 + i) }))
+    const daysTo = (newest: string) => Array.from({ length: BOT_DAYS }, (_, i) => shiftDemoDay(newest, i - BOT_DAYS + 1))
+      .map(date => ({ date, visits: input.sessionsOn(dateNumber(date) - anchor) }))
       .filter((day): day is { date: string; visits: number } => day.visits !== null);
-    const { crowds, visitors } = exampleSite(end, Math.round(mean(days.map(day => day.visits))));
+    const days = daysTo(end), seeded = shiftDemoDay(seededMonday(), -1);
+    const usual = (date: string) => Math.round(mean(daysTo(date).map(day => day.visits)));
+    const { crowds, visitors } = exampleSite(seeded, usual(seeded), usual);
     const seen: Partial<ExampleVisits> = SITES_WITH_BOTS[input.asset.prefix] === 'all' ? { crowds: crowds?.map(crowd => ({ ...crowd, source: 'newsletter.example' })), visitors }
       : SITES_WITH_BOTS[input.asset.prefix] === 'one' ? { visitors: visitors?.slice(1, 2) } : {};
     return exampleBotReport({ days, ...seen });
