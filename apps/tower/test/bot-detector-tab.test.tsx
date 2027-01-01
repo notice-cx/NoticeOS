@@ -1,5 +1,6 @@
 import { QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useEffect } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { Toaster, toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -69,7 +70,13 @@ function open(data: AssetDetailFor<"bot-detector">, { role = "owner", status = 2
   );
   runtimes.push(runtime);
   const reading = vi.fn(async () => next);
-  const Page = () => <BotDetectorTab data={useQuery({ queryKey: ["asset-detail", data.asset.id, "bot-detector"], queryFn: reading, initialData: data, staleTime: Infinity }).data} nowMs={NOW} />;
+  const queryKey = ["asset-detail", data.asset.id, "bot-detector"];
+  let shown: unknown;
+  const Page = () => {
+    const { data: read } = useQuery({ queryKey, queryFn: reading, initialData: data, staleTime: Infinity });
+    useEffect(() => { shown = read; }, [read]);
+    return <BotDetectorTab data={read} nowMs={NOW} />;
+  };
   const view = render(
     <BrowserRuntimeProvider value={{ runtime, workspaceLabel: "Workspace", workspaceRole: role }}>
       <QueryClientProvider client={runtime.queries}>
@@ -81,10 +88,10 @@ function open(data: AssetDetailFor<"bot-detector">, { role = "owner", status = 2
   const writes = () => fetch.mock.calls.filter(([, init]) => (init?.method ?? "GET") !== "GET")
     .map(([url, init]) => ({ url: String(url), method: init!.method, body: JSON.parse(String(init!.body)) as unknown }));
   /** The page reads something newer by itself. */
-  const read = (newer: AssetDetailFor<"bot-detector">) => act(async () => {
-    runtime.queries.setQueryData(["asset-detail", data.asset.id, "bot-detector"], newer);
-    await frame();
-  });
+  const read = async (newer: AssetDetailFor<"bot-detector">) => {
+    act(() => { runtime.queries.setQueryData(queryKey, newer); });
+    await waitFor(() => expect(shown).toBe(runtime.queries.getQueryData(queryKey)));
+  };
   return { ...view, writes, reading, read };
 }
 
@@ -339,8 +346,8 @@ describe("a person's correction", () => {
       expect(document.activeElement!.closest("[data-bot-row]")).toBe(row(burst.name));
       // It stays, also when the answer came while an earlier message was closing.
       await frames();
-      const [first, ...others] = messages();
-      expect(others).toEqual([]);
+      expect(messages()).toHaveLength(1);
+      const [first] = messages();
       press(`This is a bot: ${burst.name}`);
       await waitFor(() => expect(writes()).toHaveLength(2));
       // The first message gives way to the second one, which then stays.

@@ -965,15 +965,16 @@ export function directVisitWords(reading: DirectVisitReading | null, compared?: 
  * person's corrections. The analysis is stored with Notice's own verdicts, so
  * that leaving a correction out stays the undo.
  */
-export function correctDirectVisitFinding<Evidence extends { label: string; value: string; detail?: string }, Item extends { key: string; summary: string; evidence: Evidence[]; window?: { start: string; end: string } | null }>(
+export function correctDirectVisitFinding<Evidence extends { label: string; value: string; detail?: string }, Item extends { key: string; summary: string; evidence: Evidence[]; windowStart?: string; windowEnd?: string }>(
   items: Item[], report: BotReport, corrections: readonly BotCorrection[],
 ): Item[] {
   if (corrections.length === 0) return items;
   const corrected = applyBotCorrections(report, corrections);
   return items.map((item) => {
     if (item.key !== 'direct-engagement-gap') return item;
-    const before = directVisitWords(directVisitReading(report), item.window);
-    const after = directVisitWords(directVisitReading(corrected), item.window);
+    const compared = item.windowStart && item.windowEnd ? { start: item.windowStart, end: item.windowEnd } : null;
+    const before = directVisitWords(directVisitReading(report), compared);
+    const after = directVisitWords(directVisitReading(corrected), compared);
     return {
       ...item,
       summary: item.summary.endsWith(before.summary) ? item.summary.slice(0, -before.summary.length) + after.summary : item.summary,

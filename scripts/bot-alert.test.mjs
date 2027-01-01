@@ -390,7 +390,7 @@ test('bots of other days are no cause of a gap between Direct and other visits',
   const two = report(together(walker([20], 300), walker([25], 200, SECOND)));
   const said = (corrections) => directVisitWords(directVisitReading(applyBotCorrections(two, corrections)), compared);
   const finding = ({ summary, evidence, causes }) => ({
-    key: 'direct-engagement-gap', summary: `Measured.${summary}`, window: compared, evidence: [...evidence, { label: 'Possible causes', value: causes }],
+    key: 'direct-engagement-gap', summary: `Measured.${summary}`, windowStart: compared.start, windowEnd: compared.end, evidence: [...evidence, { label: 'Possible causes', value: causes }],
   });
   assert.match(said([]).summary, new RegExp(`At least 500 direct visits from ${day(0)} to ${day(LAST)} look automated`));
   const cleared = [people(two.groups.find((group) => group.visits === 200).id)];

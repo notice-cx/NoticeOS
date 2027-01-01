@@ -21,6 +21,8 @@ function open(recorded: AssetDecision[] = []) {
     /** When the store wrote what is shown, if that is the store's own row. */
     storedAt: () => (view.result.current.current.find(({ key }) => key === KEY) as Partial<AssetDecision> | undefined)?.updatedAt,
     press: (status: FindingDecision | null) => { void view.result.current.decide(KEY, status); },
+    /** Save a decision that this browser kept from before. */
+    adopt: (status: FindingDecision) => act(async () => { void view.result.current.adopt([[KEY, status]]); }),
     decide: (status: FindingDecision | null) => act(async () => { void view.result.current.decide(KEY, status); }),
     /** The next read of the page. */
     read: (rows: AssetDecision[]) => { view.rerender({ rows }); },
@@ -70,6 +72,34 @@ describe("a decision of this session", () => {
     await page.writes[0]!.end(true);
     expect(page.shown()).toBeNull();
     page.read([]);
+    expect(page.shown()).toBeNull();
+  });
+});
+
+describe("a write that fails", () => {
+  it("does not bring back a decision that another tab took back", async () => {
+    const page = open();
+    await page.decide("marked");
+    await page.writes[0]!.end(true);
+    page.read([row("marked")]);
+    page.read([]);
+    await page.decide("dismissed");
+    await page.writes[1]!.end(false);
+    expect(page.shown()).toBeNull();
+  });
+
+  it("goes back to a decision kept by this browser that was just saved, until the page has read it back", async () => {
+    const page = open();
+    await page.adopt("marked");
+    await page.writes[0]!.end(true);
+    expect(page.shown()).toBe("marked");
+    await page.decide(null);
+    await page.writes[1]!.end(false);
+    expect(page.shown()).toBe("marked");
+    page.read([row("marked")]);
+    page.read([]);
+    await page.decide("dismissed");
+    await page.writes[2]!.end(false);
     expect(page.shown()).toBeNull();
   });
 });

@@ -45,10 +45,16 @@ export function useFindingDecisions(
   // through to it.
   const [taken, setTaken] = useState<Record<string, Taken>>({});
   const rowOf = (key: string, rows = recorded) => rows.find((item) => item.kind === "finding" && item.key === key);
+  // `saved`: what the store took last, while its rows do not show it yet. A write
+  // that fails goes back to it, and to the row after that.
+  const writes = useRef({ count: 0, last: new Map<string, Promise<unknown>>(), saved: new Map<string, Taken>() });
   // A write settles later than the page was drawn that started it.
   const newest = useRef(recorded);
-  useLayoutEffect(() => { newest.current = recorded; }, [recorded]);
-  const writes = useRef({ count: 0, last: new Map<string, Promise<unknown>>(), saved: new Map<string, Taken>() });
+  useLayoutEffect(() => {
+    newest.current = recorded;
+    const { saved } = writes.current;
+    for (const [key, { row }] of saved) if (row !== versionOf(rowOf(key, recorded))) saved.delete(key);
+  }, [recorded]);
 
   // Once the row changes after the write, the store speaks for itself again: what
   // it says then can be somebody else's decision, or that there is none.
@@ -70,38 +76,41 @@ export function useFindingDecisions(
   const decided = new Map<string, FindingDecision | null>([...stored, ...local.map(([key, { status }]): [string, FindingDecision | null] => [key, status])]);
   const decisionOf = (key: string): FindingDecision | null => decided.get(key) ?? null;
 
-  /** Resolves to whether it was saved. Writes about one finding go one after
-   * another: an Undo that overtook the decision would leave the decision in the
-   * store. */
+  /** Writes about one finding go one after another: an Undo that overtook the
+   * decision would leave the decision in the store. */
+  async function save(key: string, status: FindingDecision | null, write: number): Promise<Taken> {
+    const { last, saved } = writes.current;
+    const pending = last.get(key);
+    const replaced = rowOf(key)?.updatedAt;
+    const sent = pending ? pending.catch(() => {}).then(() => onDecide(key, status)) : onDecide(key, status);
+    last.set(key, sent);
+    try {
+      await sent;
+      const done = { status, write, replaced, settled: true, row: versionOf(rowOf(key, newest.current)) };
+      saved.set(key, done);
+      return done;
+    } finally {
+      if (last.get(key) === sent) last.delete(key);
+    }
+  }
+
+  /** Resolves to whether it was saved. */
   async function decide(key: string, next: FindingDecision | null): Promise<boolean> {
     if (demoReadonly) return false;
-    const { last, saved } = writes.current;
     const write = (writes.current.count += 1);
-    const pending = last.get(key);
-    const mine = { status: next, write, replaced: rowOf(key)?.updatedAt };
-    setTaken((current) => ({ ...current, [key]: { ...mine, settled: false, row: "" } }));
-    const sent = pending ? pending.catch(() => {}).then(() => onDecide(key, next)) : onDecide(key, next);
-    last.set(key, sent);
-    const row = () => versionOf(rowOf(key, newest.current));
+    setTaken((current) => ({ ...current, [key]: { status: next, write, replaced: rowOf(key)?.updatedAt, settled: false, row: "" } }));
     // A later decision about the same finding stays on the page.
     const settle = (shown: Taken | undefined) => setTaken(({ [key]: current, ...others }) =>
       current?.write !== write ? { ...others, ...(current ? { [key]: current } : {}) } : { ...others, ...(shown ? { [key]: shown } : {}) });
     try {
-      await sent;
-      const done = { ...mine, settled: true, row: row() };
-      saved.set(key, done);
-      settle(done);
+      settle(await save(key, next, write));
       return true;
     } catch (error) {
-      // Back to what was saved last: this session's own decision while the rows do
-      // not show it yet, and the store's row after that.
-      const kept = saved.get(key);
-      settle(kept?.row === row() ? { ...kept, write } : undefined);
+      const kept = writes.current.saved.get(key);
+      settle(kept && { ...kept, write });
       if (onRefused) onRefused(error);
       else toast.error("Not saved — this finding is unchanged");
       return false;
-    } finally {
-      if (last.get(key) === sent) last.delete(key);
     }
   }
 
@@ -118,12 +127,9 @@ export function useFindingDecisions(
     decide,
     /** Save decisions this browser kept, one after another, then show them. */
     async adopt(entries: Array<[string, FindingDecision]>) {
-      for (const [key, status] of entries) await onDecide(key, status);
-      setTaken((current) => ({
-        ...Object.fromEntries(entries.map(([key, status]): [string, Taken] =>
-          [key, { status, write: 0, settled: true, replaced: undefined, row: versionOf(rowOf(key, newest.current)) }])),
-        ...current,
-      }));
+      const adopted: Record<string, Taken> = {};
+      for (const [key, status] of entries) adopted[key] = await save(key, status, 0);
+      setTaken((current) => ({ ...adopted, ...current }));
     },
     toggleMarked: (key: string) => void decide(key, decisionOf(key) === "marked" ? null : "marked"),
     restore: (key: string) => void decide(key, null),

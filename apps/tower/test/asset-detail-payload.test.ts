@@ -3873,9 +3873,12 @@ describe("buildAssetDetailView — Bot Detector and a person's answer", () => {
     const ctx = await createTestStore();
     await seed(ctx);
     const report = exampleBotReport(exampleSite("2026-07-04"));
-    const words = directVisitWords(directVisitReading(report));
     const base = executiveSnapshot();
-    const direct = { ...base.items[0]!, key: "direct-engagement-gap", summary: `Direct visits engage less. ${words.summary}`,
+    const item = base.items[0]!;
+    const words = directVisitWords(directVisitReading(report), { start: item.windowStart, end: item.windowEnd });
+    // Bots came on the compared days and on others, so the sentence names its own days.
+    expect(words.summary).toMatch(/direct visits from .* look automated/);
+    const direct = { ...item, key: "direct-engagement-gap", summary: `Direct visits engage less. ${words.summary}`,
       evidence: [{ label: "Direct visits", value: "900" }, ...words.evidence, { label: "Possible causes", value: words.causes }] };
     await insertSnapshot(ctx, "snapshot-direct", { ...base, items: [direct, ...base.items], botDetector: report });
     const read = async (view: "overview" | "growth" | "search" | "health" | "sources") => {
@@ -3889,7 +3892,7 @@ describe("buildAssetDetailView — Bot Detector and a person's answer", () => {
     const bot = report.groups.find((group) => group.verdict === "bot" && group.kind === "device" && group.direct.visits > 0)!;
     await recordDecision(ctx.call, "meadow.example", { kind: "finding", key: botDecisionKey(bot.id), status: "dismissed", report: "snapshot-direct" }, NOW.toISOString());
     const after = await read("overview");
-    expect(after).not.toBe(before);
+    expect(after).not.toContain(words.summary);
     for (const view of ["growth", "search", "health", "sources"] as const) expect(await read(view), view).toBe(after);
     // Health draws no decision, so it is sent none.
     expect(await buildAssetDetailView(ctx.call, "meadow.example", DEPS, "health")).not.toHaveProperty("decisions");
