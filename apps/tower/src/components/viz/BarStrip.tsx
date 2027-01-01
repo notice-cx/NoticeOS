@@ -30,6 +30,9 @@ export interface BarStripProps {
   /** The series' identity ink for the highlighted bar: `text-financial-revenue`,
    * `text-traffic`. The other bars are neutral. */
   tone: string;
+  /** Draw every bar in `tone`, where that ink names one kind beside the strip: a
+   * neutral bar would read as another kind. */
+  inked?: boolean;
   /** Stack every day by contributor, with the same identity colours in its legend. */
   contributors?: readonly BarStripContributor[];
   /** Which bar is "now": the newest settled day by default. */
@@ -55,6 +58,7 @@ export interface BarStripProps {
 export function BarStrip({
   data,
   tone,
+  inked = false,
   contributors = [],
   highlight,
   provisionalFrom = null,
@@ -129,9 +133,10 @@ export function BarStrip({
                   : <span
                     className={cn(
                       "absolute inset-x-0 rounded-t-xs",
-                      isNow ? tone : "text-spark",
+                      isNow || inked ? tone : "text-spark",
                       provisional ? "chart-bar-provisional bg-current/20" : point.v === 0 ? "bg-muted-foreground/50"
-                        : isNow ? "bg-current viz-glow" : hover === index ? "bg-current/60" : "bg-current/30",
+                        : isNow ? "bg-current viz-glow" : inked ? hover === index ? "bg-current/80" : "bg-current"
+                          : hover === index ? "bg-current/60" : "bg-current/30",
                       incomplete && "outline-1 -outline-offset-1 outline-dashed outline-warn/80",
                     )}
                     style={barStyle(0, point.v, index)}

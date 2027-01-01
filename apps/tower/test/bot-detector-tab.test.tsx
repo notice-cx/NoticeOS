@@ -211,9 +211,18 @@ describe("each state has its own answer", () => {
     const all = ["people", "notChecked", "unclear", "bots"] as const;
     expect(all.map((part) => count(figure(part)))).toEqual(all.map((part) => parts![part]));
     expect(all.reduce((sum, part) => sum + count(figure(part)), 0)).toBe(parts!.visits);
-    expect(all.reduce((sum, part) => sum + Number(/(\d+)%/.exec(figure(part))![1]), 0)).toBe(100);
+    const percent = (part: (typeof all)[number]) => (parts![part] * 100) / parts!.visits;
+    expect(all.map((part) => Number(/(\d+)%/.exec(figure(part))![1]))).toEqual([...all.slice(0, 3).map((part) => Math.round(percent(part))), Math.floor(percent("bots"))]);
     expect(document.body.textContent).not.toMatch(/up to [\d,]+/i);
     expect(screen.getByLabelText(/^Visits a day on Meadow Board, split into “Look like people”, “No device details”, “Odd, but unclear”, “Likely bots”/)).toBeInTheDocument();
+  });
+
+  it("draws likely bots in one colour, in the large bar and on every day of the small chart", () => {
+    const { container } = open(detail(site));
+    const ink = (mark: Element) => [...mark.classList].filter((name) => name.startsWith("text-"));
+    const days = [...container.querySelectorAll("[data-bar-strip] [data-bar] > span")];
+    expect(days).toHaveLength(28);
+    expect(new Set(days.map((day) => ink(day).join()))).toEqual(new Set([ink(container.querySelector('[data-part="bots"]')!).join()]));
   });
 
   it("keeps one period and one bot on the first screen, and tells of an earlier one below", () => {
@@ -873,7 +882,7 @@ describe("Fix this", () => {
     expect(document.body.textContent).not.toContain("Nothing to do");
     const people = screen.getByRole("link", { name: /Show people only/ });
     expect(people).toHaveAttribute("href", "/assets/meadow.example/growth?visits=people#sessions");
-    expect(people).toHaveAccessibleDescription("Opens your visits without the likely bots. This only changes what you see.");
+    expect(people).toHaveAccessibleDescription("Opens your visits without the likely bots. Visits that Notice cannot tell stay in. This only changes what you see.");
     expect(screen.queryByRole("button", { name: /^Fix this/ })).toBeNull();
     press(`Evidence: ${bot.name}`);
     expect(within(row(bot.name)).getByRole("heading", { name: "Why Notice offers no rule" })).toBeInTheDocument();
@@ -923,7 +932,7 @@ describe("Fix this", () => {
     it("offers the fix of another bot that still comes", () => {
       const from = stopped([exampleVisitors(END, 1400)[1]!]);
       open(detail(from));
-      expect(line()).toHaveTextContent(/^Stopped: last seen on Jun 27\. Another bot still comes\.$/);
+      expect(line()).toHaveTextContent(/^Stopped: last seen on Jun 27\. Another bot still comes, with \d+ visits on Jul 4\.$/);
       expect(advice()).toBeNull();
       expect(document.querySelector("[data-bot-fix-this]")).toHaveAccessibleDescription(/keep a part of the bot "Phone screen/);
     });
@@ -937,7 +946,7 @@ describe("Fix this", () => {
     // A percentage: the visits are those of the whole report, and the figures
     // beside it are about fewer days.
     expect(document.querySelector("[data-bot-fix-this]")).toHaveAccessibleDescription(
-      new RegExp(`keep a part of .* out of Google Analytics, ${Math.floor((bot.fix.catches * 100) / bot.visits)}% of its visits\\.`));
+      new RegExp(`keep a part of .* out of Google Analytics, ${Math.round((bot.fix.catches * 100) / bot.visits)}% of its visits\\.`));
     unmount();
     const id = botDecisionKey(bot.id);
     const fixed = { handoffTasks: [{ kind: "finding" as const, key: id, rule: id, taskId: "med-12", status: "closed" as const, closedAt: "2026-06-25T18:00:00Z" }], annotations: { items: [], olderCount: 0 } };
@@ -1100,7 +1109,7 @@ describe("the line on Overview", () => {
   it("gives the answer and the way to the page, and says nothing without an answer", () => {
     const { container, unmount } = line(site);
     expect(container.querySelector("[data-bot-answer='bots']")).toBeTruthy();
-    expect(container.querySelector("[data-bot-coming]")).toHaveTextContent("Still coming: last seen on Jul 4, with 3 visits.");
+    expect(container.querySelector("[data-bot-coming]")).toHaveTextContent("Almost gone: 3 visits on Jul 4, after 980 on Jun 29. Another bot still comes, with 22 visits on Jul 4.");
     expect(screen.getByRole("link", { name: /See what to do/ })).toHaveAttribute("href", "/assets/med/bot-detector");
     unmount();
     expect(line(null).container).toBeEmptyDOMElement();

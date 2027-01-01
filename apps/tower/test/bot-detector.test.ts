@@ -114,14 +114,36 @@ describe("the site's current answer", () => {
     const [square, phone] = exampleVisitors(END, 1400);
     const until = (last: string, others: ExampleVisits["visitors"] = []) =>
       coming(botAnswer(report({ crowds: [], visitors: [{ ...square!, visits: (date) => (date > "2026-06-20" && date <= last ? 800 : 0) }, ...others] })));
-    // A few visits on the newest day are not the burst, so their number is there.
-    expect(coming(botAnswer(site))).toBe("Still coming: last seen on Jul 4, with 3 visits.");
     expect(until("2026-06-27")).toBe("Stopped: last seen on Jun 27.");
-    expect(until("2026-06-27", [phone!])).toBe("Stopped: last seen on Jun 27. Another bot still comes.");
+    expect(until("2026-06-27", [phone!])).toBe("Stopped: last seen on Jun 27. Another bot still comes, with 22 visits on Jul 4.");
     // Two finished days without it, and then none.
     expect(until("2026-06-29")).toBe("Too early to tell if it stopped: last seen on Jun 29.");
     expect(until("2026-07-03")).toBe("Too early to tell if it stopped: last seen on Jul 3.");
     expect(coming(botAnswer(report({ visitors: [], crowds: [] })))).toBeNull();
+  });
+
+  it("says that a bot is almost gone, with both numbers, once a trace of its largest day is left", () => {
+    const [square, phone] = exampleVisitors(END, 1400);
+    const then = (newest: number, others: ExampleVisits["visitors"] = []) =>
+      botAnswer(report({ crowds: [], visitors: [{ ...square!, visits: (date) => (date === "2026-06-29" ? 800 : date === END ? newest : 0) }, ...others] }));
+    expect(coming(then(40))).toBe("Almost gone: 40 visits on Jul 4, after 800 on Jun 29.");
+    expect(coming(then(1))).toBe("Almost gone: 1 visit on Jul 4, after 800 on Jun 29.");
+    expect(coming(then(41))).toBe("Still coming: last seen on Jul 4, with 41 visits.");
+    // It still comes, so nothing is called over: only its size is told.
+    expect([then(1).coming!.state, coming(then(0))]).toEqual(["coming", "Too early to tell if it stopped: last seen on Jun 29."]);
+    // What is left of one bot says nothing about the others.
+    expect(coming(then(3, [phone!]))).toBe("Almost gone: 3 visits on Jul 4, after 800 on Jun 29. Another bot still comes, with 22 visits on Jul 4.");
+    expect(coming(then(300, [phone!]))).toBe("Still coming: last seen on Jul 4, with 300 visits.");
+  });
+
+  it("measures what is left of all bots together where the answer names none, by the days it shows", () => {
+    const answer = botAnswer(site);
+    const all = (from?: string) => coming({ ...answer, coming: comingOf(site, bots(site), null, from) });
+    expect(all()).toBe("Almost gone: 25 visits on Jul 4, after 1,002 on Jun 29.");
+    expect(all("2026-06-30")).toBe("Still coming: last seen on Jul 4, with 25 visits.");
+    // A largest day before the first one on the page is no number that the page has.
+    const earlier = report({ crowds: [], visitors: [{ ...exampleVisitors(END, 1400)[0]!, visits: (date) => (date === "2026-06-01" ? 4000 : date > "2026-06-01" ? 200 : 0) }] });
+    expect(coming(botAnswer(earlier))).toBe("Still coming: last seen on Jul 4, with 200 visits.");
   });
 
   it("does not say that a bot stopped, or still comes, where the detection cannot see it", () => {
@@ -266,7 +288,7 @@ describe("a person's corrections", () => {
       return comingOf(after, [], ids.get(ended!.id)!);
     };
     expect(told([ended!])).toMatchObject({ state: "stopped", lastSeen: quiet.to, others: 0 });
-    expect(told([ended!, goesOn!])).toMatchObject({ state: "stopped", lastSeen: quiet.to, others: 1 });
+    expect(told([ended!, goesOn!])).toMatchObject({ state: "stopped", lastSeen: quiet.to, others: 1, othersVisits: 500 });
   });
 
   it("counts visits that a later answer does not cover as unclear, and not as the person's answer", () => {
@@ -292,19 +314,39 @@ describe("rounding and words", () => {
     expect([floorPercent(89, 1000), floorPercent(9, 1000), floorPercent(4, 10_000), floorPercent(0, 10)]).toEqual(["8%", "0.9%", null, null]);
   });
 
-  it("gives four percentages that add up to 100 and repeat the headline's", () => {
+  it("rounds each share by itself, and only likely bots down, as in the headline", () => {
     const of = (people: number, notChecked: number, unclear: number, found: number) =>
       partPercents({ from: END, to: END, days: 1, visits: people + notChecked + unclear + found, people, notChecked, unclear, bots: found });
-    expect(of(25_033, 10_026, 5_000, 3_590)).toEqual({ people: "57%", notChecked: "23%", unclear: "12%", bots: "8%" });
-    for (const [people, notChecked, unclear, found] of [[1, 1, 1, 1], [333, 333, 333, 1999], [7, 11, 13, 17], [25_033, 15_026, 0, 3_590], [4000, 3000, 2000, 60]] as const) {
-      const percents = of(people, notChecked, unclear, found);
+    // 33.4%, 42.6%, 12.4% and 11.6%: they add up to 99, and nobody gets the one that is left.
+    expect(of(3340, 4260, 1240, 1160)).toEqual({ people: "33%", notChecked: "43%", unclear: "12%", bots: "11%" });
+    for (const [people, notChecked, unclear, found] of [[1, 1, 1, 1], [333, 333, 333, 1999], [7, 11, 13, 17], [25_033, 15_026, 500, 3_590], [4000, 3000, 2000, 60]] as const) {
       const visits = people + notChecked + unclear + found;
-      expect(Object.values(percents).reduce((sum, value) => sum + Number.parseFloat(value ?? "0"), 0), JSON.stringify(percents)).toBeCloseTo(100, 6);
-      expect(percents.bots).toBe(found * 100 < visits ? floorPercent(found, visits) : `${Math.floor((found * 100) / visits)}%`);
+      const share = (part: number) => `${Math.round((part * 100) / visits)}%`;
+      expect(of(people, notChecked, unclear, found)).toEqual({ people: share(people), notChecked: share(notChecked), unclear: share(unclear), bots: floorPercent(found, visits) });
     }
     // A part too small for a whole percent is there, and the largest is not everything.
-    expect(of(99_990, 0, 10, 0)).toEqual({ people: "over 99%", notChecked: null, unclear: "under 1%", bots: null });
+    expect(of(99_986, 0, 10, 4)).toEqual({ people: "over 99%", notChecked: null, unclear: "under 1%", bots: "under 0.1%" });
     expect(of(0, 0, 0, 0)).toEqual({ people: null, notChecked: null, unclear: null, bots: null });
+  });
+
+  it("says that Notice cannot tell for most of the visits, in the headline or right under it", () => {
+    const of = (people: number, notChecked: number, unclear: number, found: number, over: Partial<BotAnswer> = {}): BotAnswer => ({
+      ...botAnswer(site), state: found > 0 ? "bots" : "none", bots: found,
+      parts: { from: "2026-06-07", to: END, days: 28, visits: people + notChecked + unclear + found, people, notChecked, unclear, bots: found }, ...over,
+    });
+    expect(botHeadline(of(440, 480, 50, 30))).toBe("At least 3% of visits look automated, but Notice cannot tell for over half");
+    expect(botHeadline(of(450, 450, 50, 50))).toBe("At least 5% of visits look automated");
+    expect(botHeadline(of(30, 45, 0, 5))).toBe("At least 5 of 80 visits look automated, but Notice cannot tell for over half");
+    expect(botHeadline(of(400, 600, 0, 0, { unsure: false }))).toBe("No bots found, but Notice cannot tell for over half of the visits");
+    expect(botHeadline(of(400, 500, 100, 0))).toBe("No clear bots found, but Notice cannot tell for over half of the visits");
+    // The number is in the sentence, which does not repeat the headline.
+    expect(answerSentence(of(440, 480, 50, 30))).toBe("440 of 1,000 visits look like people, at least 30 look automated, and Notice cannot tell for the other 530.");
+    // A headline about the odd visits, or about bots outside the share, leaves it to the sentence.
+    expect(botHeadline(of(400, 300, 300, 0))).toBe("30% of visits look odd, and Notice cannot tell who made them");
+    expect(answerSentence(of(400, 300, 300, 0))).toMatch(/ 400 look like people\. For 300, Google Analytics gave no device details, so Notice cannot tell for more than half of the visits\.$/);
+    expect(answerSentence(of(600, 100, 300, 0))).toMatch(/ For 100, Google Analytics gave no device details\.$/);
+    expect(botHeadline(of(400, 600, 0, 0, { state: "bots", bots: 700 }))).toBe("At least 700 visits look automated");
+    expect(answerSentence(of(400, 600, 0, 0, { state: "bots", bots: 700 }))).toMatch(/Notice cannot tell for the other 600, which is more than half, so bots could still be among them\.$/);
   });
 
   it("leads to Growth with the switch on, beside the period that is already chosen", () => {
@@ -409,7 +451,7 @@ describe("rounding and words", () => {
       expect(answerSentence(answer)).toMatch(/^4,200 of [\d,]+ visits look odd: people or bots could have made them\./);
       // Without the detection's word for it, this is no more than a hint.
       const plain = { ...part, groups: part.groups.map((group) => ({ ...group, evidence: group.evidence.filter((fact) => fact.sign !== "larger-than-all-known") })) };
-      expect(botHeadline(botAnswer(plain))).toBe("No clear bots found");
+      expect(botHeadline(botAnswer(plain))).toMatch(/^No clear bots found, but Notice cannot tell for over half of the visits$/);
       // And a person's answer settles it.
       expect(readBotAnswer(part, [decision(part.groups[0]!.id, "dismissed")])!.large).toBeNull();
       // So does one about the same device, given while its row had another name.

@@ -10,7 +10,7 @@ import { CERTAINTY_WORD, comingLine, countingFrom, shareSentence } from "./bot-f
 export const PART = {
   people: { name: "Look like people", ink: "text-traffic" },
   notChecked: { name: "No device details", ink: "text-unchecked" },
-  unclear: { name: "Odd, but unclear", ink: "text-muted-foreground" },
+  unclear: { name: "Odd, but unclear", ink: "text-unclear" },
   bots: { name: "Likely bots", ink: "text-foreground" },
 } as const;
 
@@ -88,7 +88,8 @@ export function ShareStrip({ shares, className }: { shares: readonly BotShareDay
       <p className="m-0 mb-2 text-xs text-muted-foreground">Likely bots, share of each day</p>
       <BarStrip
         data={shares.map((day) => ({ t: day.date, v: day.share === null ? null : day.share * 100 }))}
-        tone="text-foreground"
+        tone={PART.bots.ink}
+        inked
         highlight={said.day ?? ""}
         provisionalFrom={countingFrom(shares)}
         format={(value) => `at least ${Math.floor(value)}%`}

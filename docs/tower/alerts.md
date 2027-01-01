@@ -55,7 +55,7 @@ A metric is tested against the mean of its four matching prior weekdays, so a Sa
 
 ## Alerts about bots
 
-Notice raises a warning when likely bots make a large part of a product's visits, such as **A bot made 40% of the visits on Dec 29 — 1,751 of 4,310**. The row says how sure Notice is and which days Google Analytics is still counting, and it leads to the product's Bot Detector page.
+Notice raises a warning when likely bots make a large part of a product's visits, such as **A bot made 40% of the visits on Jun 29 — 980 of 2,448**. The row says how sure Notice is and which days Google Analytics is still counting, and it leads to the product's Bot Detector page.
 
 - It is raised on the first day on which new bots make at least one visit in five and at least 50 visits. It does not wait until Google Analytics has finished the day, because people read the numbers before that. Later numbers update the same alert.
 - A bot that comes every day raises one alert, which lasts until the bot has stayed below these numbers for five finished days. So a closed alert does not mean that the bot is gone: it can still make a few visits. A bot that was always there raises none, and neither does one below these numbers.

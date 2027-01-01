@@ -35,6 +35,18 @@ describe("BarStrip", () => {
     expect(container.querySelector('[data-bar="2026-10-10"]')?.getAttribute("data-state")).toBe("settled");
   });
 
+  it("draws every day in the tone, and not in neutral ink, where the tone names one kind", () => {
+    const inks = (inked?: boolean) => {
+      const { container, unmount } = render(<BarStrip data={[{ t: "2026-10-07", v: 3 }, ...data]} tone="text-foreground" inked={inked} highlight="2026-10-08" provisionalFrom="2026-10-11" ariaLabel="Likely bots" />);
+      const found = ["2026-10-08", "2026-10-07", "2026-10-11"].map((day) => [...container.querySelector(`[data-bar="${day}"] > span`)!.classList].filter((name) => /^(text|bg)-/.test(name)).join(" "));
+      unmount();
+      return found;
+    };
+    expect(inks()).toEqual(["text-foreground bg-current", "text-spark bg-current/30", "text-spark bg-current/20"]);
+    // A finished day is as full as the one that stands out, and one still counted is hatched.
+    expect(inks(true)).toEqual(["text-foreground bg-current", "text-foreground bg-current", "text-foreground bg-current/20"]);
+  });
+
   it("stacks days by asset, matches legend colours and names each contribution on hover", () => {
     const { container, getByRole } = render(<BarStrip
       data={[

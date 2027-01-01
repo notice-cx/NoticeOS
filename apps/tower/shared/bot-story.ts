@@ -3,7 +3,7 @@
 // sees, so a bot that began earlier never shows more visits than all bots do.
 
 import { botBursts, certain, describeSections, formatCount } from "@noticeos/contract/bot-bursts";
-import type { BotCrowd, BotGroup, BotNote, BotReport } from "@noticeos/contract/bot-detector";
+import { GONE_SHARE, type BotCrowd, type BotGroup, type BotNote, type BotReport } from "@noticeos/contract/bot-detector";
 
 export interface BotStory {
   /** The group or crowd it is about. */
@@ -97,15 +97,20 @@ export function tellNote(report: BotReport, note: BotNote, start: string, end: s
   };
 }
 
-/** Whether the bot that the page is about still comes. */
+/** Whether the bot that the page is about still comes, or any bot where the page
+ * names none. */
 export interface BotComing {
   state: "coming" | "stopped" | "too-early" | "unknown";
   lastSeen: string;
   /** Its visits on that day while it still comes: a few after a burst are not the
-   * burst. Null where the line is about more than one bot. */
-  visits: number | null;
-  /** Other bots that still come although this one does not. */
+   * burst. */
+  visits: number;
+  /** Its largest day, when no more than a trace of that came on the newest one. */
+  largest: { date: string; visits: number } | null;
+  /** Other bots that still come although this one does not, or hardly does. */
   others: number;
+  /** What those made on the newest day. */
+  othersVisits: number;
 }
 
 /** Finished days needed after a bot was last seen before the page says that it
@@ -138,19 +143,28 @@ function crowdSeenOf(report: BotReport, crowd: BotCrowd): Seen | null {
 }
 
 /** The state of the bot with this id, or of all these bots together when the page
- * names none. A busy time that is a bot and still comes counts with them. */
-export function comingOf(report: BotReport, bots: readonly BotGroup[], ref: string | null): BotComing | null {
+ * names none. A busy time that is a bot and still comes counts with them. The
+ * largest day is one of those that the page shows, from `from` on. */
+export function comingOf(report: BotReport, bots: readonly BotGroup[], ref: string | null, from = ""): BotComing | null {
   const groups = bots.map((group) => ({ id: group.id, ...seenOf(report, group) }));
   const crowds = report.crowds.filter((crowd) => crowd.verdict === "bot").flatMap((crowd) => {
     const found = crowdSeenOf(report, crowd);
     return found ? [{ id: crowd.id, ...found }] : [];
   });
-  const newest = bots.find((group) => group.id === ref)?.days.findLast((day) => certain(day) > 0);
   const named = [...groups, ...crowds].find((entry) => entry.id === ref);
   const still = [...groups, ...crowds].filter((entry) => entry.state === "coming");
+  const on = (date: string, of: readonly { id: string }[]) => sum(of.map(({ id }) => madeOn(report, id, date)));
+  /** What came on the newest day, which all that still come have in common. */
+  const size = (of: readonly (Seen & { id: string })[]): Pick<BotComing, "visits" | "largest"> => {
+    const visits = of[0] ? on(of[0].lastSeen, of) : 0;
+    const largest = report.days.filter(({ date }) => date >= from).map(({ date }) => ({ date, visits: on(date, of) }))
+      .reduce((best, day) => (day.visits > best.visits ? day : best), { date: "", visits: 0 });
+    return { visits, largest: visits > 0 && visits <= largest.visits * GONE_SHARE ? largest : null };
+  };
   if (named) {
-    const comes = named.state === "coming";
-    return { state: named.state, lastSeen: named.lastSeen, visits: comes && newest ? certain(newest) : null, others: comes ? 0 : still.length };
+    const own = size(still.filter((entry) => entry === named));
+    const others = own.visits > 0 && !own.largest ? [] : still.filter((entry) => entry !== named);
+    return { state: named.state, lastSeen: named.lastSeen, ...own, others: others.length, othersVisits: size(others).visits };
   }
   const [first] = groups;
   const counted = still.length > 0 ? still : groups;
@@ -158,7 +172,8 @@ export function comingOf(report: BotReport, bots: readonly BotGroup[], ref: stri
   return {
     state: still.length > 0 ? "coming" : groups.every((entry) => entry.state === first?.state) ? first?.state ?? "unknown" : "too-early",
     lastSeen: counted.reduce((day, entry) => (entry.lastSeen > day ? entry.lastSeen : day), ""),
-    visits: null,
+    ...size(still),
     others: 0,
+    othersVisits: 0,
   };
 }

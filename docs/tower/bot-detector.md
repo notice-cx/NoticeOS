@@ -17,18 +17,21 @@ Notice only reads the visits. It never blocks a visitor, and it never changes yo
 
 The largest line is the answer, such as **At least 4% of visits look automated**, and the days it covers stand above it. The sentence below counts every visit once: **25,033 of 43,484 visits look like people, at least 1,789 look automated, and Notice cannot tell for the other 16,662.**
 
-When bots made one day stand out, the next sentence says what happened, such as **On Jun 29, one bot made 980 of that day's 2,448 visits**. The small chart beside it draws the share of likely bots on each day and marks the same day. When no day stands out, it marks none and says how the days compare, such as **About the same every day: 3% to 6%**.
+When Notice cannot tell for more than half of the visits, the page says so at the top, such as **At least 3% of visits look automated, but Notice cannot tell for over half**. A small part of likely bots is not good news then.
+
+When bots made one day stand out, the next sentence says what happened, such as **On Jun 29, one bot made 980 of that day's 2,448 visits**. The small chart beside it draws the share of likely bots on each day, in the same color as **Likely bots** in the large bar, and marks the same day. When no day stands out, it marks none and says how the days compare, such as **About the same every day: 3% to 6%**.
 
 The line below says whether it is over:
 
 | The line says | What it means |
 |---|---|
-| **Still coming** | The bot made visits on the newest day. The line says how many, because after a large day there can be only a few. |
+| **Still coming** | The bot made visits on the newest day. The line says how many. |
+| **Almost gone** | The bot still made visits on the newest day, but at most one for every 20 on its largest day. The line has both numbers, such as **3 visits on Jul 4, after 980 on Jun 29**. It has not stopped, and it can grow again. |
 | **Stopped** | The bot has been away for at least three finished days, and for longer than it ever paused before. It can come back. |
 | **Too early to tell if it stopped** | The bot is missing, but for too few finished days, or it has paused that long before. |
 | **Not known if it still comes** | Google Analytics may still count it without listing it, or it may go on with another browser version. |
 
-When the bot is not on the newest day and others are, the line adds **Another bot still comes**.
+When the bot is almost gone or not on the newest day, and others are, the line adds them with their visits, such as **Another bot still comes, with 22 visits on Jul 4**.
 
 The numbers at the top are all about the days above the answer. A bot that began earlier made more visits than they show. The sentence then says when it first came, and the opened row has all its visits.
 
@@ -36,7 +39,7 @@ Google Analytics needs a few days to finish counting. The page names the days th
 
 ### The four numbers
 
-Every visit is in one of four numbers, and the four add up to all visits.
+Every visit is in one of four numbers, and the four add up to all visits. Each percentage is rounded by itself, and the one of **Likely bots** is rounded down, because it is a minimum. So the four percentages can add up to a little less or more than 100%.
 
 | Number | What it holds |
 |---|---|
@@ -148,7 +151,7 @@ The other rows are ordinary computers and phones, also those with an old or a hi
 
 Visits that your answer does not cover count as unclear. Only those of a busy time stay where they were. The row says how many there are and when the first of them came, and a new answer covers them too. Only when [a saved answer has no room](#what-is-saved-with-an-answer) for so many days, a new answer would not cover more, so the row offers just **Undo**. After **This is a bot** on one of these other rows, fewer than 20 such visits are not mentioned.
 
-When you answer about the same row again, the new answer decides the visits that the row has now. Your earlier answer still decides the visits that have moved to another row since. **Undo** takes back the new answer, and the earlier one holds again for this row too. When you change your answer before Notice has checked the visits again, the new one takes the place of the earlier one, and **Undo** then leaves the row without an answer.
+When you answer about the same row again, the new answer decides the visits that the row has now. Your earlier answer still decides the visits that have moved to another row since. **Undo** takes back the new answer, and the earlier one holds again for this row too. When you change your answer before Notice has checked the visits again, the new one takes the place of the earlier one. **Undo** then takes back both. An answer that you gave at an earlier check holds again, and without one the row has no answer.
 
 When you answer about a day that Google Analytics is still counting, more visits can be added to that day later. After **This is a bot** on one of these other rows, your answer does not cover them, so the row can ask you again. After **These are real people**, and after **This is a bot** on a device that people do not use, they count as you said while they are in the same row, and the row does not ask again. So look at the row once more when the day is finished, and press **Undo** if its visits look different by then.
 
@@ -212,7 +215,7 @@ When a likely bot has no fix, the page says why:
 - **Too early for a fix.** Google Analytics is still counting the bot's days. The page names them. If the numbers hold, Notice offers a fix then.
 - **The bot has no fix.** People could have the same browser, system and screen, and a rule would leave them out too, or Notice is not sure enough to offer a rule by itself, or it does not know the name of the browser or system. The opened row says which, and who a rule could leave out.
 
-**Show people only** then opens the **Sessions** chart without the likely bots. This only changes what you see.
+**Show people only** then opens the **Sessions** chart without the likely bots. Visits that Notice cannot tell stay in. This only changes what you see.
 
 ### When a bot stops coming
 
@@ -242,7 +245,7 @@ Notice takes the day from the release that names the task, and otherwise from th
 | **The last check for bots failed** | Bot Detector stopped with an error. This says nothing about bots: there can be some or none. **Overview** says so too, and open alerts stay open. Notice tries again with the next analysis. |
 | **Too few visits to tell** | There were fewer than 100 visits. |
 | **Not known yet** | No day is whole, finished and has device details yet. |
-| **No bots found** | No visit shows clear signs of a bot. The sentence below says for how many visits Notice cannot tell. With a few unclear groups, it says **No clear bots found**, and with many [it opens with them](#when-many-visits-are-odd). |
+| **No bots found** | No visit shows clear signs of a bot. The sentence below says for how many visits Notice cannot tell. With a few unclear groups, it says **No clear bots found**, and with many [it opens with them](#when-many-visits-are-odd). When Notice cannot tell for more than half, the line itself adds **but Notice cannot tell for over half of the visits**. |
 
 ## The alert
 

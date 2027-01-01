@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { coversPart, isFixable, mayGetRule, noRuleReason, type FixableBot } from "@/lib/bot-fix-task";
 import { formatInt, formatSeriesDate } from "@/lib/format";
 import type { BotFixed } from "./bot-fixes";
-import { countVisits, dayList, floorPercent, knownByDay, manyAreOdd, oddIsLarge } from "./bot-figures";
+import { countVisits, dayList, knownByDay, manyAreOdd, oddIsLarge, roundPercent } from "./bot-figures";
 
 /** The section the main action leads to when nothing needs a fix. */
 export const UNSURE_ID = "not-sure";
@@ -31,7 +31,7 @@ function BotCalled({ bot, answer }: { bot: BotGroup; answer: BotAnswer }) {
  * bot is a percentage: its visits are those of the whole report, and the figures
  * beside this are about fewer days. */
 function FixSays({ bot, answer, product }: { bot: FixableBot; answer: BotAnswer; product: string }) {
-  const part = coversPart(bot) ? floorPercent(bot.fix.catches, bot.visits) : null;
+  const part = coversPart(bot) ? roundPercent(bot.fix.catches, bot.visits) : null;
   return (
     <span id="bot-fix-says" className="min-w-0 max-w-md flex-1 basis-60 text-sm leading-relaxed text-muted-foreground wrap-anywhere">
       Prepares a task for whoever works on <bdi>{product}</bdi>: keep {part ? "a part of " : ""}<BotCalled bot={bot} answer={answer} /> out of Google Analytics{part ? `, ${part} of its visits` : ""}. Nobody is blocked, and past numbers do not change.
@@ -58,7 +58,7 @@ const ShowPeopleOnly = ({ to }: { to: string }) => (
   <>
     <Button asChild aria-describedby="bot-people-says"><Link to={to}>Show people only <ArrowRight aria-hidden /></Link></Button>
     <span id="bot-people-says" className="min-w-0 max-w-md flex-1 basis-60 text-sm leading-relaxed text-muted-foreground">
-      Opens your visits without the likely bots. This only changes what you see.
+      Opens your visits without the likely bots. Visits that Notice cannot tell stay in. This only changes what you see.
     </span>
   </>
 );

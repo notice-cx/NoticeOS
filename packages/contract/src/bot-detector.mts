@@ -1199,7 +1199,7 @@ export interface BotFixResult {
 
 /** Gone means at most this part of its daily visits is left: a page that was
  * open before the fix still sends its visits. */
-const GONE_SHARE = 0.05;
+export const GONE_SHARE = 0.05;
 
 const wholeNumber = (value: number): string => Math.round(value).toLocaleString('en-US');
 const perDay = (side: BotFixSide): string => {

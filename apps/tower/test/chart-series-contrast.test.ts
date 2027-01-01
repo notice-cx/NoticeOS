@@ -7,6 +7,7 @@
 // the second, colourless cue. Measured from the two stylesheets.
 import { describe, expect, it } from "vitest";
 import { SERIES_TONE_CLASS } from "@/components/surface/Sparkline";
+import { PART } from "@/routes/asset-detail/BotMarks";
 import { contrastRatio, distance, over, simulate, themeColours, type Theme } from "./palette";
 
 const colour = themeColours();
@@ -65,6 +66,15 @@ describe("chart series ink on the desk card", () => {
       // one chart, and 6 colour-blind, legal because solid, dashed and dotted
       // carry the same distinction without colour.
       expect(measured.filter((one) => one.normal < 15 || one.colourBlind < 6)).toEqual([]);
+    });
+
+    it(`${mode}: the kinds of visit stay apart where they meet in Bot Detector's bar`, () => {
+      const inks = Object.values(PART).map(({ ink }) => colour(mode, ink.replace(/^text-/, "--")));
+      const measured = inks.slice(1).map((ink, index) => Math.round(distance(inks[index]!, ink) * 10) / 10);
+      expect(measured.filter((apart) => apart < 15)).toEqual([]);
+      // Two greys have no hue to tell them apart, so an unclear visit and a
+      // likely bot need the contrast of a graphic.
+      expect(contrastRatio(inks.at(-1)!, inks.at(-2)!)).toBeGreaterThanOrEqual(3);
     });
   }
 });
