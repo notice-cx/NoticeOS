@@ -246,7 +246,7 @@ export const PICTURES = {
   'tower-health': { page: '/health', size: desk(1000) },
   'health-flow': { page: '/health', part: '[data-system-map]' },
   'tower-site': { page: '/assets/weeknightpantry.example', size: desk(1206) },
-  'tower-bot-detector': { page: '/assets/weeknightpantry.example/bot-detector', size: desk(1100) },
+  'tower-bot-detector': { page: '/assets/weeknightpantry.example/bot-detector', size: desk(1326) },
   'tower-site-health': { page: '/assets/pinwell.example/health', size: desk(910) },
 };
 

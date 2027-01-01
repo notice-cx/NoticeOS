@@ -242,19 +242,25 @@ redirect intact.
   headline and one primary action, then the visits split into four figures and
   the daily chart. Each visit is in exactly one figure, as in the bar above
   them: the figures add up to all visits and their percentages to 100, and the
-  sentence under the headline repeats them. “At least” is rounded down. The
-  opening is about one period and one bot: the sentence, the marked day of the
-  small chart and the action name the same one. A bot that left and the result
+  sentence under the headline repeats them. “At least” is rounded down. From
+  one visit in five the headline names the odd visits that Notice cannot tell,
+  unless more than that look automated (`oddIsLarge`): “No clear bots found”
+  would be good news there. The opening is about one period and one bot: the
+  sentence, the small chart and the action name the same one. The chart marks a
+  day only when it stands out from the others. A bot that left and the result
   of a fix have their own sections. A number that is not known is written as
   “Not known”, and a day that is missing, cut short or still being counted is
   named.
-- **The action on Bot Detector** says which bot it means, that nobody is blocked
-  and that past numbers stay. When bots were found and no fix is offered, its
-  place says why and leads to **Growth** with **People only** on. “Nothing to do”
-  is for a page without likely bots. **These are real people** is in the row of
-  every likely bot, outlined and never filled. An answered row stays in its
-  place until the page is opened again; the numbers and the opening follow the
-  answer at once.
+- **The action on Bot Detector** says who the task is for, which bot it means,
+  that nobody is blocked and that past numbers stay. A rule that covers only a
+  part of a bot says how large the part is. When bots were found and no fix is
+  offered, its place names the bot, says how Notice knows it and why there is
+  none, or which days it waits for, and leads to **Growth** with **People only**
+  on. “Nothing to do” is for a page without likely bots and without many odd
+  visits. **These are real people** is in the row of every likely bot, outlined
+  and never filled. An answered row stays in its place until the page is opened
+  again, and is never behind a line such as “2 more” after that; the numbers and
+  the opening follow the answer at once.
 - **Text from visitors.** Page addresses and browser names are what visitors
   sent: they are plain text, never a link, and the task text leaves page
   addresses out. The two reports of Google Analytics count visits differently,
