@@ -78,7 +78,7 @@ Notice counts a visit as a likely bot only on signs that people are not known to
 
 | Level | What it means |
 |---|---|
-| **Very sure** | There is one more sign, which Notice knows from no real device, and Google Analytics has finished counting. An example is an iPhone that states a browser version which no iPhone sends. Only these bots can get a fix. |
+| **Very sure** | There is one more sign, which Notice knows from no real device, and Google Analytics has finished counting. An example is an iPhone that states a browser version which no iPhone sends. Only for these bots does Notice offer a fix by itself. Your answer [can bring one for others](#fix-a-bot). |
 | **Fairly sure** | It is a likely bot, but that last sign is missing: a few people could have such a device, or Google Analytics is still counting. |
 | **Unclear** | Something is odd, and people could be the reason. |
 
@@ -178,18 +178,18 @@ Notice offers a fix by itself only for a bot that it is very sure of. For a bot 
 
 When you say **These are real people** about a bot whose task is still open, the task stays in the row, and the row tells you to close it. Close it as **Won't do**, because the finished task would leave these people out.
 
-For any other bot the page says why there is no fix:
+When a likely bot has no fix, the page says why:
 
 - **Too early for a fix.** Google Analytics is still counting the bot's days. The page names them. If the numbers hold, Notice offers a fix then.
-- **The bot has no fix.** People could have the same browser, system and screen, and a rule would leave them out too. The opened row says who they could be.
+- **The bot has no fix.** People could have the same browser, system and screen, and a rule would leave them out too, or Notice is not sure enough to offer a rule by itself. The opened row says which, and who a rule could leave out.
 
 **Show people only** then opens the **Sessions** chart without the likely bots. This only changes what you see.
 
 ### When a bot stops coming
 
-When a bot has been away for at least three finished days, and for longer than it ever paused before, the line under the answer says **Stopped** and the day it was last seen. It no longer needs a fix first, so the page tells you what the visits since then look like. When many of them are odd, the button leads to those groups. **Fix this** stays in the bot's row, because a bot can come back.
+When a bot has been away for at least three finished days, and for longer than it ever paused before, the line under the answer says **Stopped** and the day it was last seen. It no longer needs a fix first, so the page tells you what the visits since then look like. When many of them are odd, the button leads to those groups. **Fix this** stays in the bot's row until Notice calls the bot gone.
 
-Notice calls a bot gone after five finished days without it, or after twice its longest pause so far. From then on, a large bot is no longer part of the numbers at the top. It is listed under **Seen earlier**. When the numbers then hold no likely bot, the line says **An earlier bot stopped**.
+Notice calls a bot gone after five finished days without it, or after twice its longest pause so far. From then on, its row has no **Fix this**. The button returns when the bot does. A large bot that is gone is no longer part of the numbers at the top. It is listed under **Seen earlier**. When the numbers then hold no likely bot, the line says **An earlier bot stopped**.
 
 ### See whether the fix worked
 

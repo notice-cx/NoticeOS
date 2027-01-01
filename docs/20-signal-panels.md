@@ -566,8 +566,8 @@ Windows and not on a Mac.
   device report ends before the page report. It is `gone` after five counted days
   without it, or twice its longest pause. The result of a fix uses the same
   number of days.
-- **`fix`** offers a rule for a bot with `high` certainty only, for one exact
-  screen size. It states how many other listed visits have that size, how many
+- **`fix`** offers a rule by itself only for a bot with `high` certainty, for one
+  exact screen size. It states how many other listed visits have that size, how many
   the rule would leave out, and how many visits GA4 does not describe. Without a
   rule `conditions` is null and `text` has the reason. `ruleCanFollow` is true
   when only the days that GA4 is still counting stand in the way. `fixIfBot` is
