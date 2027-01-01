@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import type { FindingDecision } from "@/hooks/useFindingDecisions";
 import { formatSeriesDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { countVisits } from "./bot-figures";
+import { countVisits, dayRange } from "./bot-figures";
 
 /** A person's answer about one group or crowd. */
 export interface Answering {
@@ -23,17 +23,21 @@ const ANSWER = {
 } as const;
 
 /** The two answers, or the one that was given with the way back. An answer
- * belongs to what the person saw. The detection leaves visits of other days out
- * of it when they can be somebody else's: then the person is asked again, about
- * some of the visits or about all of them. The days left out can lie between days
- * that the answer covers, so the sentence does not say "from this day on". */
-export function Reply({ name, answering, settled, outdated, offer, question, quiet = false }: {
+ * belongs to what the person saw. The detection leaves out of it what can be
+ * somebody else's: then the person is asked again, about some of the visits or
+ * about all of them. Those can lie between days that the answer covers, or on one
+ * of them, so the sentences do not call them later visits. */
+export function Reply({ name, answering, settled, outdated, leftAs = ", so they count as unclear", elsewhere, offer, question, quiet = false }: {
   name: string;
   answering: Answering;
   /** The detection's report follows the answer. */
   settled: boolean;
   /** The visits that the answer does not cover. */
   outdated?: OutdatedCorrection;
+  /** Where those count. */
+  leftAs?: string;
+  /** What an answer decides beside the visits that the row shows. */
+  elsewhere?: { visits: number; from: string; to: string } | null;
   offer: readonly FindingDecision[];
   question?: string;
   /** Beside an action that matters more. */
@@ -41,12 +45,13 @@ export function Reply({ name, answering, settled, outdated, offer, question, qui
 }) {
   const { given, on, answer } = answering;
   const said = useId();
+  const also = useId();
   // Safari does not focus a button that is clicked, and the keyboard's place is
   // kept from there once the button has given way to the other ones.
   const press = (next: FindingDecision | null) => ({ currentTarget }: MouseEvent<HTMLButtonElement>) => { currentTarget.focus(); answer?.(next); };
   const buttons = offer.map((next) => {
     const { Icon, ask } = ANSWER[next];
-    return <Button key={next} type="button" variant="outline" size="sm" className={cn(quiet && "bg-transparent font-normal text-secondary-foreground shadow-none")} aria-label={`${ask}: ${name}`} onClick={press(next)}><Icon aria-hidden />{ask}</Button>;
+    return <Button key={next} type="button" variant="outline" size="sm" className={cn(quiet && "bg-transparent font-normal text-secondary-foreground shadow-none")} aria-label={`${ask}: ${name}`} aria-describedby={elsewhere ? also : undefined} onClick={press(next)}><Icon aria-hidden />{ask}</Button>;
   });
   const undo = <Button type="button" variant="outline" size="sm" aria-label={`Undo the answer about ${name}`} aria-describedby={said} onClick={press(null)}><Undo2 aria-hidden />Undo</Button>;
   const marked = given ? <><strong className="font-semibold text-foreground">{ANSWER[given].said}</strong>{on ? ` on ${formatSeriesDate(on)}` : ""}.</> : null;
@@ -61,8 +66,8 @@ export function Reply({ name, answering, settled, outdated, offer, question, qui
   const left = given ? (
     <p id={said} className="m-0 w-full max-w-prose text-sm leading-relaxed text-secondary-foreground" data-bot-answer-outdated="">
       {marked} {settled && outdated
-        ? `It does not cover ${countVisits(outdated.visits)} on other days, the first on ${formatSeriesDate(outdated.from)}: they can be somebody else's, so they count as unclear.${answer ? " A new answer covers them too." : ""}`
-        : "These visits came later and can be somebody else's, so Notice shows its own answer again."}
+        ? `It does not cover ${countVisits(outdated.visits)}, the first on ${formatSeriesDate(outdated.from)}: they can be somebody else's${leftAs}.${answer ? " A new answer covers them too." : ""}`
+        : "It does not cover these visits: they can be somebody else's, so Notice shows its own answer again."}
     </p>
   ) : null;
   if (!answer) return left;
@@ -71,6 +76,11 @@ export function Reply({ name, answering, settled, outdated, offer, question, qui
       {left}
       {question ? <span className="text-sm text-foreground">{question}</span> : null}
       <span className="flex flex-wrap gap-2">{buttons}{given && settled ? undo : null}</span>
+      {elsewhere ? (
+        <span id={also} className="text-xs text-muted-foreground" data-bot-answer-also="">
+          An answer also counts for {countVisits(elsewhere.visits)} on {elsewhere.from === elsewhere.to ? "" : "other days, "}{dayRange(elsewhere.from, elsewhere.to)}.
+        </span>
+      ) : null}
     </div>
   );
 }

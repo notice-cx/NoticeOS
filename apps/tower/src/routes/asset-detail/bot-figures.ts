@@ -309,6 +309,14 @@ export function withoutDetails({ days }: Pick<BotGroup, "days">, from: string, t
   return days.reduce((sum, day) => sum + (day.date >= from && day.date <= to ? day.notChecked ?? 0 : 0), 0);
 }
 
+/** The visits of a group on the days that its row does not show. An answer decides
+ * these too. */
+export function onOtherDays({ days }: Pick<BotGroup, "days">, from: string, to: string): { visits: number; from: string; to: string } | null {
+  const others = days.filter((day) => day.visits > 0 && (day.date < from || day.date > to));
+  const [first, last] = [others[0], others.at(-1)];
+  return first && last ? { visits: others.reduce((sum, day) => sum + day.visits, 0), from: first.date, to: last.date } : null;
+}
+
 /** What stands beside "Unclear": a hint, which is often wrong, and no verdict. */
 export function leaningHint(leaning: BotLeaning): string | null {
   return leaning === "bot" ? "maybe a bot" : leaning === "people" ? "maybe people" : null;

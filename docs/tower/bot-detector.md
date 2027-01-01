@@ -109,7 +109,7 @@ A row such as **Visits from example.net that read nothing** holds the visits fro
 
 Google Analytics may give no device details for a part of these visits. The row then says so, such as **No device details for 2,945 of the 8,259**. At the top of the page, that part is in **No device details** and the rest in **Odd, but unclear**.
 
-**This is a bot** counts only for the days that the row showed when you said it. A program can open the links of a newsletter in the morning, and its readers can follow on the next days. So visits that come later are unclear again, and you can answer once more.
+**This is a bot** counts only for the visits that the row had when you said it: on each day at most as many as it had then. A program can open the links of a newsletter in the morning, and its readers can follow on the same day or on the next ones. So visits that come on top are unclear, and you can answer once more.
 
 Such visits never get a fix, also not after you say **This is a bot**: they use the same devices as people, and a rule about the source would leave out the people who follow the same link.
 
@@ -128,18 +128,22 @@ An answer counts for the visits as you saw them. Notice can finish a new report 
 
 When the newest check for bots failed, Notice does not save an answer either, because it cannot tell whether the visits still look the same. The page then says **The last check for bots failed**. Answer again after the next check.
 
+A row shows the visits of the days that the numbers at the top are about. When the same visitors also came on other days, the line beside the buttons says how many of those visits your answer also counts for.
+
 An answer changes nothing in Google Analytics. Somebody who may only view the workspace sees the answers and cannot change them.
 
 ### How long an answer holds
 
-An answer always holds for the days you gave it for. For later days the two answers differ, so that real people are not counted as a bot by mistake.
+An answer always holds for the visits you gave it for. For visits that come later the two answers differ, so that real people are not counted as a bot by mistake.
 
 | You said | It goes on | It ends |
 |---|---|---|
 | **These are real people** | when more of them come, when their browser is updated, and when Notice lists them under another name within five days | when later visits do what those people did not: nobody stays any more, or each visit opens a page of its own |
-| **This is a bot** | while the visits come without a pause of more than five days and stay about the same | when they pause longer or change. For a busy time, for visits from one source that read nothing, and for visits to many rarely visited pages, it holds only for the days you gave it for. |
+| **This is a bot** | while the visits come without a pause of more than five days and stay about the same | when they pause longer or change. For a busy time, for visits from one source that read nothing, and for visits to many rarely visited pages, it holds only for the visits that the row had: on each day at most as many as it had then. |
 
-Visits that your answer does not cover count as unclear. The row then says how many there are and when the first of them came, and a new answer covers them too.
+Visits that your answer does not cover count as unclear. Only those of a busy time stay where they were. The row says how many there are and when the first of them came, and a new answer covers them too. In a row that is not about one device, fewer than 20 such visits are not mentioned.
+
+When you answer about a day that Google Analytics is still counting, more visits can be added to that day later. Your answer does not cover those either, so the row can ask you again.
 
 Two mistakes remain possible. A bot with the same browser, system, screen and language as people you confirmed can be counted with them. People who come within five days after a bot you confirmed, with the same device and the same behavior, can be counted with the bot.
 

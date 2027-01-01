@@ -6,7 +6,7 @@ import { isFixable, mayGetRule, noRuleReason } from "@/lib/bot-fix-task";
 import { SectionLabel } from "@/components/surface/SectionLabel";
 import { formatInt } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { CERTAINTY_WORD, countVisits, dayList, dayRange, leaningHint, unclearIn, whenItCame, whereItWent, withoutDetails } from "./bot-figures";
+import { CERTAINTY_WORD, countVisits, dayList, dayRange, leaningHint, onOtherDays, unclearIn, whenItCame, whereItWent, withoutDetails } from "./bot-figures";
 import { Certainty, DecidedMark } from "./BotMarks";
 import { Reply, type Answering } from "./BotReply";
 
@@ -258,7 +258,9 @@ export function GroupRow({ group, from, to, reportDays, visits, answering, actio
 }) {
   const found = group.corrected?.from ?? group.verdict;
   const settled = group.corrected !== undefined;
-  const reply = { name: group.name, answering, settled, outdated: group.outdatedCorrection };
+  const elsewhere = onOtherDays(group, from, to);
+  const reply = { name: group.name, answering, settled, outdated: group.outdatedCorrection, elsewhere };
+  const isAsked = answering.answer !== undefined && (!settled || group.outdatedCorrection !== undefined);
   // Notice has said that a likely bot is one, so the row asks only for the
   // correction, and the evidence stands before the other answer. An unclear
   // group asks for both, and so does one whose earlier answer no longer holds.
@@ -270,8 +272,9 @@ export function GroupRow({ group, from, to, reportDays, visits, answering, actio
       name={group.name}
       why={<Why group={group} />}
       facts={[
-        // Its sentence can count all days of the report, and the row does not.
-        `${whenItCame(group, from, to, reportDays)}${group.visits > visits && group.why.includes(formatInt(group.visits)) ? `. ${countVisits(group.visits - visits)} came on other days` : ""}`,
+        // Its sentence can count all days of the report, and the row does not. Where
+        // the row asks for an answer, the line beside it says so.
+        `${whenItCame(group, from, to, reportDays)}${!isAsked && elsewhere && group.why.includes(formatInt(group.visits)) ? `. ${countVisits(elsewhere.visits)} came on other days` : ""}`,
         whereItWent(group.pages),
         unseen === 0 ? null : `No device details for ${unseen === visits ? "any of them" : `${formatInt(unseen)} of the ${formatInt(visits)}`}`,
       ]}
@@ -333,7 +336,7 @@ export function CrowdRow({ crowd, answering }: { crowd: BotCrowd; answering: Ans
       }
     >
       {!answering.answer && !answering.given ? null
-        : <Reply name={crowd.title} answering={answering} settled={settled} outdated={crowd.outdatedCorrection}
+        : <Reply name={crowd.title} answering={answering} settled={settled} outdated={crowd.outdatedCorrection} leftAs=""
             offer={found === "people" && answering.given !== "dismissed" ? ["marked"] : ["dismissed", "marked"]} />}
     </Row>
   );

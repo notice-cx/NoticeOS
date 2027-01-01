@@ -3,7 +3,7 @@
 // sees, so a bot that began earlier never shows more visits than all bots do.
 
 import { botBursts, describeSections, formatCount } from "@noticeos/contract/bot-bursts";
-import type { BotGroup, BotNote, BotReport } from "@noticeos/contract/bot-detector";
+import type { BotCrowd, BotGroup, BotNote, BotReport } from "@noticeos/contract/bot-detector";
 
 export interface BotStory {
   /** The group or crowd it is about. */
@@ -23,12 +23,38 @@ const sum = (values: readonly number[]): number => values.reduce((total, value) 
  * of those some have no device details. */
 const own = (day: BotGroup["days"][number]): number => day.visits - day.unclear - (day.notChecked ?? 0);
 
+/** The same of a busy time that a person called a bot. What their answer leaves
+ * out stays where it was, mostly among the people of the day, and the crowd does
+ * not say how many those are. So it has no more than the day's bots do without
+ * the groups'. */
+function marked(report: BotReport, day: BotCrowd["days"][number]): number {
+  const bots = report.days.find(({ date }) => date === day.date)?.bots ?? 0;
+  const ofGroups = report.groups.filter((group) => group.verdict === "bot").flatMap((group) => group.days.filter(({ date }) => date === day.date));
+  return Math.max(0, Math.min(day.extra - (day.unclear ?? 0) - (day.notChecked ?? 0), bots - sum(ofGroups.map(own))));
+}
+
+/** The visits that a group or a busy time made on a day, or those of a bot that
+ * are its own. */
+export function madeOn(report: BotReport, ref: string | null, date: string): number {
+  const group = report.groups.find((entry) => entry.id === ref);
+  const crowd = report.crowds.find((entry) => entry.id === ref);
+  const made = group?.days.find((day) => day.date === date);
+  const extra = crowd?.days.find((day) => day.date === date);
+  if (made) return group?.verdict === "bot" ? own(made) : made.visits;
+  return !extra ? 0 : crowd?.verdict === "bot" ? marked(report, extra) : extra.extra;
+}
+
+const markedDays = (report: BotReport, crowd: BotCrowd): string[] => crowd.days.filter((day) => marked(report, day) > 0).map((day) => day.date);
+
 /** The report's notes, and one for each crowd that a person called a bot: the
  * detection takes its note back and has no sentence for the days that are left. */
 export function botNotes(report: BotReport): BotNote[] {
-  const marked = report.crowds.filter((crowd) => crowd.verdict === "bot")
-    .map((crowd): BotNote => ({ date: crowd.from, to: crowd.to, kind: "bot-burst", ref: crowd.id, alert: true, text: "" }));
-  return [...report.notes, ...marked];
+  const answered = report.crowds.filter((crowd) => crowd.verdict === "bot").flatMap((crowd): BotNote[] => {
+    const days = markedDays(report, crowd);
+    const [date, to] = [days[0], days.at(-1)];
+    return date && to ? [{ date, to, kind: "bot-burst", ref: crowd.id, alert: true, text: "" }] : [];
+  });
+  return [...report.notes, ...answered];
 }
 
 /** A note about bots, told for the days from `start` to `end` alone. Null when it
@@ -42,7 +68,8 @@ export function tellNote(report: BotReport, note: BotNote, start: string, end: s
   const story = { ref: note.ref, from, to, began: null };
   const crowd = report.crowds.find((entry) => entry.id === note.ref);
   if (crowd) {
-    return { ...story, text: `there were ${formatCount(sum(within(crowd.days).map((day) => day.extra)))} more visits than usual, marked as a bot.` };
+    const extra = sum(within(crowd.days).map((day) => marked(report, day)));
+    return extra > 0 ? { ...story, text: `there were ${formatCount(extra)} more visits than usual, marked as a bot.` } : null;
   }
   const named = report.groups.filter((group) => group.id === note.ref);
   const burst = botBursts(report).find((entry) => entry.from === note.date && entry.to === note.to && entry.groups.some(({ group }) => group.id === note.ref));
@@ -104,9 +131,10 @@ export function comingOf(report: BotReport, bots: readonly BotGroup[], ref: stri
   const seen = bots.map((group) => ({ id: group.id, ...seenOf(report, group) }));
   const crowd = report.crowds.find((entry) => entry.id === ref);
   const newest = bots.find((group) => group.id === ref)?.days.findLast((day) => own(day) > 0);
-  const named: Seen | undefined = crowd ? {
-    lastSeen: crowd.to,
-    state: crowd.to === report.window?.end ? "coming" : stoppedOn(report, crowd.to) ? "stopped" : "too-early",
+  const last = crowd && (markedDays(report, crowd).at(-1) ?? crowd.to);
+  const named: Seen | undefined = last ? {
+    lastSeen: last,
+    state: last < crowd.to ? "unknown" : last === report.window?.end ? "coming" : stoppedOn(report, last) ? "stopped" : "too-early",
   } : seen.find((entry) => entry.id === ref);
   const still = seen.filter((entry) => entry.state === "coming");
   if (named) {

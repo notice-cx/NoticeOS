@@ -2346,7 +2346,7 @@ function campaignGroup(
     evidence: [
       ...(signs.some((item) => item.sign === 'nobody-read') ? signs : [...signs, stayed]),
       ...(from === null ? [] : [evidence('known-source', 'context', from,
-        `${listed(ranked(own, (row) => row.channel).map(([value, count]) => `${value} ${formatCount(count)}`))} visits on these days in the page report. No report names both a source and a device, so Notice compared two reports.`, [ACQUISITION, DEVICES], true)]),
+        `The page report counts ${listed(ranked(own, (row) => row.channel).map(([value, count]) => `${plural(count, 'visit')} from ${value}`))} on these days. No report names both a source and a device, so Notice compared two reports.`, [ACQUISITION, DEVICES], true)]),
       ...(kinds > 1 ? [evidence('many-devices', 'context', `They used ${kinds} kinds of device.`, null)] : []),
     ],
     missing: [NO_NETWORK, 'Anybody can name this source in a link, and Google Analytics does not check it.',

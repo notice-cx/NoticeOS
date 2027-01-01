@@ -29,6 +29,14 @@ export function useFindingDecisions(
   // A key present with `null` is an explicit clear, so it must beat the server
   // value rather than fall through to it.
   const [local, setLocal] = useState<Record<string, FindingDecision | null>>({});
+  // When the row that each of those replaces was written. A row that says the same
+  // and was written since is the decision itself, as the store has it.
+  const [replaced, setReplaced] = useState<Record<string, string | undefined>>({});
+  const rowOf = (key: string) => recorded.find((item) => item.kind === "finding" && item.key === key);
+  const isStored = (key: string, status: FindingDecision): boolean => {
+    const row = rowOf(key);
+    return !(key in local) || (row?.status === status && row.updatedAt !== replaced[key]);
+  };
   const stored = recorded
     .filter(
       (item) =>
@@ -43,6 +51,7 @@ export function useFindingDecisions(
   async function decide(key: string, next: FindingDecision | null, previous = decisionOf(key)): Promise<boolean> {
     if (demoReadonly) return false;
     setLocal((current) => ({ ...current, [key]: next }));
+    setReplaced((current) => ({ ...current, [key]: rowOf(key)?.updatedAt }));
     try {
       await onDecide(key, next);
       return true;
@@ -59,9 +68,10 @@ export function useFindingDecisions(
   return {
     decisionOf,
     /** Every decision in force, in the shape the store sends them. One taken in
-     * this session carries nothing the store wrote beside the one before it. */
+     * this session carries nothing the store wrote beside the one before it, and
+     * what the store wrote beside this one as soon as it is read. */
     current: [...decided].flatMap(([key, status]) =>
-      status === null ? [] : [{ ...(key in local ? {} : recorded.find((item) => item.kind === "finding" && item.key === key)), kind: "finding" as const, key, status }]),
+      status === null ? [] : [{ ...(isStored(key, status) ? rowOf(key) : {}), kind: "finding" as const, key, status }]),
     // The findings' own: a Bot Detector correction shares the table and says
     // nothing about them.
     anyStored: stored.some(([key]) => !isBotDecisionKey(key)),

@@ -9,13 +9,12 @@ import {
   summarizeBotReport,
   type BotDay,
   type BotGroup,
-  type BotNote,
   type BotReport,
   type BotSummary,
 } from "@noticeos/contract/bot-detector";
 import { botCorrections } from "@noticeos/contract/bot-corrections";
 import type { AssetDecision } from "./asset-detail";
-import { MIN_DAYS_SINCE, botNotes, comingOf, tellNote, type BotComing, type BotStory } from "./bot-story";
+import { MIN_DAYS_SINCE, botNotes, comingOf, madeOn, tellNote, type BotComing, type BotStory } from "./bot-story";
 import { shiftLabel } from "./surface";
 
 /** The days the page draws, ending on the report's last one. */
@@ -133,19 +132,13 @@ export function peakShare(shares: readonly BotShareDay[]): (BotShareDay & { shar
   return known.reduce<(typeof known)[number] | null>((best, day) => (best === null || day.share > best.share ? day : best), null);
 }
 
-/** The visits that the subject of a note made on one day. */
-function madeOn(report: BotReport, note: BotNote, date: string): number {
-  return report.groups.find((group) => group.id === note.ref)?.days.find((day) => day.date === date)?.visits
-    ?? report.crowds.find((crowd) => crowd.id === note.ref)?.days.find((day) => day.date === date)?.extra ?? 0;
-}
-
 /** The sentence beside the figures is about the day that the small chart marks.
  * Two different days there would be two stories. */
 function storyOf(report: BotReport, from: string, to: string, shares: readonly BotShareDay[]): BotStory | null {
   const notes = botNotes(report).filter((note) => note.kind !== "crowd" && note.date <= to && note.to >= from);
   const peak = peakShare(shares)?.date;
   const [note] = peak
-    ? notes.filter((entry) => entry.date <= peak && entry.to >= peak).sort((a, b) => madeOn(report, b, peak) - madeOn(report, a, peak))
+    ? notes.filter((entry) => entry.date <= peak && entry.to >= peak).sort((a, b) => madeOn(report, b.ref, peak) - madeOn(report, a.ref, peak))
     : notes.filter((entry) => entry.alert).sort((a, b) => b.to.localeCompare(a.to));
   return note ? tellNote(report, note, from, to) : null;
 }

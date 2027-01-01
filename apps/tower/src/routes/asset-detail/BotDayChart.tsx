@@ -45,7 +45,9 @@ export function DayChart({ report, split, from, to, fixes, site }: {
   const cut = days.filter((day) => day.truncated);
   const withoutDevices = days.filter((day) => day.basis === "pages");
   const inRange = botNotes(report).filter((note) => note.date <= to && note.to >= from)
-    .map((note): Told => ({ ...note, story: note.kind === "crowd" ? null : tellNote(report, note, from, to) }));
+    .map((note): Told => ({ ...note, story: note.kind === "crowd" ? null : tellNote(report, note, from, to) }))
+    // A busy time of which the answer covers no visit in these days.
+    .filter((note) => note.story ?? note.text);
   const missing = Object.fromEntries(botDayGaps(report, from, to).missing.map((date) => [date, "Notice has no report for this day."]));
   const notesByDate = { ...missing, ...Object.fromEntries(days.map((day) => [day.date, [
     ...inRange.filter((note) => note.date <= day.date && note.to >= day.date).map((note) => storySentence(note.story) ?? note.text),

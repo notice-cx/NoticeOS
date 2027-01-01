@@ -3,7 +3,7 @@ import { applyBotCorrections, type BotDay, type BotGroup, type BotReport } from 
 import { botCorrections, botDecisionKey, botMarkNote } from "@noticeos/contract/bot-corrections";
 import { planBotAlerts } from "@noticeos/contract/bot-alert";
 import { botAnswer, botsApart, isAway, partsSince, readBotAnswer, readBotDays, readBotReport, type BotAnswer, type BotShareDay } from "../shared/bot-detector";
-import { comingOf, tellNote } from "../shared/bot-story";
+import { botNotes, comingOf, tellNote } from "../shared/bot-story";
 import { translateAlert } from "../shared/alert-language";
 import type { AssetDecision, HandoffTask } from "../shared/asset-detail";
 import type { AnnotationItem } from "../shared/annotations";
@@ -228,6 +228,29 @@ describe("a person's corrections", () => {
     expect(after.story!.ref).toBe(crowd.id);
   });
 
+  it("tells of a busy time only what the answer covers, and not whether the rest is the same bot", () => {
+    const crowd = site.crowds.find((entry) => entry.verdict === "people")!;
+    const [first, second, third] = crowd.days;
+    const told = (shown: number[], to: string, from = "2026-06-07") => {
+      const mark = { from: first!.date, to, busiest: 1, engaged: 0, version: null, spread: null, shown };
+      const after = applyBotCorrections(site, [{ id: burst.id, verdict: "people" }, { id: crowd.id, verdict: "bot", mark }]);
+      const [note] = botNotes(after).filter((entry) => entry.ref === crowd.id);
+      return { after, answer: botAnswer(after), story: note ? tellNote(after, note, from, END) : null };
+    };
+    const extra = (visits: number) => `there were ${visits.toLocaleString("en-US")} more visits than usual, marked as a bot.`;
+    // The last day came later, and 50 visits came on top on the second one.
+    const part = told([first!.extra, second!.extra - 50], second!.date);
+    expect(part.story).toMatchObject({ from: first!.date, to: second!.date, text: extra(first!.extra + second!.extra - 50) });
+    expect(part.answer.coming).toMatchObject({ state: "unknown", lastSeen: second!.date });
+    // Fewer than 20 are not worth a question, and the sentence still leaves them out.
+    const few = told([first!.extra, second!.extra, third!.extra - 5], third!.date);
+    expect(few.after.crowds.find((entry) => entry.id === crowd.id)!.outdatedCorrection).toBeUndefined();
+    expect(few.story!.text).toBe(extra(crowd.visits - 5));
+    expect(few.answer.coming!.state).toBe("stopped");
+    // In days of which the answer covers no visit there is nothing to tell.
+    expect(told([first!.extra], first!.date, second!.date).story).toBeNull();
+  });
+
   it("counts visits that a later answer does not cover as unclear, and not as the person's answer", () => {
     const daily = byScreen(site, "1280x1200");
     const note = botMarkNote({ from: daily.firstSeen, to: "2026-06-20", busiest: 60, engaged: 0.9, version: null, spread: null });
@@ -319,7 +342,7 @@ describe("rounding and words", () => {
     // The answer covers the first two days. Of the third, half have no details.
     Object.assign(campaign!.days[2]!, { unclear: 300, notChecked: 300 });
     Object.assign(from.days.find((day) => day.date === END)!, { unclear: 300 });
-    const mark = { from: "2026-07-02", to: "2026-07-03", busiest: 100, engaged: 0, version: null, spread: null };
+    const mark = { from: "2026-07-02", to: "2026-07-03", busiest: 100, engaged: 0, version: null, spread: null, shown: [600, 600] };
     const marked = applyBotCorrections(from, [{ id: campaign!.id, verdict: "bot", mark }]);
     expect(marked.groups[0]!.days.map((day) => [day.unclear, day.notChecked ?? 0])).toEqual([[0, 0], [0, 0], [300, 300]]);
     expect(botAnswer(marked)).toMatchObject({ bots: 1200, coming: { lastSeen: "2026-07-03" } });
