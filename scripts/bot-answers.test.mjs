@@ -113,6 +113,20 @@ const kindsOnOneComputer = (random, busy) => ({
 const kindsOnOddDevices = (random, busy) => ({
   readers: () => { const devices = random.pick(ODD); return crowdAfterBot(random, busy, [devices, devices, 1], 0.6); },
 });
+/** One screen with several systems, and people and bots on days of their own. So the same
+ * kind of device is now in a row of its own and now in one with the others. */
+const kindsOnOneScreen = ({ between, pick, chance }) => ({
+  screen: () => {
+    const screenResolution = pick(['375x812', '390x844', '412x915']);
+    const old = [118, 121, 125, 129].map((version) => `${version}.0.0.0`);
+    return SYSTEMS.slice(0, between(3, 4)).flatMap((operatingSystem) => [old, [FULL]].flatMap((versions) => [true, false].flatMap((isReal) => {
+      if (!chance(!isReal && versions === old ? 0.8 : 0.35)) return [];
+      const [start, length, size] = [between(10, 17), pick([1, 1, 2, 3, 6]), isReal ? between(5, 70) : between(8, 130)];
+      return [{ on: (index) => (index >= start && index < start + length ? size : 0), devices: versions.map((browserVersion) => ({ operatingSystem, screenResolution, browserVersion })), froms: [DIRECT],
+        page: isReal ? () => '/lesson' : (visit) => `/items/${operatingSystem}-${visit}`, stay: isReal ? pick([0, 0, 0.1, 0.5]) : 0 }];
+    })));
+  },
+});
 
 /** The reports of a made-up site, how many of its usual readers came on a day, and
  * the visits of its named streams. */
@@ -498,4 +512,38 @@ test('"a bot" about an odd device goes on, and leaves out the people who begin t
     }
   }, range(1, 40).map((seed) => ({ seed, ...madeUp(seed, kindsOnOddDevices) })));
   for (const sign of ['square-screen', 'phone-screen', 'page-long-screen', 'changes-system']) assert.ok(goesOn.get(sign) > 0, `no ${sign} went on`);
+});
+
+test('a second answer adds no bot to another row, and takes no confirmed reader there', () => {
+  const tried = { bot: 0, people: 0 };
+  const made = [[kindsOnOneScreen, 60], [kindsThatFollow, 30], [kinds, 30]].flatMap(([kindsOf, count]) => range(1, count).map((seed) => ({ seed, ...madeUp(seed, kindsOf) })));
+  onEverySite(({ morningAfter }) => {
+    const reports = MORNINGS.map(morningAfter);
+const partOf = (row, verdict) => new Map(row.days.map(({ date, visits, extra, unclear = 0, notChecked = 0, people = 0, bots = 0 }) => [date, { people, bots }[verdict === 'bot' ? 'bots' : 'people'] + (row.verdict === verdict ? (visits ?? extra) - unclear - notChecked - people - bots : 0)]));
+    for (const [index, then] of reports.entries()) for (const report of reports.slice(index + 1)) {
+      const rows = itemsOf(report);
+      for (const first of itemsOf(then)) for (const verdict of VERDICTS) {
+        const word = answer(then, first, verdict);
+        const one = applyBotCorrections(report, [word]);
+        const before = itemsOf(one);
+        // Only where the first answer decides visits that are in another row now.
+        if (!before.some((row) => row.earlierAnswers)) continue;
+        for (const second of rows) for (const last of VERDICTS) {
+          const then = { ...answer(report, second, last), at: new Date(1).toISOString() };
+          const after = itemsOf(applyBotCorrections(report, [{ ...word, id: `@0:${word.id}`, at: new Date(0).toISOString() }, then]));
+          for (const [place, row] of after.entries()) {
+            if (last === 'bot' && isSameRow(row, second)) continue;
+            for (const [date, visits] of partOf(row, 'bot')) {
+              const [bots, people] = VERDICTS.map((verdict) => partOf(before[place], verdict).get(date));
+              const said = `"${verdict}" about ${first.id}, then "${last}" about ${second.id}: ${row.id} on ${date}`;
+              assert.ok(visits <= bots, `${said} has ${visits} bots instead of ${bots}`);
+              if (last === 'bot') assert.ok(partOf(row, 'people').get(date) >= people, `${said} has ${partOf(row, 'people').get(date)} people instead of ${people}`);
+            }
+          }
+          tried[last] += 1;
+        }
+      }
+    }
+  }, made);
+  for (const [verdict, times] of Object.entries(tried)) assert.ok(times > 0, `no second answer was ${verdict}`);
 });

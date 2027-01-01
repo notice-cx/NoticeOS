@@ -798,17 +798,34 @@ function stoodOn(answer: Answer, mark: BotMark, name: string, code: string, date
   return !beside ? 0 : daysFrom(date, mark.to) < beside.shown.length ? onDay(beside.shown, mark, date) : Infinity;
 }
 
-/** Whether two answers can be about the same visits: neither row stood beside the
- * other, where each visit had one of the two. */
-const canOverlap = (one: Answer, other: Answer): boolean => one.name === other.name || !(besideOf(one, other.name) ?? besideOf(other, one.name));
+/** Whether a newer answer about another row is about none of the visits of a kind in this
+ * one: the person saw them there too. Of a kind without a number nobody knows, and then
+ * the answer is about its own row only. */
+function isBeside(newer: Answer, name: string, code: string, date: string): boolean {
+  const { mark } = newer;
+  if (!mark || newer.name === name) return false;
+  return unnumberedIn(mark).includes(code) || (date > mark.to ? besideOf(newer, name, code) !== undefined : stoodOn(newer, mark, name, code, date) > 0);
+}
 
-/** How many of the visits that an answer showed on a day newer answers showed too. */
-function shownAgain({ name, mark }: Answer, newer: readonly Answer[], date: string): number {
+/** How many visits of a kind an answer and a newer one can both be about. None of them
+ * stood in the other row when one of the two was given. Where nobody knows how many did,
+ * "a bot" loses them all to the newer answer, and "real people" none. */
+function inBoth(answer: Answer, newer: Answer, code: string, date: string): number {
+  const [{ mark }, { mark: seen }] = [answer, newer];
+  if (!mark || !seen) return 0;
+  const [mine, theirs] = [kindOn(mark, code, date), kindOn(seen, code, date)];
+  if (answer.name === newer.name) return Math.min(mine, theirs);
+  const without = (visits: number, stood: number) => Math.max(0, visits - (stood === Infinity && answer.verdict === 'bot' ? 0 : stood));
+  return Math.min(without(mine, stoodOn(newer, seen, answer.name, code, date)), without(theirs, stoodOn(answer, mark, newer.name, code, date)));
+}
+
+/** How many of the visits that an answer showed on a day newer answers can be about. */
+function shownAgain(answer: Answer, newer: readonly Answer[], date: string): number {
+  const { name, mark } = answer;
   const byRow = new Map<string, number>();
   for (const other of newer) {
     if (!mark || !other.mark) continue;
-    const { mark: seen } = other;
-    const both = other.name === name ? shownOn(seen, date) : sum(codesOf(other).map((code) => Math.min(kindOn(mark, code, date), kindOn(seen, code, date))));
+    const both = other.name === name ? shownOn(other.mark, date) : sum(codesOf(other).map((code) => inBoth(answer, other, code, date)));
     byRow.set(other.name, Math.max(byRow.get(other.name) ?? 0, both));
   }
   return Math.min(shownOn(mark ?? { to: date } as BotMark, date), sum([...byRow.values()]));
@@ -881,10 +898,9 @@ function placesOf(report: BotReport, answers: readonly Answer[]): Place[] {
       if (answer.verdict === 'people') for (const place of own) for (const [date, cells] of place.on) for (const cell of cells) take(place, answer, date, cell, cell.free);
       continue;
     }
-    const newer = answers.slice(0, index).filter((other) => canOverlap(other, answer));
     const others = places.filter((place) => !own.includes(place));
-    const laid = { answer, mark: answer.mark, newer, own, others };
-    last.push(...lay({ ...laid, before: answers.slice(0, index), older: answers.slice(index + 1), begins, named }));
+    const laid = { answer, mark: answer.mark, newer: answers.slice(0, index), own, others };
+    last.push(...lay({ ...laid, older: answers.slice(index + 1), begins, named }));
     if (answer.verdict === 'people') hold({ ...laid, named, bots: answers.filter((other) => other.verdict === 'bot') });
   }
   for (const giveRest of last) giveRest();
@@ -902,13 +918,13 @@ function take(place: Place, answer: Answer, date: string, cell: Cell, most: numb
 }
 
 interface Laid { answer: Answer; mark: BotMark; newer: readonly Answer[]; own: Place[]; others: Place[] }
-/** What is in every answer too: all newer ones, all older ones, the first day by device
- * and the kinds that the report lists. */
-interface Around { before: readonly Answer[]; older: readonly Answer[]; begins: string; named: ReadonlySet<string> }
+/** What is in every answer too: all older ones, the first day by device and the kinds
+ * that the report lists. */
+interface Around { older: readonly Answer[]; begins: string; named: ReadonlySet<string> }
 
 /** Gives back what has to wait for the older answers: a device that goes on gets more
  * visits than the person saw, and these can be people of an older answer. */
-function lay({ answer, mark, newer, own, others, before, older, begins, named }: Laid & Around): (() => void)[] {
+function lay({ answer, mark, newer, own, others, older, begins, named }: Laid & Around): (() => void)[] {
   const { verdict, name, row: about } = answer;
   const codes = new Set(codesOf(answer));
   const unnumbered = unnumberedIn(mark);
@@ -920,27 +936,35 @@ function lay({ answer, mark, newer, own, others, before, older, begins, named }:
    * has enough of it to be listed. */
   const canHide = (other: Answer, { row, name: place }: Place) => row.unlisted !== undefined && canShare(other.name, place) && unlistedOf(other).length > 0;
   /** Whether a newer answer that says the other thing can be about such visits. */
-  const isContested = (place: Place, date: string) => before.some((other) => other.verdict !== verdict && canHide(other, place) &&
+  const isContested = (place: Place, date: string) => newer.some((other) => other.verdict !== verdict && canHide(other, place) &&
     (!isSeen(date) || (other.mark !== null && date >= other.mark.from && date <= other.mark.to)));
-  /** Whether a newer answer says the other thing. Then this one does not come back for
-   * what that leaves out, and it does not go on to days that nobody saw. */
-  const isOver = (code: string | null, date: string, isRow: boolean) => newer.some((other) => other.verdict !== verdict &&
-    ((isRow && other.name === name && (!other.mark || !isSeen(date) || (date >= other.mark.from && date <= other.mark.to))) ||
-      (code !== null && codesOf(other).includes(code) && (!isSeen(date) || (other.mark !== null && date >= other.mark.from && date <= other.mark.to && (other.verdict === 'people' || kindOn(other.mark, code, date) > 0))))));
+  /** Whether a newer answer says the other thing about these visits of a row. Then this
+   * one does not come back for what that leaves out, and it does not go on to days that
+   * nobody saw. */
+  const isOver = (code: string | null, date: string, place: Place) => newer.some((other) => {
+    if (other.verdict === verdict) return false;
+    const isIn = other.mark !== null && date >= other.mark.from && date <= other.mark.to;
+    if (other.name === name && own.includes(place) && (!other.mark || !isSeen(date) || isIn)) return true;
+    if (code === null || !codesOf(other).includes(code) || isBeside(other, place.name, code, date)) return false;
+    return isSeen(date) ? isIn && (!isPeople || inBoth(answer, other, code, date) > 0) : !besideOf(answer, other.name, code) && !besideOf(other, name, code);
+  });
   /** Whether the person said the other thing about the same page, source or day when it
    * was busy again later. Then this answer does not go on to that day. */
   const isApart = (date: string) => older.some((other) => other.name === name && other.verdict !== verdict &&
     other.mark !== null && other.mark.from > mark.to && date >= other.mark.from && date <= other.mark.to);
   const alike = newer.filter((other) => other.verdict === verdict);
-  /** As many visits of these kinds as this answer showed and no newer one. */
-  const shownOf = (kinds: readonly string[], date: string) => {
+  /** The newer answers that take visits away from this one. "Real people" keeps those that
+   * it cannot tell from the ones of a bot. */
+  const taking = isPeople ? alike : newer;
+  /** As many visits of this kind as this answer showed and no newer one. */
+  const shownOf = (code: string, date: string) => {
     const byRow = new Map<string, number>();
-    for (const { name: row, mark: seen } of alike) {
-      if (!seen) continue;
-      const without = isPeople ? [] : unnumberedIn(seen);
-      byRow.set(row, Math.max(byRow.get(row) ?? 0, kindsOn(seen, kinds.filter((code) => !without.includes(code)), date)));
+    for (const other of taking) {
+      // "A bot" decides no kind without a number, so it leaves them to the older answer.
+      if (other.mark && other.verdict === 'bot' && unnumberedIn(other.mark).includes(code)) continue;
+      byRow.set(other.name, Math.max(byRow.get(other.name) ?? 0, inBoth(answer, other, code, date)));
     }
-    return Math.max(0, kindsOn(mark, kinds, date) - sum([...byRow.values()]));
+    return Math.max(0, kindOn(mark, code, date) - sum([...byRow.values()]));
   };
 
   /** The same of those without a name. Only answers about one row can have the same. */
@@ -972,7 +996,7 @@ function lay({ answer, mark, newer, own, others, before, older, begins, named }:
     for (const [date, cells] of place.on) {
       for (const cell of cells) {
         const { code } = cell;
-        if (code === null || !isFollowed(code) || isOver(code, date, false)) continue;
+        if (code === null || !isFollowed(code) || isOver(code, date, place)) continue;
         // Of a row that stood beside this one, only what it got since then. A newer
         // answer that saw both rows has its visits from there too.
         const given = sum(place.taken.filter((share) => share.date === date && share.code === code && besideOf(share.answer, place.name, code)).map(({ visits }) => visits));
@@ -983,7 +1007,7 @@ function lay({ answer, mark, newer, own, others, before, older, begins, named }:
           continue;
         }
         const key = `${code}|${date}`;
-        const most = left.get(key) ?? shownOf([code], date) - sum(own.map(({ on }) => visitsIn(on.get(date), (one) => one === code)));
+        const most = left.get(key) ?? shownOf(code, date) - sum(own.map(({ on }) => visitsIn(on.get(date), (one) => one === code)));
         const taken = take(place, answer, date, cell, Math.min(most, more));
         left.set(key, most - taken);
         followed.set(date, (followed.get(date) ?? 0) + taken);
@@ -993,7 +1017,7 @@ function lay({ answer, mark, newer, own, others, before, older, begins, named }:
 
   /** As many of the visits that this answer follows as can be in other rows without saying so. */
   const followedUnlisted = (date: string): number => Math.min(
-    sum([...codes].filter((code) => isFollowed(code) && !named.has(code)).map((code) => shownOf([code], date))),
+    sum([...codes].filter((code) => isFollowed(code) && !named.has(code)).map((code) => shownOf(code, date))),
     sum(others.filter((place) => canHide(answer, place)).map(({ on }) => visitsIn(on.get(date), (code) => code === UNLISTED))));
 
   const last: (() => void)[] = [];
@@ -1006,7 +1030,7 @@ function lay({ answer, mark, newer, own, others, before, older, begins, named }:
     const whole = laterDays(row, lookOf(row), verdict, mark);
     const later = new Map(isPeople && !isWhole ? [...codes].map((code) => [code, laterDays(row, daysOfKind(place, code), verdict, mark)]) : []);
     for (const [date, cells] of on) {
-      const open = isApart(date) ? [] : cells.filter(({ code }) => !isOver(code, date, true) &&
+      const open = isApart(date) ? [] : cells.filter(({ code }) => !isOver(code, date, place) &&
         !(code === UNLISTED && ((isByKind(answer, row) && canHide(answer, place)) || isContested(place, date))));
       const isReached = isSeen(date) || (isWhole && (date > mark.to ? whole.has(date) : !isCrowd(row)));
       if (isPeople && isReached && isContested(place, date)) for (const cell of cells) if (cell.code === UNLISTED) contested.add(cell);
@@ -1024,7 +1048,7 @@ function lay({ answer, mark, newer, own, others, before, older, begins, named }:
         }
       } else if (isPeople && isWhole) giveEach(Infinity, open);
       else if (isWhole) {
-        const most = shownOn(mark, date) - shownAgain(answer, alike, date) - (followed.get(date) ?? 0);
+        const most = shownOn(mark, date) - shownAgain(answer, taking, date) - (followed.get(date) ?? 0);
         let leftOut = Math.max(0, Math.min(most, followedUnlisted(date)));
         giveEach(most - leftOut, open);
         for (const cell of open) {
@@ -1033,7 +1057,7 @@ function lay({ answer, mark, newer, own, others, before, older, begins, named }:
           leftOut -= visits;
         }
       } else {
-        for (const cell of open) if (cell.code !== null && (isPeople ? codes.has(cell.code) : isFollowed(cell.code))) take(place, answer, date, cell, isPeople ? cell.free : shownOf([cell.code], date));
+        for (const cell of open) if (cell.code !== null && (isPeople ? codes.has(cell.code) : isFollowed(cell.code))) take(place, answer, date, cell, isPeople ? cell.free : shownOf(cell.code, date));
         // Those that can be of its own kinds are kept from being a bot anyway.
         const isLast = (cell: Cell) => isPeople && cell.code === UNLISTED && canHide(answer, place);
         const rest = open.filter(({ code }) => code === null || !codes.has(code));
@@ -1057,14 +1081,14 @@ function lay({ answer, mark, newer, own, others, before, older, begins, named }:
     const isLost = isMine && !place.taken.some((share) => share.answer === answer);
     for (const [date, cells] of place.on) {
       // Another answer about this row decides the day.
-      if (isMine && (isApart(date) || isOver(UNLISTED, date, true))) continue;
+      if (isMine && (isApart(date) || isOver(UNLISTED, date, place))) continue;
       // In their own row these people hold also after a break.
       const isHidden = hidden.includes(place) && (isMine || date <= until);
       const isOpen = isHidden || (isLost && isContested(place, date));
       const known = place.hidden.get(date) ?? new Map<string, number>();
       const all = new Map(known);
       const few = cells.filter(({ code }) => code === UNLISTED);
-      if (isHidden) for (const code of unlistedOf(answer)) if (!isOver(code, date, false)) all.set(code, Math.max(known.get(code) ?? 0, mostHidden(place.name, code, date, visitsIn(few))));
+      if (isHidden) for (const code of unlistedOf(answer)) if (!isOver(code, date, place)) all.set(code, Math.max(known.get(code) ?? 0, mostHidden(place.name, code, date, visitsIn(few))));
       // An older answer about this row must not make these a bot either.
       if (few.some((cell) => contested.has(cell))) all.set(UNLISTED, Infinity);
       const most = (kinds: ReadonlyMap<string, number>) => Math.min(freeIn(few), sum([...kinds.values()]));

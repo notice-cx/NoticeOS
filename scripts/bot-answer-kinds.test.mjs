@@ -479,3 +479,23 @@ test('two answers that say the same about a row decide no more than one of them 
   const [moved, own] = [said(reportOf({ 'campaign:a': { a: 100 }, [SMALL]: { a: 20, b: 60 } }), 'campaign:a', 'bot', 1), said(reportOf({ [SMALL]: { a: 30, b: 60 } }), SMALL, 'bot', 2)];
   assert.deepEqual(decide(reportOf({ [SMALL]: { a: 80, b: 60 } }), moved, own).days, [[140, 0, 0]]);
 });
+
+test('a visit belongs to the newest answer that can be about it, and where it stood in another row then, to the older one', () => {
+  // Thirty confirmed readers moved to a row that Notice calls a bot, and eight did not.
+  const windows = 'device:chrome:windows:375x812:en-us';
+  const readers = said(reportOf({ [windows]: { k: 38 } }), windows, 'people', 1);
+  const joined = reportOf({ [MANY]: { k: [30, 0], l: [60, 60], m: [60, 60], verdict: 'bot' }, [windows]: { k: [8, 180] } }, [20, 21]);
+  assert.deepEqual(decide(joined, readers, said(joined, windows, 'bot', 2)).days, [[128, 0, 30], [300, 0, 0]]);
+
+  // The same 111 visits in two answers, and 78 that nobody has answered about.
+  const [short, phones] = ['device:chrome:macintosh:412x915:en-us:short-version', 'device:chrome:412x915:many-systems'];
+  const bot = said(reportOf({ [short]: { k: 111 } }), short, 'bot', 1);
+  const moved = reportOf({ [phones]: { k: [111, 0], l: [32, 32] }, 'device:chrome:macintosh:412x915:en-us:unread': { k: [78, 0] }, [short]: { k: [0, 50] } }, [20, 21]);
+  assert.deepEqual(['bot', 'people'].map((verdict) => decide(moved, bot, said(moved, phones, verdict, 2)).days[0]), [[143, 78, 0], [0, 78, 143]]);
+
+  // Sixty-five visits left a busy day, and others came to it.
+  const busy = `busy:${day(20)}`;
+  const crowd = said(reportOf({ [busy]: { a: 65, b: 400 } }), busy, 'bot', 1);
+  const apart = reportOf({ 'campaign:a': { a: 65 }, [busy]: { b: 400, c: 300 } });
+  assert.deepEqual(['bot', 'people'].map((verdict) => decide(apart, crowd, said(apart, 'campaign:a', verdict, 2)).days), [[[465, 300, 0]], [[400, 300, 65]]]);
+});
