@@ -805,7 +805,7 @@ describe("an answer about visits that are in another row now", () => {
     const kinds = fresh.kinds!.map(({ code }) => ({ code }));
     const old = { id: "device:chrome:windows:1366x1366:en-us:old-version", at: SOUP.at };
     const older = { id: "device:chrome:windows:1366x1366:en-us:short-version", at: STEW.at };
-    const decisions = [stored(old, "marked", 100, { kinds, beside: kinds.map(({ code: kind }) => ({ code: botCode(older.id), kind, shown: [0] })) }), stored(older, "marked", 30, { kinds, beside: kinds.map(({ code: kind }) => ({ code: botCode(old.id), kind, shown: [0] })) })];
+    const decisions = [stored(old, "marked", 100, { kinds, beside: kinds.map(({ code: kind }) => ({ code: botCode(older.id), kind, shown: [30] })) }), stored(older, "marked", 30, { kinds, beside: kinds.map(({ code: kind }) => ({ code: botCode(old.id), kind, shown: [100] })) })];
     const { writes } = open(detail(odd, { decisions }));
     expect(count(figure("bots")) - count(before)).toBe(130);
     expect(earlier(fresh.name)).toHaveTextContent(/^You called 130 of these visits a bot on Jul 3 and Jul 4, and they count as a bot\.$/);
