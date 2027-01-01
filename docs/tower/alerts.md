@@ -59,9 +59,10 @@ Notice raises a warning when likely bots make a large part of a product's visits
 
 - It is raised on the first day on which new bots make at least one visit in five and at least 50 visits. It does not wait until Google Analytics has finished the day, because people read the numbers before that. Later numbers update the same alert.
 - A bot that comes every day raises one alert, which lasts until the bot has been away for five finished days. A bot that was always there raises none, and neither does one below these numbers.
-- Unclear visits, busy days with real people, and days without device details raise none.
+- Unclear visits, busy days with real people, and days without device details raise none. Neither does a night on which Bot Detector itself failed, and open alerts then stay as they are.
 - **These are real people** on the Bot Detector page closes the alert, and it does not come back for that group. **Undo** brings it back. Your answer stays when more of them come, when their browser is updated, and when Notice lists them as another group within five days. It ends only when later visits do what those people did not: nobody stays any more, or each visit opens a page of its own. Notice then shows those visits as unclear.
 - When you call a busy time or another group a bot, the alert about the same days shows those visits as **Other bots**, so it agrees with the page.
+- Your answer counts for the report you saw. When a newer one shows something else, Notice does not save the answer and asks you to look again.
 - **Resolve** closes it for that burst. The next report does not raise it again.
 
 ## States and labels
