@@ -54,6 +54,15 @@ async function publish(newest: number, botDetector: unknown, later = 0): Promise
   expect(result).toMatchObject({ ok: true });
 }
 
+/** A report that is stored without its alerts, as when reading it had failed. */
+async function storeOnly(botDetector: BotReport, generatedAt: string): Promise<void> {
+  await pgExecute(
+    `INSERT INTO noticeos.asset_insight_snapshots (workspace_id, snapshot_id, asset_id, generated_at, source_archive_count, content_sha256, payload)
+     SELECT workspace_id, 'insight:' || asset_id || ':' || repeat('a', 24), asset_id, $2::timestamptz, 1, repeat('a', 64), $3::json FROM noticeos.assets WHERE asset_id = $1`,
+    [ASSET, generatedAt, JSON.stringify({ botDetector })],
+  );
+}
+
 async function alerts() {
   return (await flagRows('asset_id = $1 AND rule_id = $2', [ASSET, 'bot-burst'])).map((row) => ({
     open: row.resolved_at === null, severity: row.severity, message: row.message?.replaceAll('\u00a0', ' '),
@@ -80,7 +89,7 @@ describe('a report with a burst of bot visits', () => {
 
     await publish(12, report(12, { 12: 160 }));
     const [first] = await alerts();
-    expect(first).toMatchObject({ open: true, severity: 'warn', inputs: { bots: 160, visits: 360, lastObservedAt: new Date(morningAfter(12)).toISOString() } });
+    expect(first).toMatchObject({ open: true, severity: 'warn', inputs: { bots: 160, visits: 360, lastObservedAt: madeAt(12), evaluatedAt: new Date(morningAfter(12)).toISOString() } });
     expect(first?.message).toMatch(/^A bot made 44% of the visits on Jul 13 — 160 of 360\. Notice is very sure\. .*still counting Jul 13/);
 
     // The first day is counted again, and a second one follows.
@@ -108,6 +117,31 @@ describe('a report with a burst of bot visits', () => {
     expect(confirmed).toMatchObject([{ open: true, inputs: { bots: 160, lastObservedAt: madeAt(13) } }]);
     await publish(13, report(13, { 12: 160 }), DAY);
     expect(await alerts()).toEqual(confirmed);
+  });
+
+  it('is as old as the report that raised it, also when that is published late', async () => {
+    await publish(12, report(12, { 12: 160 }), 3 * DAY);
+    expect(await alerts()).toMatchObject([{ open: true, inputs: { lastObservedAt: madeAt(12), evaluatedAt: new Date(morningAfter(15)).toISOString() } }]);
+  });
+
+  it('is confirmed by a new report that opens it again', async () => {
+    await publish(12, report(12, { 12: 160 }));
+    await publish(13, report(13, {}));
+    expect(await alerts()).toMatchObject([{ open: false, inputs: { ended: 'withdrawn', lastObservedAt: madeAt(12) } }]);
+    await publish(14, report(14, { 12: 160 }));
+    const again = { open: true, inputs: { ended: null, lastObservedAt: madeAt(14), evaluatedAt: new Date(morningAfter(14)).toISOString() } };
+    expect(await alerts()).toMatchObject([again]);
+    // An answer and its Undo are no new look at Google's numbers.
+    await correct('dismissed', morningAfter(14) + 1_000);
+    await correct(null, morningAfter(14) + 2_000);
+    expect(await alerts()).toMatchObject([again]);
+  });
+
+  it('is never checked before the report was made, whatever the clocks say', async () => {
+    const ahead = new Date(morningAfter(12)).toISOString();
+    await storeOnly(report(12, { 12: 160 }), ahead);
+    await env.STORE.write((tx) => settleBotBurstAlerts(tx, ASSET, new Date(morningAfter(12) - 1_000).toISOString(), true));
+    expect(await alerts()).toMatchObject([{ open: true, inputs: { lastObservedAt: ahead, evaluatedAt: ahead } }]);
   });
 
   it('leaves alerts alone without a report it can read, and on an archived site', async () => {
@@ -142,7 +176,8 @@ describe('a person says what the bot is', () => {
     expect(await alerts()).toMatchObject([{ open: false }]);
 
     await correct(null, morningAfter(13) + 1_000);
-    expect(await alerts()).toMatchObject([{ open: true, inputs: { bots: 460, people: false, ended: null } }]);
+    // Only the next analysis confirms it.
+    expect(await alerts()).toMatchObject([{ open: true, inputs: { bots: 460, people: false, ended: null, lastObservedAt: madeAt(12) } }]);
   });
 
   it('raises no second alert when many more of the people come later', async () => {
@@ -163,7 +198,7 @@ describe('a person says what the bot is', () => {
     await correct('marked', morningAfter(12) + 2_000);
     expect(await readings()).toBe(1);
     // A correction is no new look at Google's numbers.
-    expect(await alerts()).toMatchObject([{ open: true, inputs: { certainty: null, lastObservedAt: new Date(morningAfter(12)).toISOString() } }]);
+    expect(await alerts()).toMatchObject([{ open: true, inputs: { certainty: null, lastObservedAt: madeAt(12) } }]);
   });
 
   it('shows the newest reading also when the clock of its writer is behind', async () => {
@@ -183,12 +218,7 @@ describe('a person says what the bot is', () => {
   });
 
   it('raises one alert when several writers read the same report at once', async () => {
-    // Stored without its alerts, as when reading it had failed.
-    await pgExecute(
-      `INSERT INTO noticeos.asset_insight_snapshots (workspace_id, snapshot_id, asset_id, generated_at, source_archive_count, content_sha256, payload)
-       SELECT workspace_id, 'insight:' || asset_id || ':' || repeat('a', 24), asset_id, $2::timestamptz, 1, repeat('a', 64), $3::json FROM noticeos.assets WHERE asset_id = $1`,
-      [ASSET, new Date(morningAfter(12)).toISOString(), JSON.stringify({ botDetector: report(12, { 12: 160 }) })],
-    );
+    await storeOnly(report(12, { 12: 160 }), new Date(morningAfter(12)).toISOString());
     await Promise.all([1, 2, 3].map((step) => env.STORE.write((tx) => settleBotBurstAlerts(tx, ASSET, new Date(morningAfter(12) + step).toISOString(), true))));
     expect(await alerts()).toHaveLength(1);
   });

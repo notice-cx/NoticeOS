@@ -136,7 +136,9 @@ export function deriveAlertEvidence(
   if (source === null || cadence === null) {
     return result("unverified", source, "no-verifier");
   }
-  const ordered = afterOnset(confirmedAt) && afterOnset(evaluatedAt)
+  // The report that raises a bot alert was made before it, and is its evidence.
+  const sawIt = flag.ruleId === "bot-burst" ? confirmedAt !== null : afterOnset(confirmedAt);
+  const ordered = sawIt && afterOnset(evaluatedAt)
     && Date.parse(evaluatedAt!) >= Date.parse(confirmedAt!);
   if (!ordered) return result("unverified", source, "no-check-after-onset");
   const current = fresh(confirmedAt, cadence) && fresh(evaluatedAt, cadence);

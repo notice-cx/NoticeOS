@@ -44,10 +44,15 @@ describe("the alert about many bot visits", () => {
   });
 
   it("is confirmed by the newest analysis, for as long as that is recent", () => {
-    const evidence = (nowMs: number) => deriveAlertEvidence({
-      asset: "meadow.example", ruleId: "bot-burst", kind: "anomaly", severity: "warn", metric: null, firedAt: FIRED, ruleInputs: inputs,
+    const evidence = (nowMs: number, lastObservedAt: string, ruleId = "bot-burst") => deriveAlertEvidence({
+      asset: "meadow.example", ruleId, kind: "anomaly", severity: "warn", metric: null, firedAt: FIRED, ruleInputs: { ...inputs, lastObservedAt },
     }, nowMs).verification;
-    expect(evidence(NOW)).toMatchObject({ state: "confirmed", source: "Bot Detector" });
-    expect(evidence(NOW + 10 * 86_400_000)).toMatchObject({ state: "unverified", source: "Bot Detector" });
+    // The analysis that raised it was made before the alert.
+    const made = "2026-07-14T05:59:00.000Z";
+    expect(evidence(NOW, made)).toMatchObject({ state: "confirmed", source: "Bot Detector", lastConfirmedAt: made });
+    expect(evidence(NOW + 10 * 86_400_000, made)).toMatchObject({ state: "unverified", reason: "confirmation-stale" });
+    // An old one that was published late is no recent look at the visits.
+    expect(evidence(NOW, "2026-07-10T06:00:00.000Z")).toMatchObject({ state: "unverified", reason: "confirmation-stale" });
+    expect(evidence(NOW, made, "hygiene-sitemap")).toMatchObject({ state: "unverified", reason: "no-check-after-onset" });
   });
 });

@@ -98,21 +98,27 @@ export async function settleBotBurstAlerts(tx: Transaction, asset: string, at: s
   const newest = await newestReport(tx, asset);
   if (!newest?.report) return;
   const { id: analysis, report } = newest;
+  /** The burst was seen when the report was made, however late it is read. The
+   * clock of its writer can be ahead, and a check is never older than what it
+   * checked. */
+  const seenBy = (earlier: unknown) => {
+    const lastObservedAt = typeof earlier === 'string' && earlier > newest.at ? earlier : newest.at;
+    return { lastObservedAt, evaluatedAt: at > lastObservedAt ? at : lastObservedAt, analysis };
+  };
   const stored = await storedAlerts(tx, asset);
   for (const change of planBotAlerts(report, await corrections(tx, asset), stored, at.slice(0, 10))) {
     if (change.change === 'raise') {
       await tx.execute(
         `INSERT INTO noticeos.flags (workspace_id, asset_id, fired_at, severity, kind, message, rule_id, rule_inputs)
          VALUES ($1::uuid, $2, $3::timestamptz, 'warn', 'anomaly', $4, $5, $6::jsonb)`,
-        [tx.workspaceId, asset, at, said(change.facts), BOT_BURST_RULE_ID, JSON.stringify({ lastObservedAt: at, evaluatedAt: at, analysis, ...change.facts })]);
+        [tx.workspaceId, asset, at, said(change.facts), BOT_BURST_RULE_ID, JSON.stringify({ ...seenBy(null), ...change.facts })]);
       continue;
     }
     const before = stored.find((alert) => alert.id === change.id);
     const last = before?.inputs ?? {};
-    const confirms = analyzed && before?.open === true && change.change === 'update' && last.analysis !== analysis;
+    const confirms = analyzed && last.analysis !== analysis && (change.change === 'reopen' || (change.change === 'update' && before?.open === true));
     if (before && !confirms && change.change === 'update' && isUnchanged(before.facts, change.facts)) continue;
-    const checked = confirms
-      ? { lastObservedAt: typeof last.lastObservedAt === 'string' && last.lastObservedAt > newest.at ? last.lastObservedAt : newest.at, evaluatedAt: at, analysis }
+    const checked = confirms ? seenBy(last.lastObservedAt)
       : { lastObservedAt: last.lastObservedAt ?? null, evaluatedAt: last.evaluatedAt ?? null, analysis: last.analysis ?? null };
     // The newest reading is the one that shows, so none may be older than the last.
     await tx.execute(
