@@ -330,9 +330,9 @@ test('a decision about a bot is told from every other decision', () => {
   const key = botDecisionKey(SQUARE_BOT);
   assert.deepEqual([isBotDecisionKey(key), isBotDecisionKey('gsc-decline-1')], [true, false]);
   assert.deepEqual(botCorrections([
-    { kind: 'finding', key, status: 'dismissed' }, { kind: 'finding', key: botDecisionKey('page:/a:2026-09-01'), status: 'marked' },
+    { kind: 'finding', key, status: 'dismissed', note: null }, { kind: 'finding', key: botDecisionKey('page:/a:2026-09-01'), status: 'marked' },
     { kind: 'finding', key: 'gsc-decline-1', status: 'dismissed' }, { kind: 'query', key, status: 'dismissed' },
-  ]), [{ ...people(SQUARE_BOT), mark: null }, { id: 'page:/a:2026-09-01', verdict: 'bot', mark: null }]);
+  ]), [{ ...people(SQUARE_BOT), mark: null }, { id: 'page:/a:2026-09-01', verdict: 'bot' }]);
 });
 
 test('words for a small day, and stored facts that cannot be read', () => {

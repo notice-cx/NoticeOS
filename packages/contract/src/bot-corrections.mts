@@ -38,25 +38,53 @@ export const BOT_ANSWER_OUTDATED_TEXT: Record<BotAnswerOutdated, string> = {
 
 const MARK = 'seen as ';
 
+/** In `BotMark.beside`: every other row of that report. */
+export const ANY_ROW = '*';
+
+/** The store keeps no longer note (`noticeos.item_dispositions`). */
+const NOTE_LENGTH = 2000;
+
+/** The visits of each day in base 36, and nothing for a day without any. A report
+ * reads up to 400 days, and as dates they would not fit into a note. */
+const writeShown = (shown: number[]): string => shown.map((visits) => (visits === 0 ? '' : visits.toString(36))).join();
+
+function readShown(text: unknown, to: string): number[] | null {
+  const isDay = /^\d{4}-\d{2}-\d{2}$/.test(to) && !Number.isNaN(Date.parse(`${to}T00:00:00Z`));
+  if (!isDay || typeof text !== 'string' || text.length > NOTE_LENGTH || !/^[0-9a-z]{0,8}(,[0-9a-z]{0,8})*$/.test(text)) return null;
+  return text.split(',').map((visits) => (visits === '' ? 0 : Number.parseInt(visits, 36)));
+}
+
 /** The note that goes with a person's answer: what the group or crowd looked like
- * to them. Only the server writes it, from the stored report that the page showed. */
-export const botMarkNote = (mark: BotMark): string => `${MARK}${JSON.stringify(mark)}`;
+ * to them. Only the server writes it, from the stored report that the page showed.
+ * What does not fit makes the answer cover less, and never more: it loses the
+ * oldest days, and with too many rows beside it, it moves to no other row. */
+export function botMarkNote({ shown, beside, ...looks }: BotMark): string {
+  const write = (others: string[] | undefined, days: number[]) =>
+    `${MARK}${JSON.stringify({ ...looks, ...(others ? { beside: others } : {}), ...(shown ? { shown: writeShown(days) } : {}) })}`;
+  const others = write(beside, []).length > NOTE_LENGTH ? [ANY_ROW] : beside;
+  const days = [...(shown ?? [])];
+  while (days.length > 0 && write(others, days).length > NOTE_LENGTH) days.shift();
+  return write(others, days);
+}
 
 function readMark(note: string | null | undefined): BotMark | null {
   if (!note?.startsWith(MARK)) return null;
   try {
-    const mark = JSON.parse(note.slice(MARK.length)) as Partial<BotMark> | null;
+    const mark = JSON.parse(note.slice(MARK.length)) as (Partial<Omit<BotMark, 'shown'>> & { shown?: unknown }) | null;
     if (typeof mark?.from !== 'string' || typeof mark.to !== 'string' || typeof mark.busiest !== 'number') return null;
     const { from, to, busiest, engaged = null, version = null, spread = null, beside } = mark;
-    return { from, to, busiest, engaged, version, spread, ...(Array.isArray(beside) ? { beside } : {}) };
+    const shown = readShown(mark.shown, to);
+    return { from, to, busiest, engaged, version, spread, ...(Array.isArray(beside) ? { beside } : {}), ...(shown ? { shown } : {}) };
   } catch {
     return null;
   }
 }
 
-/** `marked` says it is a bot, `dismissed` that these are real people. */
+/** `marked` says it is a bot, `dismissed` that these are real people. A decision
+ * without the field `note` is not saved yet, and one where it is null was saved
+ * without saying what the person saw. */
 export function botCorrections(decisions: readonly { kind: string; key: string; status: string; note?: string | null }[]): BotCorrection[] {
   return decisions
     .filter((decision) => decision.kind === 'finding' && isBotDecisionKey(decision.key))
-    .map((decision) => ({ id: botDecisionId(decision.key), verdict: decision.status === 'marked' ? 'bot' : 'people', mark: readMark(decision.note) }));
+    .map(({ key, status, note }) => ({ id: botDecisionId(key), verdict: status === 'marked' ? 'bot' : 'people', ...(note === undefined ? {} : { mark: readMark(note) }) }));
 }
