@@ -330,7 +330,7 @@ test('confirmed readers hold back no more of a bot than can be theirs', () => {
   const phone = (language, at) => { const id = `device:chrome:android:375x812:${language}:old-version`; return said(reportOf({ [id]: { [id]: 300 } }), id, 'people', at); };
   const [one, again, other] = [phone('en-us', 1), phone('en-us', 2), phone('de-de', 3)];
   const after = (...words) => { const { days, row } = decide(bot, ...words); return [days[0], row(MANY).verdict]; };
-  assert.deepEqual([after(one), after(one, { ...again, id: `${again.id}@later` }), after(one, other)],
+  assert.deepEqual([after(one), after(one, { ...again, id: `@later:${again.id}` }), after(one, other)],
     [[[426, 4, 0], 'bot'], [[426, 4, 0], 'bot'], [[422, 8, 0], 'bot']]);
 });
 
@@ -351,6 +351,33 @@ test('visits that stood in the row of a bot when the person answered stay there,
   assert.deepEqual(both([0, 3], [21, 22]), [0, 3]);
   // The row that stood there does not say that they still come. So ten days later they hold back nothing.
   assert.deepEqual(both([0, 0, 0, 0, 3], [21, 24, 27, 30, 31]), [0, 0, 0, 0, 0]);
+});
+
+test('what "real people" leaves to a newer answer about other visits does not go to an older "a bot" about the same row', () => {
+  const page = (kinds, days) => reportOf({ [`page:/soup:${day(20)}`]: kinds }, days);
+  const older = said(page({ '/soup': [10, 40], few: [0, 4] }, [20, 21]), `page:/soup:${day(20)}`, 'bot', 1);
+  const people = { ...said(page({ '/soup': 60 }), `page:/soup:${day(20)}`, 'people', 2), id: `@later:page:/soup:${day(20)}` };
+  const source = said(reportOf({ 'campaign:z': { z: 30 } }), 'campaign:z', 'bot', 3);
+  const now = page({ '/soup': [60, 47], few: [0, 18] }, [20, 21]);
+  assert.deepEqual(decide(now, older, people).days, [[0, 0, 60], [0, 0, 65]]);
+  // The 18 can be of that source, and the person called the rest of the page real people last.
+  assert.deepEqual(decide(now, older, people, source).days, [[0, 0, 60], [0, 18, 47]]);
+  // Without the answer in between, the older one holds for what it showed.
+  assert.deepEqual(decide(now, older, source).days, [[10, 50, 0], [44, 21, 0]]);
+  // It also holds for a day before the one that the person called real people.
+  const before = said(page({ '/soup': [30, 10], few: [6, 0] }, [18, 20]), `page:/soup:${day(20)}`, 'bot', 1);
+  assert.deepEqual(decide(page({ '/soup': [30, 60], few: [6, 0] }, [18, 20]), before, people, source).days, [[36, 0, 0], [0, 0, 60]]);
+  // And for the day after, when it was about that day and "real people" was not.
+  const apart = said(reportOf({ [`page:/soup:${day(21)}`]: { '/soup': 40, few: 20 } }, [21]), `page:/soup:${day(21)}`, 'bot', 1);
+  assert.deepEqual(decide(now, apart, people, source).days, [[0, 0, 60], [60, 5, 0]]);
+  // Once the person called the row itself a bot, an older "real people" holds nothing of it back.
+  const row = (kinds) => reportOf({ [MANY]: { ...kinds, verdict: 'bot' } });
+  const last = { ...said(row({ q: 50, r: 50 }), MANY, 'bot', 2), id: `@later:${MANY}` };
+  assert.deepEqual(['k', 'l'].map((kind) => decide(row({ l: 30, few: 3 }), said(row({ [kind]: 100 }), MANY, 'people', 1), last).days[0]), [[33, 0, 0], [33, 0, 0]]);
+  // In another row it still does for a kind that the newer answer was not about, and not for one that it was.
+  const phone = 'device:chrome:android:375x812:en-us:old-version';
+  const [once, later] = ['people', 'bot'].map((verdict, index) => (kind) => ({ ...said(reportOf({ [phone]: { [kind]: 100 } }), phone, verdict, index + 1), id: `${index === 0 ? '' : '@later:'}${phone}` }));
+  assert.deepEqual(['q', 'k'].map((kind) => decide(row({ l: 30, few: 3 }), once('k'), later(kind)).days[0]), [[30, 3, 0], [33, 0, 0]]);
 });
 
 test('visits of kinds that the report does not list go to no answer where a newer or another one can be about them', () => {

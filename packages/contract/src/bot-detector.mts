@@ -987,6 +987,8 @@ function lay({ answer, mark, newer, own, others, before, older, begins, named }:
     sum(others.filter((place) => canHide(answer, place)).map(({ on }) => visitsIn(on.get(date), (code) => code === UNLISTED))));
 
   const last: (() => void)[] = [];
+  /** What this answer would make people, had a newer one not said that it can be a bot. */
+  const contested = new Set<Cell>();
   for (const place of own) {
     const { row, on } = place;
     // The name of a busy time is a page, a source or a day, so all of it is meant.
@@ -996,6 +998,8 @@ function lay({ answer, mark, newer, own, others, before, older, begins, named }:
     for (const [date, cells] of on) {
       const open = isApart(date) ? [] : cells.filter(({ code }) => !isOver(code, date, true) &&
         !(code === UNLISTED && ((isByKind(answer, row) && canHide(answer, place)) || isContested(place, date))));
+      const isReached = isSeen(date) || (isWhole && (date > mark.to ? whole.has(date) : !isCrowd(row)));
+      if (isPeople && isReached && isContested(place, date)) for (const cell of cells) if (cell.code === UNLISTED) contested.add(cell);
       const giveEach = (most: number, list: Cell[]) => { let more = most; for (const cell of list) more -= take(place, answer, date, cell, more); };
       if (!isPeople && goesOn(row) && (isSeen(date) || whole.has(date))) {
         giveEach(shownOn(mark, date), open);
@@ -1042,13 +1046,17 @@ function lay({ answer, mark, newer, own, others, before, older, begins, named }:
     const isMine = own.includes(place);
     const isLost = isMine && !place.taken.some((share) => share.answer === answer);
     for (const [date, cells] of place.on) {
+      // Another answer about this row decides the day.
+      if (isMine && (isApart(date) || isOver(UNLISTED, date, true))) continue;
       // In their own row these people hold also after a break.
       const isHidden = hidden.includes(place) && (isMine || date <= until);
       const isOpen = isHidden || (isLost && isContested(place, date));
       const known = place.hidden.get(date) ?? new Map<string, number>();
       const all = new Map(known);
       const few = cells.filter(({ code }) => code === UNLISTED);
-      if (isHidden) for (const code of unlistedOf(answer)) all.set(code, Math.max(known.get(code) ?? 0, mostHidden(place.name, code, date, visitsIn(few))));
+      if (isHidden) for (const code of unlistedOf(answer)) if (!isOver(code, date, false)) all.set(code, Math.max(known.get(code) ?? 0, mostHidden(place.name, code, date, visitsIn(few))));
+      // An older answer about this row must not make these a bot either.
+      if (few.some((cell) => contested.has(cell))) all.set(UNLISTED, Infinity);
       const most = (kinds: ReadonlyMap<string, number>) => Math.min(freeIn(few), sum([...kinds.values()]));
       const visits = isLost && isOpen ? freeIn(cells) : most(all) - most(known);
       if (visits > 0) place.held.push({ answer, date, visits });
