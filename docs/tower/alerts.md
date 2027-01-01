@@ -53,6 +53,16 @@ Each action is on the row it applies to. On a computer with a mouse, **Snooze** 
 
 A metric is tested against the mean of its four matching prior weekdays, so a Saturday is compared with Saturdays. A metric averaging 4.6 or more a day is tested one day at a time; a quieter one is tested over the fewest whole days in which a run of zeros could fire, up to **Longest window**, against four earlier windows of the same length. It fires only when the count is improbable against that baseline. A new metric raises no alert until four matching weekdays exist, which takes at least 28 days. An alert that persists stays one alert; a new reading resolves the previous open alert for that metric before the new day is tested.
 
+## Alerts about bots
+
+Notice raises a warning when likely bots make a large part of a product's visits, such as **A bot made 40% of the visits on Dec 29 — 1,751 of 4,310**. The row says how sure Notice is and which days Google Analytics is still counting, and it leads to the product's Bot Detector page.
+
+- It is raised on the first day on which new bots make at least one visit in five and at least 50 visits. It does not wait until Google Analytics has finished the day, because people read the numbers before that. Later numbers update the same alert.
+- A bot that comes every day raises one alert, which lasts until the bot has been away for five finished days. A bot that was always there, and a small one, raise none.
+- Unclear visits, busy days with real people, and days without device details raise none.
+- **These are real people** on the Bot Detector page closes the alert, and it does not come back for that group. **Undo** brings it back. When the group later looks different from the one you answered about, your answer no longer applies and the alert can return.
+- **Resolve** closes it for that burst. The next report does not raise it again.
+
 ## States and labels
 
 - **All clear.** means no open alert.

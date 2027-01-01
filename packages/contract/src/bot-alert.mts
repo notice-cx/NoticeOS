@@ -3,9 +3,9 @@
 //
 // One burst has one alert, for as long as the burst lasts and however often its
 // numbers change. Only bots that Notice itself is at least fairly sure of can
-// raise it. It is raised while Google still counts the day: the signs that make
-// a bot do not depend on the count, and three days later the numbers have
-// already been read.
+// raise it. It is raised while Google still counts the day, because three days
+// later the numbers have already been read. It names those days, and it closes
+// when the finished numbers no longer support it.
 
 import { GONE_DAYS, botBursts, formatCount, isLikelyBot, listed, type BotBurst } from './bot-bursts.mts';
 import { applyBotCorrections, BOT_MIN_VISITS_FOR_SHARE, type BotCertainty, type BotCorrection, type BotReport } from './bot-detector.mts';

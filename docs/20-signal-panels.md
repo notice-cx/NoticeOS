@@ -507,6 +507,11 @@ engagement.
   visits above a usual day.
 - **On a small site** a group under 20 visits is always `unclear`, and a period
   under 100 visits has no share.
+- **The alert** has the rule `bot-burst`. Its days come from
+  `packages/contract/src/bot-bursts.mts`, and what raises and closes it from
+  `packages/contract/src/bot-alert.mts`. Ingest settles it whenever a panel is
+  published, and the Tower when a person answers
+  ([what raises it](tower/alerts.md#alerts-about-bots)).
 
 ### Direct visits beside other channels
 
