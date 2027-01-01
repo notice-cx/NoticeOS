@@ -246,10 +246,12 @@ redirect intact.
   the daily chart. Each visit is in exactly one figure, as in the bar above
   them: the figures add up to all visits, and the sentence under the headline
   repeats them. Each percentage is the rounded share of its own figure, so the
-  four need not add up to 100. “At least” is rounded down. When Notice cannot
-  tell for more than half of the visits, the headline or the sentence under it
-  says so (`mostAreUnknown`). With too few finished visits or no whole day, the page
-  says only that. From
+  four need not add up to 100. “At least” is rounded down, with one decimal under
+  10%: “5%” for almost 6% reads like a mistake. The page, **Overview** and the
+  alert about bots share one function for it (`likelyBotPercent`). When Notice
+  cannot tell for more than half of the visits, the headline or the sentence under
+  it says so (`mostAreUnknown`). With too few finished visits or no whole day, the
+  page says only that. From
   one visit in five the headline names the odd visits that Notice cannot tell,
   unless more than that look automated (`oddIsLarge`): “No clear bots found”
   would be good news there. A group that the detection calls larger than all known

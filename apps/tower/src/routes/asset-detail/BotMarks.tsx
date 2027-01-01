@@ -4,7 +4,7 @@ import type { BotCertainty } from "@noticeos/contract/bot-detector";
 import type { BotAnswer, BotParts, BotShareDay } from "@shared/bot-detector";
 import { BarStrip } from "@/components/viz/BarStrip";
 import { cn } from "@/lib/utils";
-import { CERTAINTY_WORD, comingLine, countingFrom, shareSentence } from "./bot-figures";
+import { CERTAINTY_WORD, comingLine, countingFrom, dayShare, shareSentence } from "./bot-figures";
 
 /** One colour and one name per kind of visit, wherever the page shows one. */
 export const PART = {
@@ -92,7 +92,7 @@ export function ShareStrip({ shares, className }: { shares: readonly BotShareDay
         inked
         highlight={said.day ?? ""}
         provisionalFrom={countingFrom(shares)}
-        format={(value) => `at least ${Math.floor(value)}%`}
+        format={(percent) => dayShare(percent / 100)}
         missingLabel="not known"
         ariaLabel="Likely bots, share of each day"
         className="h-20"

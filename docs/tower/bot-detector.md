@@ -15,11 +15,11 @@ Notice only reads the visits. It never blocks a visitor, and it never changes yo
 
 ### The answer
 
-The largest line is the answer, such as **At least 4% of visits look automated**, and the days it covers stand above it. The sentence below counts every visit once: **25,033 of 43,484 visits look like people, at least 1,789 look automated, and Notice cannot tell for the other 16,662.**
+The largest line is the answer, such as **At least 4.1% of visits look automated**, and the days it covers stand above it. The sentence below counts every visit once: **25,033 of 43,484 visits look like people, at least 1,789 look automated, and Notice cannot tell for the other 16,662.**
 
-When Notice cannot tell for more than half of the visits, the page says so at the top, such as **At least 3% of visits look automated, but Notice cannot tell for over half**. A small part of likely bots is not good news then.
+When Notice cannot tell for more than half of the visits, the page says so at the top, such as **At least 3.2% of visits look automated, but Notice cannot tell for over half**. A small part of likely bots is not good news then.
 
-When bots made one day stand out, the next sentence says what happened, such as **On Jun 29, one bot made 980 of that day's 2,448 visits**. The small chart beside it draws the share of likely bots on each day, in the same color as **Likely bots** in the large bar, and marks the same day. When no day stands out, it marks none and says how the days compare, such as **About the same every day: 3% to 6%**. What other bots made on a marked day is in **Visits a day** further down.
+When bots made one day stand out, the next sentence says what happened, such as **On Jun 29, one bot made 980 of that day's 2,448 visits**. The small chart beside it draws the share of likely bots on each day, in the same color as **Likely bots** in the large bar, and marks the same day. When no day stands out, it marks none and says how the days compare, such as **About the same every day: 3.1% to 6.4%**. What other bots made on a marked day is in **Visits a day** further down.
 
 The line below says whether it is over:
 
@@ -39,7 +39,7 @@ Google Analytics needs a few days to finish counting. The page names the days th
 
 ### The four numbers
 
-Every visit is in one of four numbers, and the four add up to all visits. Each percentage is rounded by itself, and the one of **Likely bots** is rounded down, because it is a minimum. So the four percentages can add up to a little less or more than 100%.
+Every visit is in one of four numbers, and the four add up to all visits. Each percentage is rounded by itself, so the four can add up to a little less or more than 100%. The one of **Likely bots** is rounded down, because it is a minimum. Under 10%, it has one decimal. When fewer than one visit in a thousand is a likely bot, it says **under 0.1%**, and when none is, it shows no percentage.
 
 | Number | What it holds |
 |---|---|
@@ -219,7 +219,7 @@ When a likely bot has no fix, the page says why:
 - **Too early for a fix.** Google Analytics is still counting the bot's days. The page names them. If the numbers hold, Notice offers a fix then.
 - **The bot has no fix.** People could have the same browser, system and screen, and a rule would leave them out too, or Notice is not sure enough to offer a rule by itself, or it does not know the name of the browser or system. The opened row says which, and who a rule could leave out.
 
-**Show people only** then opens the **Sessions** chart without the likely bots. Visits that Notice cannot tell stay in. This only changes what you see.
+**Hide likely bots** then opens the **Sessions** chart without them. Visits that Notice cannot tell stay in. This only changes what you see.
 
 ### When a bot stops coming
 

@@ -558,12 +558,15 @@ test('a decision about a bot is told from every other decision', () => {
   ]), [{ ...people(SQUARE_BOT), mark: null }, { id: 'page:/a:2026-09-01', verdict: 'bot' }]);
 });
 
-test('words for a small day, and stored facts that cannot be read', () => {
-  const small = botAlertWords({
+test('words for a small day and a small share, and stored facts that cannot be read', () => {
+  const facts = {
     from: day(3), to: day(3), bots: 55, visits: 90, peak: 55, groups: [{ id: SQUARE_BOT, name: 'Chrome on a Mac' }],
     certainty: 'medium', why: 'Nobody read.', counting: [], leftOut: [], people: false, ended: null,
-  });
+  };
+  const small = botAlertWords(facts);
   assert.equal(plain(small.headline), 'A bot made 55 of 90 visits on Sep 4');
+  // Rounded as on the page: down, with one decimal under 10%.
+  assert.equal(plain(botAlertWords({ ...facts, to: day(9), visits: 930 }).headline), 'A bot made 5.9% of the visits from Sep 4 to Sep 10 — 55 of 930');
   assert.deepEqual(small.rows, [{ label: 'Who', text: 'Chrome on a Mac. Nobody read.' }]);
   for (const value of [null, 'x', {}, { from: day(1), to: day(1), bots: 1, visits: 2, peak: 1, groups: [], counting: [] }]) assert.equal(readBotAlertFacts(value), null);
 });

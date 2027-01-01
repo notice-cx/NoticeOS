@@ -214,7 +214,7 @@ describe("each state has its own answer", () => {
     expect(all.map((part) => count(figure(part)))).toEqual(all.map((part) => parts![part]));
     expect(all.reduce((sum, part) => sum + count(figure(part)), 0)).toBe(parts!.visits);
     const percent = (part: (typeof all)[number]) => (parts![part] * 100) / parts!.visits;
-    expect(all.map((part) => Number(/(\d+)%/.exec(figure(part))![1]))).toEqual([...all.slice(0, 3).map((part) => Math.round(percent(part))), Math.floor(percent("bots"))]);
+    expect(all.map((part) => Number(/([\d.]+)%/.exec(figure(part))![1]))).toEqual([...all.slice(0, 3).map((part) => Math.round(percent(part))), Math.floor(percent("bots") * 10) / 10]);
     expect(document.body.textContent).not.toMatch(/up to [\d,]+/i);
     expect(screen.getByLabelText(/^Visits a day on Meadow Board, split into “Look like people”, “No device details”, “Odd, but unclear”, “Likely bots”/)).toBeInTheDocument();
   });
@@ -951,9 +951,9 @@ describe("Fix this", () => {
     open(detail(refused));
     expect(document.querySelector("[data-bot-advice]")).toHaveTextContent(/^The Jun 29 bot has no fix\. People use this device too\.$/);
     expect(document.body.textContent).not.toContain("Nothing to do");
-    const people = screen.getByRole("link", { name: /Show people only/ });
+    const people = screen.getByRole("link", { name: /^Hide likely bots/ });
     expect(people).toHaveAttribute("href", "/assets/meadow.example/growth?visits=people#sessions");
-    expect(people).toHaveAccessibleDescription("Opens your visits without the likely bots. Visits that Notice cannot tell stay in. This only changes what you see.");
+    expect(people).toHaveAccessibleDescription("Opens your visits without them. Visits that Notice cannot tell stay in. This only changes what you see.");
     expect(screen.queryByRole("button", { name: /^Fix this/ })).toBeNull();
     press(`Evidence: ${bot.name}`);
     expect(within(row(bot.name)).getByRole("heading", { name: "Why Notice offers no rule" })).toBeInTheDocument();
@@ -1002,7 +1002,7 @@ describe("Fix this", () => {
     it("offers the numbers without the bot when nothing else stands out since", () => {
       open(detail(stopped()));
       expect(advice()).toHaveTextContent(/^Since Jun 28, Notice has found no clear bot\.$/);
-      expect(screen.getByRole("link", { name: /Show people only/ })).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: /^Hide likely bots/ })).toBeInTheDocument();
     });
 
     it("offers the fix of another bot that still comes", () => {
@@ -1189,6 +1189,20 @@ describe("the line on Overview", () => {
     expect(screen.getByRole("link", { name: /See what to do/ })).toHaveAttribute("href", "/assets/med/bot-detector");
     unmount();
     expect(line(null).container).toBeEmptyDOMElement();
+  });
+
+  it("has the same share of likely bots as the page, with one decimal in both", () => {
+    const shares = () => [...document.querySelectorAll("[data-bot-shares] [title]")].map((bar) => bar.getAttribute("title")!);
+    open(detail(site));
+    expect(answer()).toBe("At least 4.1% of visits look automated");
+    expect(figure("bots")).toMatch(/At least 1,789\s*4\.1%/);
+    expect(document.querySelector("[data-bot-shares] [role='img']")!.getAttribute("aria-label")).toMatch(/; Jun 29 at least 40%$/);
+    const onPage = shares();
+    expect(onPage).toContainEqual(expect.stringMatching(/^Jul 4 · at least \d\.\d%$/));
+    cleanup();
+    line(site);
+    expect(document.querySelector("[data-bot-answer]")).toHaveTextContent("At least 4.1% of visits look automated");
+    expect(shares()).toEqual(onPage);
   });
 
   it("says that the check failed, and not that nothing was found", () => {

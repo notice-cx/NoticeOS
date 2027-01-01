@@ -9,7 +9,7 @@
 
 import { GONE_DAYS, botBursts, botsIn, certain, formatCount, isLarge, isLikelyBot, listed, type BotBurst } from './bot-bursts.mts';
 import { botAnsweredRow } from './bot-corrections.mts';
-import { applyBotCorrections, BOT_MIN_VISITS_FOR_SHARE, type BotCertainty, type BotCorrection, type BotMark, type BotReport } from './bot-detector.mts';
+import { applyBotCorrections, BOT_MIN_VISITS_FOR_SHARE, likelyBotPercent, type BotCertainty, type BotCorrection, type BotMark, type BotReport } from './bot-detector.mts';
 
 export const BOT_BURST_RULE_ID = 'bot-burst';
 
@@ -200,11 +200,12 @@ export function botAlertWords(facts: BotAlertFacts): BotAlertWords {
   const visits = `${formatCount(facts.bots)} of ${formatCount(facts.visits)}`;
   const when = isOneDay ? `on ${days}` : `from ${days}`;
   const who = facts.groups.length === 1 ? 'A bot' : `${facts.groups.length} bots`;
+  // Under 100 visits one visit would move the percentage by a whole point.
+  const share = facts.visits < BOT_MIN_VISITS_FOR_SHARE ? null : likelyBotPercent(facts.bots, facts.visits);
   const headline = facts.people ? `Real people, not a bot — ${visits} visits ${when}`
     : facts.canBePeople ? `Visits that can be real people — ${visits} ${when}`
-    // Under 100 visits one visit would move the percentage by a whole point.
-    : facts.visits < BOT_MIN_VISITS_FOR_SHARE ? `${who} made ${visits} visits ${when}`
-      : `${who} made ${Math.floor((facts.bots * 100) / facts.visits)}% of the visits ${when} — ${visits}`;
+    : share ? `${who} made ${share} of the visits ${when} — ${visits}`
+      : `${who} made ${visits} visits ${when}`;
   const sure = facts.certainty === null ? 'A person confirmed it.' : `Notice is ${SURE[facts.certainty]}.`;
   const counting = listed(facts.counting.map(shortDay));
   const hint = facts.people ? 'A person said so on the Bot Detector page.'

@@ -400,6 +400,16 @@ export interface BotSummary {
 /** Under this many visits a share would move by whole points with each visit. */
 export const BOT_MIN_VISITS_FOR_SHARE = 100;
 
+/** Likely bots as a percentage of all visits, for every place that shows it. They
+ * are a minimum, so it is never rounded up. Under 10% it has one decimal: "5%" for
+ * almost 6% reads like a mistake. Null for less than 0.1%. */
+export function likelyBotPercent(bots: number, visits: number): string | null {
+  if (visits <= 0) return null;
+  const tenths = Math.floor((bots * 1000) / visits);
+  if (tenths < 1) return null;
+  return tenths < 100 ? `${(tenths / 10).toFixed(1)}%` : `${Math.floor(tenths / 10)}%`;
+}
+
 const sum = (values: number[]): number => values.reduce((total, value) => total + value, 0);
 
 /** A sum that stays unknown when no day knows its part. */
