@@ -322,7 +322,7 @@ describe("a correction in Bot Detector", () => {
   const undo = async () => (await handle(post({ kind: "finding", key: BOT }, { method: "DELETE" }), ASSET, T2)).status;
   const open = async () => (await readAlerts(await store())).map((alert) => alert.resolved_at === null);
   const marks = async () => botCorrections(await loadDecisions(await store(), ASSET)).map(({ id, verdict, mark }) => [id, verdict, mark]);
-  const MARK = { from: day(19), to: day(19), busiest: 160, engaged: 0, version: 145, spread: null };
+  const MARK = { from: day(19), to: day(19), busiest: 160, engaged: 0, version: 145, spread: null, shown: [160] };
 
   afterEach(() => vi.restoreAllMocks());
 
