@@ -139,13 +139,16 @@ An answer always holds for the visits you gave it for. For visits that come late
 | You said | It goes on | It ends |
 |---|---|---|
 | **These are real people** | when more of them come, when their browser is updated, and when Notice lists them under another name within five days | when later visits do what those people did not: nobody stays any more, or each visit opens a page of its own |
-| **This is a bot** | while the visits come without a pause of more than five days and stay about the same | when they pause longer or change. For a busy time, for visits from one source that read nothing, and for visits to many rarely visited pages, it holds only for the visits that the row had: on each day at most as many as it had then. |
+| **This is a bot**, on a device that people do not use, such as one with a square screen, or one screen that names several systems | while the visits come without a pause of more than five days and stay about the same | when they pause longer or change |
+| **This is a bot**, on any other row | not to visits that come later | with the visits that the row had: on each day at most as many as it had then |
 
-Visits that your answer does not cover count as unclear. Only those of a busy time stay where they were. The row says how many there are and when the first of them came, and a new answer covers them too. In a row that is not about one device, fewer than 20 such visits are not mentioned.
+The other rows are ordinary computers and phones, also those with an old or a hidden browser version, visits from one source, visits to many rarely visited pages, and a busy time. Real people can look just like the bot there, on the same day or a few days later. So when such a bot goes on, its row asks you again.
+
+Visits that your answer does not cover count as unclear. Only those of a busy time stay where they were. The row says how many there are and when the first of them came, and a new answer covers them too. After **This is a bot** on one of these other rows, fewer than 20 such visits are not mentioned.
 
 When you answer about a day that Google Analytics is still counting, more visits can be added to that day later. Your answer does not cover those either, so the row can ask you again.
 
-Two mistakes remain possible. A bot with the same browser, system, screen and language as people you confirmed can be counted with them. People who come within five days after a bot you confirmed, with the same device and the same behavior, can be counted with the bot.
+Two mistakes remain possible. A bot with the same browser, system, screen and language as people you confirmed can be counted with them. Somebody who comes within five days after a bot you confirmed, on the same unusual device and with the same behavior, can be counted with the bot.
 
 ### Read your visits without bots
 
