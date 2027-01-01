@@ -77,13 +77,10 @@ export function useFindingDecisions(
     if (demoReadonly) return false;
     const { last, saved } = writes.current;
     const write = (writes.current.count += 1);
-    const before = last.get(key);
+    const pending = last.get(key);
     const mine = { status: next, write, replaced: rowOf(key)?.updatedAt };
     setTaken((current) => ({ ...current, [key]: { ...mine, settled: false, row: "" } }));
-    const sent = (async () => {
-      await before?.catch(() => {});
-      await onDecide(key, next);
-    })();
+    const sent = pending ? pending.catch(() => {}).then(() => onDecide(key, next)) : onDecide(key, next);
     last.set(key, sent);
     const row = () => versionOf(rowOf(key, newest.current));
     // A later decision about the same finding stays on the page.
@@ -103,6 +100,8 @@ export function useFindingDecisions(
       if (onRefused) onRefused(error);
       else toast.error("Not saved — this finding is unchanged");
       return false;
+    } finally {
+      if (last.get(key) === sent) last.delete(key);
     }
   }
 

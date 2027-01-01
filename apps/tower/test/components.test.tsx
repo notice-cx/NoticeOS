@@ -672,6 +672,8 @@ describe("ExecutiveFindingsList decisions live in the OS", () => {
     );
     fireEvent.click(getAllByRole("button", { name: "Mark" })[0]!);
     fireEvent.click(getAllByRole("button", { name: "Dismiss" })[0]!);
+    // It is sent once the mark is saved.
+    await waitFor(() => expect(onDecide).toHaveBeenLastCalledWith("traffic-warning", "dismissed"));
     onDecide.mockRejectedValueOnce(new Error("offline"));
     fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
     expect(onDecide).toHaveBeenLastCalledWith("traffic-warning", "marked");

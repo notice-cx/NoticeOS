@@ -20,6 +20,7 @@ function open(recorded: AssetDecision[] = []) {
     shown: () => view.result.current.decisionOf(KEY),
     /** When the store wrote what is shown, if that is the store's own row. */
     storedAt: () => (view.result.current.current.find(({ key }) => key === KEY) as Partial<AssetDecision> | undefined)?.updatedAt,
+    press: (status: FindingDecision | null) => { void view.result.current.decide(KEY, status); },
     decide: (status: FindingDecision | null) => act(async () => { void view.result.current.decide(KEY, status); }),
     /** The next read of the page. */
     read: (rows: AssetDecision[]) => { view.rerender({ rows }); },
@@ -39,6 +40,15 @@ describe("a decision of this session", () => {
     expect(page.shown()).toBe("marked");
     page.read([row("marked")]);
     expect([page.shown(), page.storedAt()]).toEqual(["marked", row("marked").updatedAt]);
+  });
+
+  it("is sent with the press itself when no other write about it is on the way", async () => {
+    const page = open();
+    act(() => { page.press("marked"); });
+    expect(page.writes.map(({ status }) => status)).toEqual(["marked"]);
+    await page.writes[0]!.end(true);
+    act(() => { page.press(null); });
+    expect(page.writes.map(({ status }) => status)).toEqual(["marked", null]);
   });
 
   it("gives way to what another tab decides once the page has read it back", async () => {
