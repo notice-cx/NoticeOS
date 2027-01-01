@@ -33,6 +33,11 @@ export interface TaskHandoff {
   title: string;
   /** One line: what the work is, plus where it came from. */
   summary: string;
+  /** The rest of the task as Markdown, kept whole under the summary and its
+   * evidence link: for work an agent does from the task alone. */
+  body?: string;
+  /** What must be true when it is done, one line each. */
+  acceptance?: readonly string[];
   /** Safety/evidence context must survive the compact work-summary cap. */
   applicabilityReview?: string;
   /** Where the evidence lives in the Tower — an absolute http(s) link, kept
@@ -63,6 +68,8 @@ export interface TaskHandoffPrefill {
   labels: string[];
   /** Work summary and evidence. */
   description: string;
+  /** The Done when checklist, for a handoff that names one. */
+  acceptance?: string;
   metadata: TaskHandoffMetadata;
   /** Repeated out of the metadata so a surface can say "Linked to <kind>"
    * without reaching into a `Record<string, unknown>`. */
@@ -109,7 +116,8 @@ export function taskHandoffPrefill(
       clip(oneLine(handoff.summary), 300),
       evidenceLink(handoff.evidenceUrl ?? findingEvidenceUrl(asset)),
       handoff.applicabilityReview ? oneLine(handoff.applicabilityReview) : null,
-    ].filter(Boolean).join(" "),
+    ].filter(Boolean).join(" ") + (handoff.body ? `\n\n${handoff.body.trim()}` : ""),
+    ...(handoff.acceptance?.length ? { acceptance: handoff.acceptance.map((line) => `- [ ] ${oneLine(line)}`).join("\n") } : {}),
     metadata,
     kind: handoff.kind,
     key,

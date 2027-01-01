@@ -24,6 +24,7 @@ export const ASSET_DETAIL_VIEWS = [
   "alerts",
   "tasks",
   "activity",
+  "bot-detector",
   "sources",
   "settings",
 ] as const;
@@ -68,19 +69,27 @@ interface SectionFields {
   fetchFailures: Pick<AssetDetailPayload, "fetchFailures">;
   /** Lines of code, one figure per code report. */
   codeLines: Pick<AssetDetailPayload, "codeLines">;
+  /** The whole Bot Detector report, as Notice decided it: the tab applies the
+   * corrections in `decisions`, so an answer shows before the next read. */
+  botReading: Pick<AssetDetailPayload, "botReading">;
+  /** The report's answer alone, corrections applied. */
+  botAnswer: Pick<AssetDetailPayload, "botAnswer">;
+  /** The report's days alone, corrections applied. */
+  botDays: Pick<AssetDetailPayload, "botDays">;
 }
 
 export type AssetDetailSection = keyof SectionFields;
 
 /** Which sections each tab draws. `AssetDetailFor<V>` is derived from this. */
 export const ASSET_VIEW_SECTIONS = {
-  overview: ["performance", "executive", "metrics", "counters", "ledger", "dailyRevenue", "revenueRates", "decisions", "tasks", "annotations"],
-  growth: ["stripe", "performance", "executive", "decisions", "tasks", "annotations"],
+  overview: ["performance", "executive", "metrics", "counters", "ledger", "dailyRevenue", "revenueRates", "decisions", "tasks", "annotations", "botAnswer"],
+  growth: ["stripe", "performance", "executive", "decisions", "tasks", "annotations", "botDays"],
   journeys: ["journeys"],
   financials: ["ledger", "dailyRevenue", "stripe", "annotations"],
   // `performance`: until a site tracks terms, its Search tab leads with its
   // search clicks and impressions.
   search: ["performance", "executive", "decisions", "tasks", "annotations"],
+  "bot-detector": ["botReading", "decisions", "tasks", "annotations"],
   // The five facts' evidence: the product reading (speed, errors), the lines
   // of code, and every nightly page check.
   health: ["executive", "codeLines", "hygiene"],
@@ -112,6 +121,9 @@ export const ASSET_SECTION_FIELDS: { [S in AssetDetailSection]: readonly (keyof 
   hygiene: ["hygiene"],
   fetchFailures: ["fetchFailures"],
   codeLines: ["codeLines"],
+  botReading: ["botReading"],
+  botAnswer: ["botAnswer"],
+  botDays: ["botDays"],
 };
 
 /** Every section: what the whole page carries. */

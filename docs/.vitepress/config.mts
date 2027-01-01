@@ -149,6 +149,7 @@ export default defineConfig({
           { text: 'Home', link: '/tower/home' },
           { text: 'Workflows', link: '/tower/workflows' },
           { text: 'Portfolio', link: '/tower/sites' },
+          { text: 'Bot Detector', link: '/tower/bot-detector' },
           { text: 'Alerts', link: '/tower/alerts' },
           { text: 'Tasks', link: '/tower/tasks' },
           { text: 'Agents', link: '/tower/agents' },

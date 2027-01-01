@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { AssetDetailPayload } from "@shared/asset-detail";
 import {
   deltaMeaning,
@@ -173,6 +174,7 @@ export function TrendPanel({
   asset,
   timeline,
   compared = true,
+  control,
 }: {
   title: string;
   trends: TrendInput[];
@@ -185,6 +187,8 @@ export function TrendPanel({
   timeline: readonly SurfaceAnnotation[];
   /** False where one window cannot be read against the one before it. */
   compared?: boolean;
+  /** A switch for this chart alone, beside its title. */
+  control?: ReactNode;
 }) {
   // A source with nothing to draw can still be the failed one.
   const trends = read.filter((one, index) => index === 0 || one.trend.series.length > 0);
@@ -220,6 +224,7 @@ export function TrendPanel({
     >
       <div className="flex flex-wrap items-baseline gap-x-3.5 gap-y-1">
         <h3 className="text-[13px] font-semibold">{title}</h3>
+        {control}
         <span className="ml-auto inline-flex items-center gap-1.5 text-xs tabular-nums text-muted-foreground">
           {fault !== null || value === null ? (
             <span aria-label={fault === null ? "Not enough completed reports" : "Total unknown"}>—</span>

@@ -545,8 +545,10 @@ test('asset order moves in Settings, persists across every list, and supports gu
   const ids = (selector: string, attribute: string) => page.locator(selector).evaluateAll((rows, name) => rows.map(row => row.getAttribute(name)), attribute);
   const saved = page.locator('[data-sonner-toast]').filter({ hasText: 'Product order saved' });
   // The list moves as soon as the button is pressed. What follows a move here
-  // (a reload, a second operator) must follow its save.
+  // (a reload, a second operator) must follow its save, and the message of an
+  // earlier move can still be on its way out.
   const move = async (direction: 'up' | 'down') => {
+    await expect(saved).toHaveCount(0);
     await page.getByRole('button', { name: `Move ${first.displayName} ${direction}`, exact: true }).click();
     await expect(saved).toBeVisible();
   };

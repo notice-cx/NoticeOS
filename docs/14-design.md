@@ -58,6 +58,14 @@ The signed-in workspace and navigation drawer use warmer neutrals.
   `financial-cost` (violet) identify what a series measures, regardless of
   direction (`test/brand-identity.test.ts`). `asset-1` through `asset-6` assign
   consistent per-asset series colours in asset ID order.
+- **Kinds of visit (Bot Detector):** `traffic` for **Look like people**,
+  `unchecked` (ochre) for **No device details**, `muted-foreground` for **Odd,
+  but unclear** and `foreground` for **Likely bots**, in that order from the
+  bottom of a stack. `PART` in `BotMarks.tsx` holds the four names and colours,
+  and every bar, chart and legend takes them from it. Google Analytics gave no
+  device details for the second kind, so such a visit never has the colour of a
+  person. `unchecked` has the hue of `chart-distorted`, which also marks a limit
+  of the measurement, and it is never used for text.
 - **Trend & pace:** `trend-positive` / `trend-negative` (and `pace-on` /
   `pace-behind` / `pace-far-behind`) colour completed like-for-like comparisons;
   the Wall colours known traffic deltas green (>0%), yellow (<10% drop), orange
@@ -163,7 +171,8 @@ figure may carry a small strip of its own recent days.
 
 | Fact | All products | One product | Other drawings, and the question each answers |
 |---|---|---|---|
-| Traffic | **Portfolio** | **Growth** | Home’s small line for each product, with no axis: which one is moving? It stays because the shape shows a change that the latest figure alone does not. **Overview** shows one figure. |
+| Traffic | **Portfolio** | **Growth** | Home’s small line for each product, with no axis: which one is moving? It stays because the shape shows a change that the latest figure alone does not. **Overview** shows one figure. **Bot Detector** draws visits a day, split by who made them: what were these visits? |
+| Automated visits | None. | **Bot Detector** | **Overview**’s line, with each day’s share: how much of the traffic is bots? The **People only** switch on **Growth**’s sessions chart: what is left without them? |
 | Revenue | **Money** | **Money** tab | Home’s month so far, with its days: is this month normal? Portfolio shows yesterday’s revenue only. |
 | Open alerts | **Alerts** | **Alerts** tab | Home’s **Problems** and **Overview**’s **Open alerts**, three rows each: what should I open first? **Overview** draws a product count while an alert about it is under a week old: how far is it from normal? |
 | Page checks | **System health**, **Product health** | **Health** | None. |
@@ -224,10 +233,66 @@ redirect intact.
   runs; Integrations manages encrypted credentials and connection tests;
   Settings arranges workspace configuration in a single column.
 - **Product page** (`AssetTabs`) always shows **Overview**, **Growth**, **Money**,
-  **Tasks** and **Results**. **All sections** also lists **Health**, **Alerts**,
+  **Tasks**, **Results** and **Bot Detector**, which the built-in system does
+  not have. **All sections** also lists **Health**, **Alerts**,
   **Data sources** and **Settings**, **Journeys** when the product has a journey,
   and **Search** when it has a search source or a tracked term.
   `HASH_TAB` routes `#timeline` to **Results** at `/activity`.
+- **Bot Detector** (`BotDetectorTab`) opens with the current answer as its
+  headline and one primary action, then the visits split into four figures and
+  the daily chart. Each visit is in exactly one figure, as in the bar above
+  them: the figures add up to all visits and their percentages to 100, and the
+  sentence under the headline repeats them. “At least” is rounded down. From
+  one visit in five the headline names the odd visits that Notice cannot tell,
+  unless more than that look automated (`oddIsLarge`): “No clear bots found”
+  would be good news there. A group that the detection calls larger than all known
+  visitors together is named with its size at any part of the visits. A check that
+  failed is its own state (`failed`), on the tab and on **Overview**, and never
+  reads as “none”. The opening is about one period and one bot: the
+  sentence, the small chart and the action name the same one. Every number in
+  the opening and in the chart's notes counts the days that are shown
+  (`tellNote`), so one bot never has more visits than all bots together; its
+  other visits are in its row. One line under the sentence says whether it is
+  over (`comingLine`): still coming, stopped, too early to tell, or not known.
+  The chart marks a day only when it stands out from the others. A bot that left
+  and the result of a fix have their own sections. A number that is not known is
+  written as “Not known”, and a day that is missing, cut short or still being
+  counted is named.
+- **The action on Bot Detector** says who the task is for, which bot it means,
+  that nobody is blocked and that past numbers stay. A rule that covers only a
+  part of a bot says how large the part is, in percent. When bots were found and no fix is
+  offered, its place says in two sentences why there is none or which days it
+  waits for, and leads to **Growth** with **People only** on. What speaks for
+  the verdict is in the bot's row. A bot that has not come for three finished
+  days gets no fix there (`isAway`): the action is about the visits since.
+  “Nothing to do” is for a page without likely bots and without many odd
+  visits. **These are real people** is in the row of every likely bot, outlined
+  and never filled. An answered row stays in its place until the page is opened
+  again, and is never behind a line such as “2 more” after that; the numbers and
+  the opening follow the answer at once. An answer that the store refuses, because
+  the newest report shows something else, is taken back. The page then loads that
+  report, and the reason stays on the screen until the person closes it or answers
+  again (`useBotAnswers`).
+- **The text of “Fix this”** is for an agent that knows nothing of Notice. The
+  browser, the system and the screen each have a line that says how code sees
+  them, and a test that differs in nothing else (`bot-fix-rule.ts`). It asks for
+  tests on a copy that send nothing to Google Analytics or any other counter, and for the task's ID
+  before the change is published.
+- **Unclear is not a small “bot”.** An unclear row says **Unclear**, with “maybe
+  a bot” or “maybe people” beside it in the quiet text colour and no steps
+  filled. Its sentence is split into **Could be a bot** and **Could be people**
+  (`couldBeBot`, `couldBePeople`), both in the detection's words, and the section says that none
+  of its visits is counted as a bot.
+- **Text from visitors.** Page addresses and browser names are what visitors
+  sent: they are plain text, never a link, and the task text leaves page
+  addresses out. The two reports of Google Analytics count visits differently,
+  so the tab draws its own daily chart and says once that it does not have to
+  match **Growth**.
+- **A changed view says so.** While **People only** is on, a line in the accent
+  colour above the chart says how many visits are left out and how many stay in
+  without being known. The chart keeps all visits as a mark beside each bar. The
+  switch is kept in the address, so a link can open the chart with it on, and
+  another tab turns it off.
 
 ## The Wall
 

@@ -20,6 +20,10 @@ import {
   type AssetDetailResponse,
   viewCovers,
 } from "../shared/asset-detail-views";
+import { exampleBotReport, exampleSite } from "../../../scripts/demo-bot-visits.mts";
+import { botAnswerKey } from "@noticeos/contract/bot-corrections";
+import { directVisitReading, directVisitWords } from "@noticeos/contract/bot-detector";
+import { clearDecision, recordDecision } from "../worker/decision-actions";
 import { ASSET_TABS } from "@/routes/asset-detail/AssetTabs";
 import { loadSignalTrends } from "../worker/signal-trends";
 import { figureHasMoney } from "../shared/wall";
@@ -2545,6 +2549,8 @@ describe("buildAssetDetailPayload", () => {
               status: "closed",
               closedAt: "2026-07-04T18:00:00.000Z",
             },
+            { kind: "finding", key: "item-openers", beadId: "md-5no", status: "closed", closedAt: "2026-07-04T19:00:00.000Z", resolution: "wont-do" },
+            { kind: "finding", key: "item-openers", beadId: "md-6ew", status: "closed", closedAt: "2026-07-04T20:00:00.000Z", resolution: "from-a-newer-poller" },
             { kind: "query", key: "weekly meal plan", beadId: "md-88x", status: "open", closedAt: null },
             {
               kind: "page",
@@ -2580,6 +2586,8 @@ describe("buildAssetDetailPayload", () => {
           status: "closed",
           closedAt: "2026-07-04T18:00:00.000Z",
         },
+        { kind: "finding", key: "item-openers", taskId: "md-5no", status: "closed", closedAt: "2026-07-04T19:00:00.000Z", resolution: "wont-do" },
+        { kind: "finding", key: "item-openers", taskId: "md-6ew", status: "closed", closedAt: "2026-07-04T20:00:00.000Z" },
         { kind: "query", key: "weekly meal plan", taskId: "md-88x", status: "open", closedAt: null },
         {
           kind: "page",
@@ -3597,6 +3605,9 @@ const SECTION_FIELD_SPEC: Record<string, string[]> = {
   hygiene: ["hygiene"],
   fetchFailures: ["fetchFailures"],
   codeLines: ["codeLines"],
+  botReading: ["botReading"],
+  botAnswer: ["botAnswer"],
+  botDays: ["botDays"],
 };
 
 /** Something on every section, so "present" and "absent" both mean something. */
@@ -3634,7 +3645,7 @@ async function seedEveryMoneySection(ctx: TestStore) {
  * that reads them. */
 async function seedEverySectionOnPostgres(ctx: TestStore): Promise<void> {
   await seedSnapshot(ctx, "2026-07-05T11:55:00.000Z", [workProject({ handoffs: [] })]);
-  await insertSnapshot(ctx, "snap-views", executiveSnapshot());
+  await insertSnapshot(ctx, "snap-views", { ...executiveSnapshot(), botDetector: exampleBotReport(exampleSite("2026-07-04")) });
   await insertDataForSeoCollection(ctx, "meadow.example", "2026-07-01", "2026-07-02T05:00:00.000Z", { panel: true });
   const store = ctx.call;
   await insertReclamationTargets(store, [
@@ -3792,6 +3803,8 @@ describe("buildAssetDetailView — one read per tab", () => {
     const overview = (await buildAssetDetailView(ctx.call, "meadow.example", DEPS, "overview"))! as AssetDetailResponse;
     expect(viewCovers(overview, "search")).toBe(true);
     expect(viewCovers(overview, "growth")).toBe(false);
+    // Overview carries Bot Detector's answer, and only its own tab the whole report.
+    expect(viewCovers(overview, "bot-detector")).toBe(false);
     // Growth and Money also load the subscription report, which Overview does not draw.
     expect(viewCovers(overview, "financials")).toBe(false);
     expect(viewCovers(overview, "activity")).toBe(false);
@@ -3815,6 +3828,84 @@ describe("buildAssetDetailView — one read per tab", () => {
       expect(tasksSql.some((sql) => pattern.test(sql)), `tasks reads ${pattern}`).toBe(false);
     }
     expect(tasksSql.length).toBeLessThan(fullSql.length);
+  });
+});
+
+// A person's answer about one bot is a decision like any other: kept per site,
+// apart from the analysis, so a new night's report cannot lose it.
+describe("buildAssetDetailView — Bot Detector and a person's answer", () => {
+  const snapshot = (id: string, asset: string, end: string, generatedAt: string) => ({
+    id, asset, generated_at: generatedAt, window_start: null, window_end: null, source_archive_count: 1,
+    payload: JSON.stringify({ ...executiveSnapshot(), asset, generatedAt, botDetector: exampleBotReport(exampleSite(end)) }),
+  });
+
+  it("outlives the next report, changes no other site, and leaves with Undo", async () => {
+    const ctx = await createTestStore();
+    await seed(ctx);
+    await writeInsightSnapshots(ctx.call, ["meadow.example", "northwind.example"].map((asset) =>
+      snapshot(`${asset}-1`, asset, "2026-07-03", "2026-07-04T11:30:00.000Z")));
+    const read = async (asset: string) => {
+      const overview = (await buildAssetDetailView(ctx.call, asset, DEPS, "overview"))! as AssetDetailFor<"overview">;
+      const growth = (await buildAssetDetailView(ctx.call, asset, DEPS, "growth"))! as AssetDetailFor<"growth">;
+      return { answer: overview.botAnswer!, chart: growth.botDays!.reduce((total, day) => total + (day.bots ?? 0), 0) };
+    };
+    const tab = (await buildAssetDetailView(ctx.call, "meadow.example", DEPS, "bot-detector"))! as AssetDetailFor<"bot-detector">;
+    expect(tab.botReading).toMatchObject({ id: "meadow.example-1", analyzedAt: "2026-07-04T11:30:00.000Z" });
+    const bot = tab.botReading!.report.groups.find((group) => group.verdict === "bot")!;
+    const before = await read("meadow.example");
+    expect(before.answer.parts!.bots).toBeGreaterThan(0);
+
+    const key = botAnswerKey(bot.id, tab.botReading!.id);
+    await recordDecision(ctx.call, "meadow.example", { kind: "finding", key, status: "dismissed", report: tab.botReading!.id }, NOW.toISOString());
+    const corrected = await read("meadow.example");
+    expect(corrected.answer.parts!.bots).toBeLessThan(before.answer.parts!.bots);
+    expect(corrected.chart).toBeLessThan(before.chart);
+    expect(await read("northwind.example")).toEqual(before);
+
+    await writeInsightSnapshots(ctx.call, [snapshot("meadow.example-2", "meadow.example", "2026-07-04", "2026-07-05T11:30:00.000Z")]);
+    const nextDay = await read("meadow.example");
+    expect(nextDay.answer.to).toBe("2026-07-04");
+    await clearDecision(ctx.call, "meadow.example", "finding", key, NOW.toISOString());
+    expect(nextDay.answer.parts!.bots).toBeLessThan((await read("meadow.example")).answer.parts!.bots);
+  });
+
+  it("keeps the finding about Direct visits in step with the answer on every tab that lists findings", async () => {
+    const ctx = await createTestStore();
+    await seed(ctx);
+    const report = exampleBotReport(exampleSite("2026-07-04"));
+    const base = executiveSnapshot();
+    const item = base.items[0]!;
+    const words = directVisitWords(directVisitReading(report), { start: item.windowStart, end: item.windowEnd });
+    // Bots came on the compared days and on others, so the sentence names its own days.
+    expect(words.summary).toMatch(/direct visits from .* look automated/);
+    const direct = { ...item, key: "direct-engagement-gap", summary: `Direct visits engage less. ${words.summary}`,
+      evidence: [{ label: "Direct visits", value: "900" }, ...words.evidence, { label: "Possible causes", value: words.causes }] };
+    await insertSnapshot(ctx, "snapshot-direct", { ...base, items: [direct, ...base.items], botDetector: report });
+    const read = async (view: "overview" | "growth" | "search" | "health" | "sources") => {
+      const part = (await buildAssetDetailView(ctx.call, "meadow.example", DEPS, view))! as AssetDetailFor<"overview">;
+      const { summary, evidence } = part.executive!.items.find((item) => item.key === direct.key)!;
+      return JSON.stringify({ summary, evidence });
+    };
+    const before = await read("overview");
+    expect(before).toContain(words.summary);
+
+    const bot = report.groups.find((group) => group.verdict === "bot" && group.kind === "device" && group.direct.visits > 0)!;
+    await recordDecision(ctx.call, "meadow.example", { kind: "finding", key: botAnswerKey(bot.id, "snapshot-direct"), status: "dismissed", report: "snapshot-direct" }, NOW.toISOString());
+    const after = await read("overview");
+    expect(after).not.toContain(words.summary);
+    for (const view of ["growth", "search", "health", "sources"] as const) expect(await read(view), view).toBe(after);
+    // Health draws no decision, so it is sent none.
+    expect(await buildAssetDetailView(ctx.call, "meadow.example", DEPS, "health")).not.toHaveProperty("decisions");
+
+    await clearDecision(ctx.call, "meadow.example", "finding", botAnswerKey(bot.id, "snapshot-direct"), NOW.toISOString());
+    for (const view of ["overview", "health"] as const) expect(await read(view), view).toBe(before);
+  });
+
+  it("answers with nothing, never with no bots, for a site whose analysis has no report", async () => {
+    const ctx = await createTestStore();
+    await seed(ctx);
+    await insertSnapshot(ctx, "snapshot-without-bots", executiveSnapshot());
+    expect(await buildAssetDetailPayload(ctx.call, "meadow.example", DEPS)).toMatchObject({ botReading: null, botAnswer: null, botDays: null });
   });
 });
 

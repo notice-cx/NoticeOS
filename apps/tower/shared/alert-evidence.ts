@@ -127,13 +127,18 @@ export function deriveAlertEvidence(
   } else if (flag.ruleId === "ingest-freshness") {
     source = "Report freshness check"; cadence = CADENCE_HOURS.pulse;
     observed = inputs?.evaluatedAt; evaluated = observed;
+  } else if (flag.ruleId === "bot-burst") {
+    source = "Bot Detector"; cadence = CADENCE_HOURS.pulse;
+    observed = inputs?.lastObservedAt; evaluated = inputs?.evaluatedAt;
   }
   const confirmedAt = evidenceInstant(observed, nowMs);
   const evaluatedAt = evidenceInstant(evaluated, nowMs);
   if (source === null || cadence === null) {
     return result("unverified", source, "no-verifier");
   }
-  const ordered = afterOnset(confirmedAt) && afterOnset(evaluatedAt)
+  // The report that raises a bot alert was made before it, and is its evidence.
+  const sawIt = flag.ruleId === "bot-burst" ? confirmedAt !== null : afterOnset(confirmedAt);
+  const ordered = sawIt && afterOnset(evaluatedAt)
     && Date.parse(evaluatedAt!) >= Date.parse(confirmedAt!);
   if (!ordered) return result("unverified", source, "no-check-after-onset");
   const current = fresh(confirmedAt, cadence) && fresh(evaluatedAt, cadence);

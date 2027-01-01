@@ -1,4 +1,5 @@
 // Pure task snapshot derivation from the Ntasks rows the runner reads.
+import { isBotDecisionKey } from '../packages/contract/src/bot-corrections.mts';
 import { gateReason, gateTitle, TASK_BLOCKING_DEPENDENCIES } from '../packages/contract/src/task-gate.mts';
 import { recordsClose, TASK_METADATA, taskMetadataValue } from '../packages/contract/src/task-metadata.mts';
 import { BEADS_ATTENTION_TASKS_MAX, BEADS_CLOSES_MAX, BEADS_DEPENDENCIES_MAX, BEADS_HANDOFF_KINDS } from '../packages/contract/src/task-snapshot.mts';
@@ -59,7 +60,8 @@ export const HANDOFF_LIMIT = 50;
  * A finding or an alert has one task: an open one always wins, then the most
  * recently closed. Several findings can be about one search or page, and each
  * task's deploy opens its own outcome check, so every task about one is kept
- * and carries the id of its finding.
+ * and carries the id of its finding. Every task about one bot is kept too: its
+ * earlier fix stays in place while another one is worked on, or given up.
  */
 export function handoffEntries(rows: unknown, asset: string): BeadsHandoffInput[] {
   if (!Array.isArray(rows)) return [];
@@ -85,10 +87,12 @@ export function handoffEntries(rows: unknown, asset: string): BeadsHandoffInput[
       status: closed ? 'closed' : 'open',
       closedAt: closed ? taskInstant(row?.closed_at) : null,
     };
+    const { resolution } = taskResolution(row);
+    if (resolution !== undefined) entry.resolution = resolution;
     const rule = taskMetadataValue(metadata, 'rule');
     const shared = kind === 'query' || kind === 'page';
     if (shared && typeof rule === 'string' && rule.trim() !== '') entry.rule = rule;
-    const mapKey = shared ? beadId : `${kind}\0${key}`;
+    const mapKey = shared || (kind === 'finding' && isBotDecisionKey(key)) ? beadId : `${kind}\0${key}`;
     const held = byKey.get(mapKey);
     if (!held || handoffRank(entry, held) < 0) byKey.set(mapKey, entry);
   }

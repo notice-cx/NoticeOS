@@ -2,7 +2,9 @@
 // (`noticeos.item_dispositions`): display state, keyed by the item's own text
 // key, never joined to anything.
 
+import { isBotDecisionKey, type BotAnswerOutdated } from "@noticeos/contract/bot-corrections";
 import { javascriptInstant, type WorkspaceStore } from "@noticeos/postgres";
+import { botDecisionNote, settleBotBurstAlerts } from "@noticeos/postgres/bot-burst-alerts";
 import { recordMutation, type MutationActor } from "@noticeos/postgres/mutation-audit";
 import type {
   AssetDecision,
@@ -27,6 +29,14 @@ export interface DecisionInput {
   key: string;
   status: DecisionStatus;
   note?: string | null;
+  /** For an answer about a bot: the stored report that the page showed. */
+  report?: string | null;
+}
+
+/** An answer about a bot that was not stored. `unknown`: the report that the page
+ * showed has no such group or crowd. */
+export interface RefusedDecision {
+  refused: BotAnswerOutdated | "unknown";
 }
 
 export function isDecisionKind(value: unknown): value is DecisionKind {
@@ -44,13 +54,31 @@ type DispositionRow = {
   status: DecisionStatus;
   decidedAt: string;
   updatedAt: string;
+  note: string | null;
 };
 
 /** The columns every read returns, in the contract's names. */
-const DISPOSITION_COLUMNS = `kind, item_key AS "key", status, decided_at AS "decidedAt", updated_at AS "updatedAt"`;
+const DISPOSITION_COLUMNS = `kind, item_key AS "key", status, decided_at AS "decidedAt", updated_at AS "updatedAt", note`;
 
-function asDecision(row: DispositionRow): AssetDecision {
-  return { ...row, decidedAt: javascriptInstant(row.decidedAt), updatedAt: javascriptInstant(row.updatedAt) };
+export const isAboutBots = ({ kind, key }: { kind: DecisionKind; key: string }): boolean => kind === "finding" && isBotDecisionKey(key);
+
+function asDecision({ note, ...row }: DispositionRow): AssetDecision {
+  return {
+    ...row, decidedAt: javascriptInstant(row.decidedAt), updatedAt: javascriptInstant(row.updatedAt),
+    ...(isAboutBots(row) ? { note } : {}),
+  };
+}
+
+/** What a person says about a bot also decides its alert. Their word is stored by
+ * then, and a fault here must not take it back: the next report, or the next
+ * answer, settles the alert. */
+async function settleAlerts(store: WorkspaceStore, asset: string, decision: { kind: DecisionKind; key: string }, nowIso: string): Promise<void> {
+  if (!isAboutBots(decision)) return;
+  try {
+    await store.write((tx) => settleBotBurstAlerts(tx, asset, nowIso, false));
+  } catch (error) {
+    console.error(JSON.stringify({ event: "bot_alerts_failed", asset, error: error instanceof Error ? error.name : "unknown" }));
+  }
 }
 
 /**
@@ -61,20 +89,28 @@ function asDecision(row: DispositionRow): AssetDecision {
  * only when the status or note actually changes — so repeating a decision is
  * idempotent rather than a fresh event. Nothing here touches the evidence the
  * decision was made about.
+ *
+ * An answer about a bot keeps what the group looked like in the report that the
+ * person saw, as this Worker reads it and not as the browser says. It is refused
+ * when the newest report shows something else. Its key names that report, so an
+ * answer about the same group on an earlier one stays (`botAnswerKey`).
  */
 export async function recordDecision(
   store: WorkspaceStore,
   asset: string,
-  { kind, key, status, note = null }: DecisionInput,
+  { kind, key, status, note: given = null, report = null }: DecisionInput,
   nowIso: string,
   actor: MutationActor | null = null,
-): Promise<AssetDecision | null> {
-  const row = await store.write(async (tx) => {
+): Promise<AssetDecision | RefusedDecision | null> {
+  const row = await store.write(async (tx): Promise<DispositionRow | RefusedDecision | undefined> => {
     // Set and clear serialize on the same identity, including an absent row.
     // Concurrent identical decisions retain one event and their first time.
     await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [
       `noticeos.decision:${tx.workspaceId}:${JSON.stringify([asset, kind, key])}`,
     ]);
+    const answer = isAboutBots({ kind, key }) ? await botDecisionNote(tx, asset, key, status === "marked" ? "bot" : "people", report ?? "") : { note: given };
+    if ("refused" in answer) return answer;
+    const { note } = answer;
     const [prior] = await tx.query<{ status: DecisionStatus; note: string | null }>(
       `SELECT status, note FROM noticeos.item_dispositions
         WHERE asset_id = $1 AND kind = $2 AND item_key = $3 FOR UPDATE`, [asset, kind, key],
@@ -101,7 +137,9 @@ export async function recordDecision(
     }
     return written;
   });
-  return row ? asDecision(row) : null;
+  if (!row || "refused" in row) return row ?? null;
+  await settleAlerts(store, asset, { kind, key }, nowIso);
+  return asDecision(row);
 }
 
 /**
@@ -115,6 +153,7 @@ export async function clearDecision(
   asset: string,
   kind: DecisionKind,
   key: string,
+  nowIso: string,
   actor: MutationActor | null = null,
 ): Promise<{ removed: boolean }> {
   const removed = await store.write(async (tx) => {
@@ -126,10 +165,13 @@ export async function clearDecision(
         WHERE asset_id = $1 AND kind = $2 AND item_key = $3`,
       [asset, kind, key],
     );
-    if (count > 0) await recordMutation(tx, actor, { event: 'decision.clear', assetId: asset,
-      subject: { kind, key } });
+    if (count > 0) {
+      await recordMutation(tx, actor, { event: 'decision.clear', assetId: asset,
+        subject: { kind, key } });
+    }
     return count;
   });
+  await settleAlerts(store, asset, { kind, key }, nowIso);
   return { removed: removed > 0 };
 }
 

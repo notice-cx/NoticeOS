@@ -1,3 +1,6 @@
+import { readBotAnswer, readBotDays } from "../shared/bot-detector";
+import { exampleBotReport, exampleSite } from "../../../scripts/demo-bot-visits.mts";
+import type { BotReport } from "@noticeos/contract/bot-detector";
 import type { AssetDetailPayload, ProductUseSnapshot } from "@shared/asset-detail";
 import {
   ALL_ASSET_DETAIL_SECTIONS,
@@ -98,12 +101,18 @@ const gscLane = {
   mappingSource: "fallback" as const,
 };
 
+let exampleBots: BotReport | undefined;
+
 /** One payload with something to say on every tab: an open alert, a recorded
  * change, a mixed accounting month, a product-use window, a source that is
  * not set up, a tracked panel, a page-decision window and a search-context
  * snapshot. A tab that rendered its empty state would pin nothing. */
 export function everyTabPayload(): AssetDetailPayload {
+  const bots = (exampleBots ??= exampleBotReport(exampleSite("2026-07-04")));
   return {
+    botReading: { id: "insight:shown", analyzedAt: "2026-07-05T09:00:00.000Z", report: bots },
+    botAnswer: readBotAnswer(bots, []),
+    botDays: readBotDays(bots, []),
     stripeSubscriptions: null,
     journeys: null,
     firstPartyFunnels: [],

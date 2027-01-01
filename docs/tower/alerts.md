@@ -53,6 +53,18 @@ Each action is on the row it applies to. On a computer with a mouse, **Snooze** 
 
 A metric is tested against the mean of its four matching prior weekdays, so a Saturday is compared with Saturdays. A metric averaging 4.6 or more a day is tested one day at a time; a quieter one is tested over the fewest whole days in which a run of zeros could fire, up to **Longest window**, against four earlier windows of the same length. It fires only when the count is improbable against that baseline. A new metric raises no alert until four matching weekdays exist, which takes at least 28 days. An alert that persists stays one alert; a new reading resolves the previous open alert for that metric before the new day is tested.
 
+## Alerts about bots
+
+Notice raises a warning when likely bots make a large part of a product's visits, such as **A bot made 40% of the visits on Dec 29 — 1,751 of 4,310**. The row says how sure Notice is and which days Google Analytics is still counting, and it leads to the product's Bot Detector page.
+
+- It is raised on the first day on which new bots make at least one visit in five and at least 50 visits. It does not wait until Google Analytics has finished the day, because people read the numbers before that. Later numbers update the same alert.
+- A bot that comes every day raises one alert, which lasts until the bot has stayed below these numbers for five finished days. So a closed alert does not mean that the bot is gone: it can still make a few visits. A bot that was always there raises none, and neither does one below these numbers.
+- Unclear visits, busy days with real people, and days without device details raise none. Neither does a night on which Bot Detector itself failed, and open alerts then stay as they are.
+- **These are real people** on the Bot Detector page closes the alert, and it does not come back for that group while [your answer holds](/tower/bot-detector#how-long-an-answer-holds). It never covers the visits of a group that you saw beside it. When all visits of the alert are real people by your answer, or can be, the alert closes too, as **Visits that can be real people**. **Undo** brings the alert back when the bot was last large at most five days ago. A closed alert says what you said about its own days, whatever you say about later visits.
+- When you call a busy time, a campaign or another group a bot, the alert about the same days shows those visits as **Other bots**, so it agrees with the page.
+- Your answer is about the report you saw. When a newer report shows something else, Notice does not save the answer and asks you to look again. When the newest check failed, it asks you to answer after the next one.
+- **Resolve** closes it for that burst. The next report does not raise it again.
+
 ## States and labels
 
 - **All clear.** means no open alert.

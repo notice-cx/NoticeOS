@@ -269,7 +269,8 @@ function readPanelReview(value: unknown): SnapshotPanelReview | null | undefined
 /**
  * One handoff task, or null when this entry cannot be joined to anything.
  * Four fields are load-bearing: `key`, `kind`, the stored `beadId` (read as
- * `taskId`) and a status in the pinned pair. `closedAt` rides through as whatever arrived.
+ * `taskId`) and a status in the pinned pair. `closedAt` rides through as whatever
+ * arrived, and a resolution only when this build knows it.
  */
 function readHandoff(value: unknown): HandoffTask | null {
   if (!isRecord(value)) return null;
@@ -281,7 +282,11 @@ function readHandoff(value: unknown): HandoffTask | null {
   if (typeof key !== "string" || key.trim() === "" || !taskId) return null;
   if (status !== "open" && status !== "closed") return null;
   const rule = text(value.rule);
-  return { kind, key, ...(rule ? { rule } : {}), taskId, status, closedAt: nullableText(value.closedAt) };
+  const { resolution } = value;
+  return {
+    kind, key, ...(rule ? { rule } : {}), taskId, status, closedAt: nullableText(value.closedAt),
+    ...(status === "closed" && isTaskResolution(resolution) && resolution !== "done" ? { resolution } : {}),
+  };
 }
 
 /**

@@ -820,7 +820,8 @@ in [the Tower's README](../apps/tower/README.md).
 ### The page is tabbed, and each tab has its own URL
 
 `/assets/:id` opens **Overview**. The tab bar always includes **Overview**,
-**Growth**, **Money**, **Tasks** and **Results**. **All sections** lists
+**Growth**, **Money**, **Tasks**, **Results** and **Bot Detector**, which the
+built-in system does not have. **All sections** lists
 every section the product has. Opening a section from the menu or a direct link
 also selects it in the tab bar. Only the selected panel is mounted.
 
@@ -832,7 +833,7 @@ that already collected. A connected Google Analytics adds neither section
 is listed while it is open.
 
 The other sections use `/growth`, `/journeys`, `/financials`, `/search`,
-`/health`, `/alerts`, `/tasks`, `/activity`, `/sources` and `/settings`
+`/health`, `/alerts`, `/tasks`, `/activity`, `/bot-detector`, `/sources` and `/settings`
 after the product ID. **Results** keeps the `/activity` address. The range
 picker appears on **Overview**, **Growth** and **Money**. An address that names
 no section, such as an old `/codebase` link, opens **Overview**.
@@ -848,6 +849,7 @@ no section, such as an old `/codebase` link, opens **Overview**.
 | **Alerts** | Open alerts, those no longer current, and history |
 | **Tasks** | This asset's open and waiting task counts, with links into the Tasks board on its project |
 | **Results** | **Outcome checks**, then **Deploys with no outcome check** (`DeploysWithoutCheck.tsx`), before **Timeline**, with actions to log a change or register a check, and link outreach for products with a campaign |
+| **Bot Detector** | How many of the visits that Google Analytics counts look automated: the current answer, the visits split into **Look like people**, **No device details**, **Odd, but unclear** and **Likely bots**, the days, and each group with its evidence. A person can correct a group, and **Fix this** prepares a task (`BotDetectorTab.tsx`) |
 | **Data sources** | Data sources, the setup checklist, the scheduled jobs (on Notice's own page only), daily metrics, and each source's last 30 days |
 | **Settings** | Asset management — see below, including **Tracked search terms** |
 
@@ -1416,7 +1418,10 @@ time-dependent, and `packages/contract/src/flag-open.ts` is the single SQL
 definition every payload uses (re-exported by `apps/tower/worker/flag-scope.ts`). A second narrow
 endpoint writes only the operator's own decisions —
 `POST/DELETE /api/assets/:id/decisions`, one current row per asset + query
-or finding (`noticeos.decisions`), same-origin only. It stores
+or finding (`noticeos.decisions`), same-origin only. An answer about a group of
+visits in Bot Detector also names the report that the person saw, and is refused
+when that report is out of date or the newest check failed. One group can have an
+answer for each report ([doc 20](20-signal-panels.md)). It stores
 what the operator *decided*, never what a provider *observed*: an absent row
 means untouched, a cleared decision is deleted rather than tombstoned, and no
 evidence table is touched. Repeating a decision is idempotent, so the record

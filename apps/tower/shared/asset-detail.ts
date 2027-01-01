@@ -27,6 +27,7 @@ import type { AssetIntegrations } from "./integrations";
 import type { JsonValue } from "./changeset";
 import type { GoalComparison, WatchSeriesHistory } from "./watch-windows";
 import type { WorkItem } from "./work";
+import type { TaskResolution } from "@noticeos/contract/task-resolution";
 import type { WatchScopeInput } from "@noticeos/contract/create-watch-window";
 import type { SearchMarket } from "@noticeos/contract/dataforseo";
 import type { FindingTraffic } from "@noticeos/contract/finding-traffic";
@@ -152,6 +153,9 @@ export interface AssetDecision {
   status: DecisionStatus;
   decidedAt: string;
   updatedAt: string;
+  /** Only on an answer about a bot or a crowd: what it looked like then. The
+   * Worker writes it, and `botCorrections` reads it. */
+  note?: string | null;
 }
 
 /**
@@ -187,6 +191,9 @@ export interface HandoffTask {
   /** When it was closed. Null on an open task, and on a closed one whose
    * timestamp the poller could not read. */
   closedAt: string | null;
+  /** How it was closed when nothing shipped, such as `wont-do`. Absent on a done
+   * close and on an open task. */
+  resolution?: Exclude<TaskResolution, "done">;
 }
 
 /** An owner pointer: the repo file or store table where a fact is changed. */
@@ -1803,6 +1810,12 @@ export interface AssetDetailPayload {
    * evidence from the saved analysis, for agents through the MCP
    * `property_report`; no screen draws it. null until a check has read a page. */
   pageFaults: import("./page-faults").PageFaults | null;
+  /** What Bot Detector says about the site's visits (`./bot-detector`). Null
+   * in all three: the newest analysis holds no such reading, which says nothing
+   * about bots. */
+  botReading: import("./bot-detector").BotReading | null;
+  botAnswer: import("./bot-detector").BotAnswer | null;
+  botDays: import("@noticeos/contract/bot-detector").BotDay[] | null;
   /** This site's most recent failed nightly-report fetches, newest first: the
    * readings of its `asset-pull-failed` alerts (`flag_evidence`). [] when none. */
   fetchFailures: FetchFailure[];

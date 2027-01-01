@@ -1,4 +1,5 @@
 import { PeriodSection } from "./PeriodSection";
+import { SessionsPanel } from "./PeopleOnly";
 import { StripeReport } from "./StripeReport";
 import type { CSSProperties } from "react";
 import type { AssetDetailFor } from "@shared/asset-detail-views";
@@ -106,17 +107,20 @@ export function GrowthTab({
               asset={data.asset.displayName}
               timeline={timeline}
             />
-            <TrendPanel
-              title="Sessions"
-              trends={[{ name: "GA4", lane: "ga4", tone: "primary", trend: performance.sessions }]}
-              states={states}
-              days={days}
-              aggregate="sum"
-              unit="visits"
-              format={formatInt}
-              asset={data.asset.displayName}
-              timeline={timeline}
-            />
+            <div id="sessions" className="min-w-0 scroll-mt-4">
+              <SessionsPanel
+                botDays={data.botDays}
+                title="Sessions"
+                trends={[{ name: "GA4", lane: "ga4", tone: "primary", trend: performance.sessions }]}
+                states={states}
+                days={days}
+                aggregate="sum"
+                unit="visits"
+                format={formatInt}
+                asset={data.asset.displayName}
+                timeline={timeline}
+              />
+            </div>
           </div>
           {![performance.activeUsers, performance.sessions].some(hasRecordedTrend) ? <ReportSourceNext report="audience" assetTab="growth" data={data} nowMs={nowMs} /> : null}
         </section>

@@ -216,6 +216,9 @@ afterEach(() => {
  * the Daily metrics table is the only table on the page. */
 function payload(over: Partial<AssetDetailPayload> = {}): AssetDetailPayload {
   return {
+    botReading: null,
+    botAnswer: null,
+    botDays: null,
     journeys: null,
     firstPartyFunnels: [],
     generatedAt: "2026-07-05T12:00:00.000Z",
@@ -1119,7 +1122,7 @@ describe("AssetDetailRoute — executive page identity", () => {
     fireEvent.click(await screen.findByRole("button", { name: "All sections" }));
     const menu = within(screen.getByRole("dialog", { name: "All product sections" }));
     const sections = menu.getAllByRole("link").map(link => link.getAttribute("href"));
-    expect(sections).toHaveLength(11);
+    expect(sections).toHaveLength(12);
     expect(sections).toContain("/assets/meadow.example/health?range=7");
     expect(sections).toEqual(expect.arrayContaining(screen.getAllByRole("tab").map(tab => tab.getAttribute("href"))));
     fireEvent.click(menu.getByRole("link", { name: "Settings" }));
@@ -1142,9 +1145,10 @@ describe("AssetDetailRoute — executive page identity", () => {
       "/assets/meadow.example/financials",
       "/assets/meadow.example/tasks",
       "/assets/meadow.example/activity",
+      "/assets/meadow.example/bot-detector",
     ]);
-    expect(tabs.map(t => t.getAttribute("aria-selected"))).toEqual(["true", "false", "false", "false", "false"]);
-    expect(tabs.map(t => t.getAttribute("tabindex"))).toEqual(["0", "-1", "-1", "-1", "-1"]);
+    expect(tabs.map(t => t.getAttribute("aria-selected"))).toEqual(["true", "false", "false", "false", "false", "false"]);
+    expect(tabs.map(t => t.getAttribute("tabindex"))).toEqual(["0", "-1", "-1", "-1", "-1", "-1"]);
     const panel = container.querySelector('[role="tabpanel"]')!;
     expect(panel.getAttribute("aria-labelledby")).toBe("asset-tab-overview");
     expect(panel.querySelector("#insights")).not.toBeNull();
@@ -1276,7 +1280,7 @@ describe("AssetDetailRoute — executive page identity", () => {
     expect(sources.textContent).toBe("Data sources");
     expect(sources.querySelector('[role="img"]')).toHaveAttribute("aria-label", "Error");
     expect(sources).toHaveAttribute("title", "1 working · 1 failing");
-    expect(tabs.map(t => t.textContent)).toEqual(["Overview", "Growth", "Money", "Alerts1", "Tasks", "Results", "Data sources"]);
+    expect(tabs.map(t => t.textContent)).toEqual(["Overview", "Growth", "Money", "Alerts1", "Tasks", "Results", "Bot Detector", "Data sources"]);
   });
 
   it.each([undefined, null, "not-a-date"])("never shows a provider's source Working in the header before its reads answer (observation: %s)", async (observedAt) => {

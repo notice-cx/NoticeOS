@@ -2649,6 +2649,16 @@ test('a task’s richer statuses collapse to whether the work has landed', () =>
   );
 });
 
+test('a handoff that was closed because nothing shipped says so', () => {
+  const closed = (resolution) => handoff({
+    status: 'closed', closed_at: '2026-08-02T10:00:00Z',
+    metadata: { ...handoff().metadata, noticeos_closed_by: 'Dana', noticeos_closed_at: '2026-08-02T10:00:00Z', noticeos_resolution: resolution },
+  });
+  const read = (resolution) => handoffEntries([closed(resolution)], 'meadow.example')[0];
+  assert.equal(read('wont-do').resolution, 'wont-do');
+  assert.equal('resolution' in read('done'), false);
+});
+
 test('a task filed in the wrong repo never lands on a stranger’s finding', () => {
   // Finding keys are RULE ids, so `item-openers` exists on every property. The
   // handoff text warns about filing from the wrong directory by name; when it

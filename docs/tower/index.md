@@ -40,7 +40,7 @@ At the bottom of the sidebar, **TV dashboard** opens the Wall. On a phone the si
 
 ## An asset's own page
 
-Select a product on Home or [Portfolio](/tower/sites) to open **Overview**. The tab bar also includes **Growth**, **Money**, **Tasks** and **Results**. Open **Results** to log a change and check its outcome. Use **All sections** to find **Data sources** for connections or **Settings** to rename the product.
+Select a product on Home or [Portfolio](/tower/sites) to open **Overview**. The tab bar also includes **Growth**, **Money**, **Tasks**, **Results** and **Bot Detector**. Open **Results** to log a change and check its outcome. Use **All sections** to find **Data sources** for connections or **Settings** to rename the product.
 
 ## How to read a page
 

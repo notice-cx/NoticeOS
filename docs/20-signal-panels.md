@@ -408,7 +408,7 @@ A combination found here can become a rule in the asset's own filter.
 | **Shares** | A share computed from `detail` rows is a minimum, because the remainder can hold more of the same visitors. Report the remainder's share of sessions beside it. Leave `provider_truncated=true` days out of a share: their total is too low, so the share is not a minimum. |
 | **Average engagement** | `sum(userEngagementDuration) / sum(sessions)` is seconds per session. Never average the rows. |
 | **Direct visits** | Both files have the channel: filter to `sessionDefaultChannelGroup = 'Direct'`. A remainder row has no channel, so this filter leaves it out. |
-| **What they cannot show** | GA4 has already dropped the bots it knows. A combination that stands out is evidence of automation, not proof: check engagement, landing pages and the days it appears on. |
+| **What they cannot show** | GA4 has already dropped the bots it knows. A combination that stands out is evidence of automation, not proof. [Bot Detector](#bot-detector) checks it against the other signs. |
 
 Compare two periods by sessions per day, and leave out provisional days:
 
@@ -436,6 +436,274 @@ report, for one asset and at most 31 days at a time:
 pnpm os:collect -- --asset example.com --families visitor-devices,visitor-landings --start 2026-09-01 --end 2026-09-28
 ```
 
+### Bot Detector
+
+`executive.json` holds `botDetector`: the visits of each day sorted into people,
+likely bots, unclear, and visits without device details. The rules are in
+`scripts/bot-detector.mts`. The data shape, a range of days, a person's
+corrections and the result of a fix are in
+`packages/contract/src/bot-detector.mts`. Every page, alert and finding that
+states a bot count reads them there.
+
+Calling people a bot is worse than missing one. So a verdict of `bot` needs
+things that people are not known to produce together. An old browser, one page
+per visit, a missing source, many rarely visited pages, many browser versions, a
+shared network, one popular page and a large number of visits are never enough,
+alone or together. Neither is low engagement. Visits are not called people
+either when nobody stayed: they are `unclear`.
+
+A group is a `bot` only when all of this is true:
+
+- Nobody stays, and at most one visit in twenty opens a second page.
+- On one day at least, it makes more visits than all visitors from known sources
+  together, by the device report. That day has at least 100 visits of the group
+  and 20 from known sources, and GA4 did not cut it.
+- Its device is one of the two in this table.
+
+| Device | What else it takes | `high` certainty |
+|---|---|---|
+| One phone-size screen that changes its system | Shortened Chrome, Edge or Opera versions that were old when they came: three in four known visits of the two weeks up to that day had a newer one. Within a week it names at least three systems, one of them Windows or a Chromebook. Three of them switch between at least three versions, or two when one is Chrome on an iPhone, because Chrome [does not shorten its version there](https://www.chromium.org/updates/ua-reduction/). Every visit opens another page, while visitors from known sources share pages. | At least one visit in ten claims to be Chrome on an iPhone with a shortened version. |
+| A square computer screen, or one at least 8,000 pixels tall | A shortened version such as `148.0.0.0`, on a site where few known visitors have one. An old version is not enough. At most one visit from a known source for each hundred of the group has the screen, and at least 200 visits from known sources say so. Where GA4 lists the group's pages, every visit opens another page too. | The size cannot come from a square screen in Notice's list at any text size from 100% to 500%. |
+
+`high` also needs 50 visits and days that GA4 has finished counting. Every other
+bot is `medium`. A group that is odd, and that people could explain, is
+`unclear`, and `leaning` says which way it looks.
+
+An old version is not enough because streamers show a website in
+[OBS](https://obsproject.com/kb/browser-source), in any size that they type. Its
+browser is often an older Chrome, and it states the full version: OBS
+[puts it into the browser's name](https://github.com/obsproject/obs-browser/blob/master/obs-browser-plugin.cpp).
+
+Square screens are sold in several sizes. Notice's list has 480, 720, 800, 1080,
+1440, 1920, 2048 and 2160 pixels, such as the displays of
+[720 × 720](https://www.waveshare.com/product/4inch-hdmi-lcd-c.htm),
+[1080 × 1080](https://docs.waveshare.com/7inch_1080x1080_LCD) and
+[2048 × 2048](https://www.eizo.com/products/atc/sq2826/). These sizes, and
+what a system makes of them with text at 125%, 150%, 175% or 200%, are never a
+bot. A size that only another percentage explains, which
+[Windows lets people type in](https://pureinfotech.com/set-custom-scale-size-windows-11/),
+is at most `medium`. Other square screens can exist too.
+
+Windows rounds 2048 pixels at 150% to 1366. A Mac has
+[no such percentage](https://www.eizoglobal.com/support/compatibility/dpi_scaling_settings_mac_os_x)
+and offers resolutions in whole pixels. So 1366 × 1366 is a known size on
+Windows and not on a Mac.
+
+- **People with the same phone** as a bot are not counted into it. Only visits
+  that carry the evidence belong to the group: an old, shortened version, on a
+  day on which the screen also says something that no phone says.
+- **What is usual is measured at the time.** Versions are compared with the two
+  weeks that end with the day of a visit, and a screen with the visits up to the
+  group's last day. So more weeks of data do not turn an unclear group into a
+  bot.
+- **A group's pages are known only when GA4 lists them.** It lists the largest
+  rows of a day. When it lists under half of a group's visits, `pages.basis` is
+  `unknown`, no evidence speaks of its pages, and no verdict rests on them.
+- **Many rarely visited pages on one day** are a group of their own when no
+  device explains them: at least 200 more than usual, three times the usual
+  number, at most three visits each. They are always `unclear`, because people
+  who each look something up leave the same trace. Where the site's known
+  visitors spread out in the same way, `leaning` is null. No report names both the
+  device and the page, so these can be the visits of a device group of that day.
+  Only what is more than such groups made is counted once more.
+- **An unusual browser version** is measured on the site itself. It is a
+  shortened version such as `148.0.0.0`, where at most 10% of the visits from
+  known sources have one, or an old version that at most 2% of them have. With
+  fewer than 50 such visits the site cannot tell, and the sign is not used.
+- **Twelve browser versions or more** on one rare screen within a week are
+  `unclear`. Computers that are updated at different times do that too.
+- **Nobody stays** means at most 3 seconds per visit and at most 20% engaged,
+  and no version, day, system or language of the group in which half of the
+  visits were engaged. GA4 counts a visit as engaged after ten seconds, so a
+  program that waits stays `unclear`.
+- **Both sides of an unclear group** are in `couldBeBot` and `couldBePeople`, each
+  in full sentences. `why` joins them. A bot that Notice names has neither.
+- **A very large empty group** stays `unclear`, and `couldBeBot` starts with its
+  size. It does so when nobody stays, `leaning` is `bot`, and the groups with its
+  browser, system and screen made more visits than all visitors from known
+  sources that GA4 describes by device, in the whole report. Every such
+  comparison counts those visitors only, and its sentence says so.
+- **A visit with a source** is not a person because of it: programs can send
+  made-up visits to Google Analytics that
+  [name a source](https://www.metricswatch.com/blog/ga4-ghost-referral-spam). At
+  least 100 visits on one device and from one channel in which nobody stays are
+  unclear.
+- **Every visit is in one place only.** No report names a device, a page and a
+  source together, so the same visits can show up in several ways. Notice puts
+  each in the first of these that fits, and in no other:
+  1. The group of its device, when it has no known source or an odd device.
+  2. The campaign of its source, when it has one and nobody stayed. This is one
+     group of the kind `campaign` for each source, such as **Visits from
+     example.net that read nothing**, whatever devices it used. Sources with fewer
+     than 100 such visits are one group for their channel.
+  3. The crowd of its page or source, and else of its busy day, when it came on
+     top of the usual number.
+  A day adds up because of this, and an answer about one group or crowd cannot
+  change another. What a page crawl or a crowd has is worked out from the page
+  report. Visits that the device report does not have are taken off it, and never
+  off the other people of the day.
+- **`notChecked`** counts the visits that GA4 adds up without describing the
+  device. They belong to no other number, so a bot count is a minimum.
+- **A day without device data** has `basis: "pages"`. `people` is null there,
+  because nothing says who visited. A share never mixes such a day with days
+  that have device data. Bots on days that the share cannot hold are in
+  `outsideShare` with the reason, and the share is null rather than zero beside
+  them.
+- **Missing visits** are in `missingVisits` of a day on which the page report
+  holds over a quarter more visits than the device report, and at least 20 more.
+  Such a day counts as cut, so no share and no verdict is made of the rest.
+- **Days that are missing, cut off or still being counted** are named, in
+  `missingDates`, `truncatedDates` and `provisionalDates`. A period with only
+  such days has the state `not-known-yet`.
+- **Pages of a group** are `read` when the page report names a screen that only
+  this group has. They are `concluded` when a rise in rarely visited pages has
+  the size of the group and its screen is not listed on one page, and `unknown`
+  otherwise.
+- **A group keeps its `id`** from panel to panel. It is made of the browser, the
+  system, the screen and the language, so two bots with one screen are two
+  groups. Browser versions and dates are not part of it. A group is not called
+  gone while as many visits go on with its browser and screen, nor when the
+  device report ends before the page report. It is `gone` after five counted days
+  without it, or twice its longest pause. The result of a fix uses the same
+  number of days.
+- **`fix`** offers a rule by itself only for a bot with `high` certainty, for one
+  exact screen size. It states how many other listed visits have that size, how many
+  the rule would leave out, and how many visits GA4 does not describe. A browser or
+  system whose name Notice does not know is never in a rule. Without a rule
+  `conditions` is null and `text` has the reason. `ruleCanFollow` is true when only
+  the days that GA4 is still counting stand in the way. `fixIfBot` is what `fix`
+  becomes when a person calls the group a bot. When the rule matches only a part of
+  the group's visits, `ruled` holds that part with its own days and status, and the
+  result of a fix is read from it.
+- **The report stays under about 500 kB**, because Notice stores an analysis of at
+  most 1 MB. When the groups of a long history do not fit, the bots get
+  their rows first and then the unclear groups, the largest first, and one that
+  does not fit is passed over. Those without a row are only counted in
+  `groupsNotListed`, and their visits stay in the days.
+- **A person's answer** replaces the verdict in every number: the days, the
+  share, the alert and the finding about direct visits. It is stored with what
+  the group or crowd looked like in the report that the person saw. On that report
+  it decides exactly the visits that the row showed: `visits` of a group, and for a
+  crowd `extra` of its days, the visits above the usual number. It is not stored
+  when the newest report no longer has the group, or shows it with another verdict,
+  size, version, engagement or other pages. So `POST /api/assets/:id/decisions`
+  needs the id of the report on the page, the `snapshot_id` of the stored analysis,
+  in `report`. The `key` of an answer has a code of the same id before the id of the
+  group or crowd (`botAnswerKey`). The replies are:
+  - `409 bot_answer_outdated` with the `reason` and a `message` for the person.
+    Nothing was stored. The reasons are `gone`, `changed`, `report-not-found`, and
+    `check-failed` when Bot Detector could not read the newest visits, so that
+    nobody knows whether these are gone.
+  - `422 invalid_decision` with `field: "report"` when no report is named, and with
+    `field: "key"` when that report has no such group or crowd, or the key has the
+    code of another report or none.
+  - Taking an answer back needs its `key` and no report.
+- **An answer belongs to kinds and days, and not to a row.** `kinds` of a group or
+  crowd lists what GA4 names in its visits, the largest first: a kind of device
+  (browser, system, screen and language), a source or, without one, a page. Each has
+  the `code` of its cleaned name and its visits on each day. The codes of an answer
+  are looked up in every row of a later report, so it does not matter which row has
+  the visits by then. Of several answers about one kind and day the newest decides,
+  by `updatedAt` of the decision.
+  - "People" decides all visits of its kinds on the days that the person saw, also
+    those that GA4 adds later. Of a busy page or day it decides in other rows at most
+    as many as it showed.
+  - "Bot" decides on each day at most as many visits of a kind as the row showed, and
+    in all rows together at most as many as the row showed. Only a device in `GOES_ON`
+    (see "Later days") also gets, in its own row, the visits that GA4 adds to such a
+    day later, when no other answer is about them.
+  - A row that the person saw beside the answered one had other visits. Of each of its
+    kinds an answer gets only what came since. `beside` in the stored answer has the
+    number for each kind.
+  - A row in which an answer decides only a part keeps Notice's verdict, and names the
+    answer in `earlierAnswers`. The days of the row have the decided visits in `people`
+    or `bots`. A bot with visits of people has at most the certainty `medium` and no
+    rule.
+- **A second answer about the same row** is stored beside the first one when it is
+  given on a later report. It decides what the row has on that report. The first one
+  goes on deciding the visits that are in other rows by then, and it holds for the row
+  again when the second one is taken back. So no answer removes another one, except
+  an answer on the same report.
+- **No report says which device opened which page.** So when visits that a person
+  called people are in no row of their kind any more, they can be in the row of a bot
+  that is new or has more visits than on the page that the person saw (`near` in the
+  stored answer). The missing ones are counted for each kind by itself. As many visits
+  of that row are `unclear` and not a bot, until a person answers about it. `unsure` in
+  `earlierAnswers` is their number. The same holds for visits without a name in the row
+  that the person answered about.
+- **Later days** are treated differently for the two answers:
+  - "People" goes on when more come, when their browser is updated, and when the
+    same kind of device is in another group within five days. It ends on days on
+    which nobody stays any more, or on which each visit opens its own page, if that
+    was different before. It does not go on in a row that the person saw beside it.
+  - "Bot" goes on only in its own row, and only for a device with a sign that
+    ordinary readers do not have: a square screen, a phone's screen on Windows or
+    Chrome OS, a screen as long as a page, or one screen that names several systems.
+    `GOES_ON` in `packages/contract/src/bot-detector.mts` lists these signs. It goes
+    on without a pause of more than five days and while the size, version,
+    engagement and pages stay about the same, and never to days before those that
+    the person saw.
+  - "Bot" about any other row decides only the days that the row showed. These rows
+    are ordinary devices, also with an old browser, a hidden browser version or
+    almost no page views, campaigns, page crawls and busy times. Real people who come
+    later, or on a day in between, can look the same: readers open a newsletter after
+    the mail scanners did, and a school has the same laptops as a bot. So the person
+    is asked again when such a bot goes on.
+  - The `id` of a crowd has its first day, and newer numbers can move that day. So an
+    answer about a crowd is found by its page, source or kind and its days. When one
+    crowd becomes two, both follow the answer. When two answered crowds become one,
+    each answer keeps its days, and the row follows the newest. `answeredAs` of a
+    group or crowd has the id of the answer that it follows.
+- **What an answer leaves out.** Visits of a group that the answer does not cover are
+  `unclear`, and those of a crowd stay where they were. `outdatedCorrection` has the
+  first day with any and how many they are. A new answer covers them too, except when
+  `tooLong` says that the note has no room for their days. The page then offers only
+  **Undo**, also when the row has none of the saved days any more. When "Bot" leaves
+  out fewer than 20 visits of a row that does not go on, nobody is asked about them:
+  the usual number of a busy day moves by a few each morning.
+- **The stored answer** is a note of at most 2,000 characters. It has codes and no
+  names, and it leaves out each kind with fewer than five visits, because one person
+  can make that many. Their number is in `rest`, and they are decided only in the
+  answered row. When the note is too long, it loses `near`, then the numbers of the
+  smallest kinds, and then the oldest days (`fitBotMark`). Each step makes the answer
+  cover less. Kinds that have a code and no number are decided only in the answered
+  row, together at most as many as the other kinds and `rest` leave of `shown`. With
+  one such kind, that is its exact number, so it is found in other rows too.
+  `onlyHere` is the number of visits that the answer decides only in its own row, and
+  `outdatedCorrection.tooLong` says that days are missing. "Bot" decides nothing when
+  its note is missing or damaged, which `check` in the note shows. "People" then
+  still decides its row.
+- **Page addresses, browser names and sources** are written by visitors.
+  `scripts/visitor-text.mts` cleans all of them in one place before they reach
+  the report: no query, no email address, token or long number, nothing after a
+  part that contains a word such as `reset`, `verif`, `magic` or `login`, and no
+  character that could make a link, HTML or Markdown.
+- **`crowds`** lists busy days, pages and sources that could be mistaken for a
+  bot, with the reasons they are people. Two reasons are needed, read from the
+  visits above a usual day. A day is compared with the same weekday of the other
+  weeks, and it is not busy when two other weeks were about as busy. A crowd is
+  not `people`, and leans to nobody, when at most 20% of its visits were engaged,
+  when Google Analytics names no device for half of them, or when it does not
+  state whether they stayed. Its `why` then says that Notice cannot tell who they
+  were. Where nobody stayed, the day counts these visits as `unclear`, and
+  `days[].unclear` of the crowd has the number. `days[].notChecked` has those for
+  which GA4 names no device, and the rest of `extra` is in `people`. A crowd
+  whose visits are all in groups is not listed. Its sentence stays in `notes`, and
+  `ref` names the group that has most of them.
+- **On a small site** a group under 20 visits is always `unclear`, and a period
+  under 100 visits has no share.
+- **The alert** has the rule `bot-burst`. Its days come from
+  `packages/contract/src/bot-bursts.mts`, and what raises and closes it from
+  `packages/contract/src/bot-alert.mts`. Ingest settles it whenever a panel is
+  published, and the Tower when a person answers
+  ([what raises it](tower/alerts.md#alerts-about-bots)). The report and the answer
+  are stored first. When the alert fails, the service logs `bot_alerts_failed`,
+  and the next report settles it.
+- **A fault in Bot Detector** costs this section only. The rest of the analysis is
+  stored, `state` is `failed` with no days and no groups, and the analysis logs
+  `bot_detector_failed` with the reason. It is not "no bots": a summary of any
+  range is `failed` too, and the alerts stay as they are.
+
 ### Direct visits beside other channels
 
 `executive.json` holds `directTraffic`, one comparison of direct sessions with
@@ -452,9 +720,10 @@ counts. Read `state` first:
 
 `detail` states both rates, the matched sessions and the window. `missing` lists
 what the comparison leaves out, such as direct sessions on pages no other channel
-reached. The finding measures a difference in behavior. It does not establish
-its cause, so confirm one, for example with the two visitor reports above,
-before you act on it.
+reached. The finding measures a difference in behavior and does not establish
+its cause. `automated` repeats what [Bot Detector](#bot-detector) says about the
+direct visits, and the finding's `Automated visits` row shows it. The finding
+makes no bot verdict of its own.
 
 Without a checkout it is `~/noticeos/noticeos collect` with the same options
 and no `--`, in standalone and customer mode. Days already saved are not read

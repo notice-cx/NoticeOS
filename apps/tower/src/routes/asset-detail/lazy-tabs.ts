@@ -25,6 +25,9 @@ const financials = lazyPart(() =>
 const search = lazyPart(() =>
   import("@/routes/asset-detail/SearchTab").then((module) => module.SearchTab),
 );
+const botDetector = lazyPart(() =>
+  import("@/routes/asset-detail/BotDetectorTab").then((module) => module.BotDetectorTab),
+);
 const health = lazyPart(() =>
   import("@/routes/asset-detail/HealthTab").then((module) => module.HealthTab),
 );
@@ -49,6 +52,7 @@ export const GrowthTab = growth.Component;
 export const JourneysTab = journeys.Component;
 export const FinancialsTab = financials.Component;
 export const SearchTab = search.Component;
+export const BotDetectorTab = botDetector.Component;
 export const HealthTab = health.Component;
 export const AlertsTab = alerts.Component;
 export const TasksTab = tasks.Component;
@@ -62,6 +66,7 @@ const PRELOAD: Record<AssetTab, () => Promise<boolean>> = {
   journeys: journeys.preload,
   financials: financials.preload,
   search: search.preload,
+  "bot-detector": botDetector.preload,
   health: health.preload,
   alerts: alerts.preload,
   tasks: tasks.preload,

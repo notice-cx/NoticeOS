@@ -71,6 +71,7 @@ import {
   rankedFlags,
 } from "@/routes/asset-detail/overview-measures";
 import { GoalResult } from "@/components/GoalResult";
+import { BotAnswerLine } from "./BotAnswerLine";
 import { ProductGoal } from "./ProductGoal";
 import { reportMetrics, SIGNED_IN_USERS, signedInCaption } from "./report-metrics";
 import { OverviewNumbers, overviewMeasuresForSite } from "./OverviewNumbers";
@@ -174,6 +175,8 @@ export function OverviewTab({
           </StatusBanner>
         </div>
       ) : null}
+
+      <BotAnswerLine answer={data.botAnswer} to={assetTabPath(data.asset.id, "bot-detector")} />
 
       {measures.length > 0 || data.revenueRates || (report.kind !== "clarity" && report.kind !== "rankings") ? (
         <OverviewNumbers

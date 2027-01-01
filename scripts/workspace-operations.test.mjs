@@ -222,6 +222,9 @@ test('mutations and execution use fixed receiver-specific catalog edges', async 
   assert.equal((await towerOperation(request('/api/flags/17', 'PATCH', { action: 'acknowledge' }))).action, 'findings.write');
   assert.equal((await towerOperation(request('/api/flags/17', 'PATCH', { action: 'accept', shown: 'home-words 730' }))).action, 'findings.write');
   assert.equal((await towerOperation(request('/api/assets/example.com/decisions', 'DELETE', { kind: 'query', key: 'fixture' }))).action, 'findings.write');
+  const answer = { kind: 'finding', key: 'bot-detector:fixture', status: 'marked', report: 'insight:fixture' };
+  assert.equal((await towerOperation(request('/api/assets/example.com/decisions', 'POST', answer))).action, 'findings.write');
+  await assert.rejects(towerOperation(request('/api/assets/example.com/decisions', 'DELETE', { kind: answer.kind, key: answer.key, report: answer.report })), OperationRefused);
 });
 
 test('Read again names its one asset by its path, with an empty body and nothing else', async () => {

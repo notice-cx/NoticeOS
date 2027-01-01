@@ -3,12 +3,14 @@
 // provider reports and carries its own date window, evidence and limitations.
 // Missing rows never imply zero and never produce a deprecation recommendation.
 
+import { directVisitReading, directVisitWords } from '../packages/contract/src/bot-detector.mts';
 import { ESTIMATE_DAYS, FINDING_TRAFFIC, usualRate } from '../packages/contract/src/finding-traffic.mts';
 import { readJourneyDefinitions, readJourneyPeriod, readJourneySnapshot, journeyDefinitionId } from '../packages/contract/src/journeys.mts';
 import { posthogFunnelDefinitionId } from '../packages/contract/src/posthog-families.mts';
 import { readProductUseStages } from '../packages/contract/src/product-use.mts';
 import { overlapShare, searchTopics } from '../packages/contract/src/search-competitors.mts';
 import { marketLabel } from '../packages/contract/src/search-market.mts';
+import { botReportFor } from './bot-detector.mts';
 
 /**
  * The market a site's DataForSEO numbers were asked in, as a finding names it:
@@ -3061,9 +3063,10 @@ function measurementIntegrityInsight(families) {
 //
 // The rule states the gap and never its cause. GA4's event counts (first_visit,
 // user_engagement) cover every channel at once, so none is divided by direct
-// sessions or read as direct visitors. The answer is kept in the snapshot's
-// `directTraffic` whether or not a card is raised, with what it could not
-// compare.
+// sessions or read as direct visitors. Which direct visits look automated is
+// Bot Detector's verdict, repeated here and never made here. The answer is kept
+// in the snapshot's `directTraffic` whether or not a card is raised, with what it
+// could not compare.
 const DIRECT_WINDOW_DAYS = 28;
 // At 100 matched sessions a rate is good to about ten points, so two rates 30
 // points apart differ by more than chance.
@@ -3099,10 +3102,11 @@ function directWeekOverWeek(families) {
   return { ...totals, weeks };
 }
 
-function directTrafficReading(families) {
+function directTrafficReading(families, botReport) {
   const label = 'Direct visits against other channels on the same pages';
+  const automated = directVisitReading(botReport);
   const answer = (state, detail, missing = []) => ({
-    reading: { ...check('direct-engagement-gap', label, state, detail), missing },
+    reading: { ...check('direct-engagement-gap', label, state, detail), missing, automated },
     card: null,
   });
   const settled = settledAttributionRows(families, 'ga4-landing-page-acquisition');
@@ -3160,7 +3164,7 @@ function directTrafficReading(families) {
       ? [`${formatInt(alone)} of ${formatInt(all.direct.sessions)} direct sessions landed on pages no other channel is reported on, so nothing compares them.`]
       : []),
     rows(families, 'ga4-visitor-devices').length > 0
-      ? 'Devices and browsers are not part of this comparison; the visitor device report splits direct visits by them.'
+      ? 'Devices and browsers are not part of this comparison. Bot Detector reads them.'
       : 'Devices and browsers by channel are not collected for this window.',
     'GA4’s first_visit and user_engagement counts cover every channel, so they cannot say how many direct visitors were new or engaged.',
     ...(truncated ? ['GA4 cut this report at its row limit, so some landing pages are missing.'] : []),
@@ -3190,13 +3194,14 @@ function directTrafficReading(families) {
   )[0];
   const engagedOf = ({ engaged, sessions }) => `${formatInt(engaged)} of ${formatInt(sessions)} sessions engaged`;
   const everyRowStatesNewUsers = input.every((row) => reportedCount(row, 'newUsers') !== null);
+  const verdict = directVisitWords(automated, window);
   return {
-    reading: { ...check('direct-engagement-gap', label, 'fired', measured), missing },
+    reading: { ...check('direct-engagement-gap', label, 'fired', measured), missing, automated },
     card: card({
       key: 'direct-engagement-gap',
       kind: 'warning',
       title: `Direct visits engage ${points} points less than other visits to the same pages`,
-      summary: `${measured} The reports measure this gap and do not show its cause.`,
+      summary: `${measured}${verdict.summary}`,
       whyItMatters:
         `${share ? `Direct is ${formatPercent(share.share)} of all sessions here, so` : 'Direct sessions count in every total, so'} ` +
         'session totals and rates over all channels move with these visits. Judge search and referral results by their own channels, not by the total.',
@@ -3236,9 +3241,10 @@ function directTrafficReading(families) {
               ),
             ]
           : []),
+        ...verdict.evidence,
         evidence(
           'Possible causes',
-          'None confirmed',
+          verdict.causes,
           'Links opened from apps, messages or documents, a source tag lost on a redirect, or pages opened with nobody reading them. ' +
             'Each would look like this here.',
         ),
@@ -3249,6 +3255,7 @@ function directTrafficReading(families) {
       sources: [
         source('ga4', 'landing-page-acquisition'),
         ...(share || trend ? [source('ga4', 'traffic-acquisition')] : []),
+        ...(automated ? [source('ga4', 'visitor-devices')] : []),
       ],
       caveat:
         'GA4 files a session under Direct when it has no source for it, so Direct mixes unlike visits. This is a difference in behavior, not a finding about who the visitors are, and no session is removed from any report.',
@@ -6021,7 +6028,12 @@ export function buildExecutiveSnapshot({
   // the same readings.
   const posthog = posthogProduct(families, archives);
   const journeys = journeysSnapshot(families, asset, valueEvents, generatedAt);
-  const directTraffic = directTrafficReading(families);
+  // One place decides which visits look automated. The direct-visit finding and
+  // the page read this report.
+  const botDetector = botReportFor(families, (error) => {
+    console.error(JSON.stringify({ event: 'bot_detector_failed', asset, error: error instanceof Error ? error.message : 'unknown' }));
+  });
+  const directTraffic = directTrafficReading(families, botDetector);
   // Order inside a kind is the tie-break the eight-card cap uses, so it is a
   // priority list, not a call order. Measurement faults lead: if the ruler is
   // wrong, every card below it is bounded by that.
@@ -6092,6 +6104,7 @@ export function buildExecutiveSnapshot({
     // The rule's answer even when it raises no card, so a comparison that could
     // not be made reads as that and never as nothing found.
     directTraffic: directTraffic.reading,
+    botDetector,
     searchIntelligence: searchIntelligenceSnapshot(families),
     // Absent, not null, for a property with no panel: the key's presence is the
     // claim that a panel exists.
@@ -6118,6 +6131,7 @@ export function buildExecutiveSnapshot({
       'Reclamation matches compare an operator-supplied export of open outreach targets against GA4 referral hosts. Without that export the rule is silent, and it never marks a link won: that stays a human confirmation on the page.',
       'Measurement-integrity findings bound the rest of the page rather than adding to it, and the OS only reports them — the measurement channel is operator-only by invariant.',
       `Direct visits are compared with other channels’ visits to the same landing pages in the same window of up to ${DIRECT_WINDOW_DAYS} settled days, each page weighted by the smaller of its two session counts. A gap of ${formatPercent(DIRECT_ENGAGEMENT_GAP, 0)} or more in engaged sessions, over at least ${formatInt(DIRECT_MIN_MATCHED_SESSIONS)} matched sessions, raises a finding that states the gap and not its cause; directTraffic holds the answer and what could not be compared either way. No session is filtered.`,
+      'Bot Detector sorts the visits of each day into people, likely bots, unclear and visits without device details. A verdict needs a device that people are not known to have, such as one screen that keeps changing its system, and a day on which it makes more visits than all visitors from known sources that Google Analytics describes by device; volume alone, a shared network, a common device, one popular page, many rarely visited pages, an old browser, low engagement and a missing source never make one. Visits in which nobody stayed are not called people either. botDetector holds every group with its evidence, how sure the verdict is and what is missing. A bot count is a minimum.',
       'Rules over GA4’s channel and source/medium reports read settled days only. A day GA4 was still attributing when it was collected (provisional=1, until a collection two days after it) reads high on Unassigned and low on the real channels, so it is set aside rather than labelled, and each card built beside such days names them. A report holding only unsettled days raises no finding until it settles.',
     'Where two observers rank the same problem — Clarity’s sampled trailing 72-hour script errors and GA4’s js_error events over completed dates — a disagreement about the worst page is reported as its own finding, with each observer’s page, unit, and window stated separately. The units are not convertible, so the OS never merges, averages, or ranks the two observers against each other.',
       'JavaScript error messages are ranked as masked buckets rather than raw text, which carries each occurrence’s URL, build hash, and line number. GA4 answers for that parameter only after an operator registered it and backfills nothing, so events reported earlier carry no message, are counted in their own row rather than ranked, and can never be triaged. A product whose message dimension is unregistered has no such rows at all, and its error card claims exactly what it claimed before the triage family existed.',

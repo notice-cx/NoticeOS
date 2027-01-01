@@ -5,6 +5,8 @@ import { demoActivityPrefix } from './demo-activity-definition.mts';
 import { DEMO_BUILDER, DEMO_VERIFIER } from './demo-task-facts.mts';
 import { STRIPE_REVENUE_SOURCE } from '../packages/contract/src/revenue-sources.mts';
 import { SCHEDULED_JOBS } from './scheduled-jobs.mts';
+import type { BotReport } from '../packages/contract/src/bot-detector.mts';
+import { exampleBotReport, exampleSite, type ExampleVisits } from './demo-bot-visits.mts';
 import { demoJourneySnapshot } from './demo-journeys.mts';
 import type { JourneySnapshot } from '../packages/contract/src/journeys.mts';
 import { demoAdPayment, demoAdRevenueMinor, demoCodebaseEnvelope, demoCodebaseReporting, demoCodebaseWeekday, demoProperties, demoScenarioHash, demoSeason, demoSeasonAngle,
@@ -13,6 +15,11 @@ import { demoAdPayment, demoAdRevenueMinor, demoCodebaseEnvelope, demoCodebaseRe
 export const DEMO_ACTIVITY_VERSION = 2;
 export const DEMO_ACTIVITY_LIMITS = Object.freeze({ daysPerBatch: 7, daysFromAnchor: 36_525 });
 const DAY = 86_400_000;
+/** How many days of visits Bot Detector reads on each demo site. */
+const BOT_DAYS = 45;
+/** The content sites have every kind of visitor, one product has a single bot,
+ * and the others have none. */
+const SITES_WITH_BOTS: Readonly<Record<string, 'all' | 'one'>> = { wp: 'all', tn: 'all', lb: 'one' };
 /** Recurring synthetic incidents in a site's tracked action, as [period,
  * first day, length, depth]: the ordinary alert rules find them, and each
  * recovers on its own. Pinwell's matches its seeded story; the young site has
@@ -258,6 +265,8 @@ export interface DemoSearchReport {
   channels: DemoChannels;
   journeys: JourneySnapshot;
   product?: DemoProduct;
+  /** Added by `withBots` as the report is written. */
+  botDetector?: BotReport;
 }
 /** One quarter-hour refresh of today's provisional traffic and search
  * (the `counters` lane's Google step). A missing day stays missing. */
@@ -524,6 +533,7 @@ export function createDemoActivity(input: DemoScenario): {
   collection(at: string): DemoActivityCollection;
   adRevenue(asset: string, date: string): number;
   seededReports(): DemoSearchReport[];
+  withBots(reports: readonly DemoSearchReport[]): DemoSearchReport[];
   homeOutage(date: string): DemoHomeOutage;
   homeFetch(at: string): DemoHomeFetch;
   pageSpeed(date: string): DemoPageSpeed[];
@@ -823,14 +833,37 @@ export function createDemoActivity(input: DemoScenario): {
     }) }));
     return { synthetic: true, version: DEMO_ACTIVITY_VERSION, scenarioHash: hash, at, date, assets };
   };
-  /** The reports of the latest Monday the cutoff has reached: the week the
-   * seed already holds, so a site's search movers read from the first visit. */
-  const seededReports = (): DemoSearchReport[] => {
+  /** The latest Monday the cutoff has reached. */
+  const seededMonday = (): string => {
     const back = (new Date(anchor * DAY).getUTCDay() + 6) % 7;
     let monday = shiftDemoDay(referenceDate, -back);
     if (`${monday}T05:30:00.000Z` > scenario.manifest.cutoff) monday = shiftDemoDay(monday, -7);
-    return searchReports(monday);
+    return monday;
   };
+  /** The reports of that Monday: the week the seed already holds, so a site's
+   * search movers read from the first visit. */
+  const seededReports = (): DemoSearchReport[] => searchReports(seededMonday());
+  /** What Bot Detector says about one site's visits up to `end`: the site's own
+   * daily visits, with synthetic bots on top. The bots are set by the week the seed
+   * holds, so a later report adds days and changes none. */
+  const botReport = (assetId: string, end: string): BotReport => {
+    const input = assetInputs.find(entry => entry.asset.id === assetId);
+    const last = dateNumber(end) - anchor;
+    if (!input || last > DEMO_ACTIVITY_LIMITS.daysFromAnchor) refuse();
+    const daysTo = (newest: string) => Array.from({ length: BOT_DAYS }, (_, i) => shiftDemoDay(newest, i - BOT_DAYS + 1))
+      .map(date => ({ date, visits: input.sessionsOn(dateNumber(date) - anchor) }))
+      .filter((day): day is { date: string; visits: number } => day.visits !== null);
+    const days = daysTo(end), seeded = shiftDemoDay(seededMonday(), -1);
+    const usual = (date: string) => Math.round(mean(daysTo(date).map(day => day.visits)));
+    const { crowds, visitors } = exampleSite(seeded, usual(seeded), usual);
+    const seen: Partial<ExampleVisits> = SITES_WITH_BOTS[input.asset.prefix] === 'all' ? { crowds: crowds?.map(crowd => ({ ...crowd, source: 'newsletter.example' })), visitors }
+      : SITES_WITH_BOTS[input.asset.prefix] === 'one' ? { visitors: visitors?.slice(1, 2) } : {};
+    return exampleBotReport({ days, ...seen });
+  };
+  /** The reports as they are written, with Bot Detector's block. A day leaves it
+   * out: judging the visits costs more than all of the day's other facts. */
+  const withBots = (reports: readonly DemoSearchReport[]): DemoSearchReport[] =>
+    reports.map(report => ({ ...report, botDetector: botReport(report.asset, report.windowEnd) }));
   const homes = scenario.assets.filter(asset => !asset.isOs && asset.domain);
   const homeOutage = (date: string): DemoHomeOutage => {
     const site = homes[dateNumber(date) % homes.length]!;
@@ -893,7 +926,7 @@ export function createDemoActivity(input: DemoScenario): {
         formFactor: 'PHONE' as const, collectionPeriod, formFactors: { PHONE: phone, DESKTOP: desktop } } };
     });
   };
-  return Object.freeze({ day, collection, adRevenue, seededReports, homeOutage, homeFetch, pageSpeed, batch(first: string, last: string): DemoActivityDay[] {
+  return Object.freeze({ day, collection, adRevenue, seededReports, withBots, homeOutage, homeFetch, pageSpeed, batch(first: string, last: string): DemoActivityDay[] {
     const days = dateNumber(last) - dateNumber(first) + 1;
     if (days < 1 || days > DEMO_ACTIVITY_LIMITS.daysPerBatch) refuse();
     return Array.from({ length: days }, (_, i) => day(shiftDemoDay(first, i)));

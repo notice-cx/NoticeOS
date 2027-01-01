@@ -1652,13 +1652,76 @@ test('direct visits are judged only against other visits to the same pages, over
   assert.equal(row('Rule').value, 'direct-engagement-gap');
 });
 
-test('the direct finding offers causes as unconfirmed and passes no verdict on who visited', () => {
-  const { card } = directTraffic(manyPages(), { 'ga4-visitor-devices': [{ report_date: '2026-10-04' }] });
-  assert.equal(card.evidence.find((entry) => entry.label === 'Possible causes').value, 'None confirmed');
+/** Direct visits by device: people on a common screen, and optionally visits
+ * from a Mac with a square screen that nobody read. */
+function directDevices(automatedVisits) {
+  const row = (sessions, over) => ({
+    report_date: '2026-10-04', provisional: 0, row_grain: 'detail', combinations: 1, sessionDefaultChannelGroup: 'Direct',
+    browser: 'Chrome', browserVersion: '148.0.7778.97', operatingSystem: 'Windows', screenResolution: '1920x1080',
+    sessions, engagedSessions: sessions / 2, screenPageViews: sessions * 2, userEngagementDuration: sessions * 60, ...over,
+  });
+  return [
+    row(400),
+    // On another day, with fewer visits from a known source than from the bot.
+    ...(automatedVisits > 0 ? [row(210, { report_date: '2026-09-20', sessionDefaultChannelGroup: 'Organic Search' }), row(automatedVisits, {
+      report_date: '2026-09-20', browserVersion: '145.0.0.0', operatingSystem: 'Macintosh', screenResolution: '1366x1366', engagedSessions: 0, screenPageViews: automatedVisits, userEngagementDuration: 0,
+    })] : []),
+  ];
+}
+
+test('without a bot the direct finding offers causes as unconfirmed and passes no verdict on who visited', () => {
+  const row = (card, label) => card.evidence.find((entry) => entry.label === label);
+  const { card, reading } = directTraffic(manyPages());
+  assert.equal(row(card, 'Possible causes').value, 'None confirmed');
   assert.match(card.summary, /do not show its cause/);
   assert.doesNotMatch(JSON.stringify(card), /\bbots?\b|crawler|automated|fake|spam/i);
-  assert.match(card.evidence.find((entry) => entry.label === 'Not compared').detail, /visitor device report splits direct visits/);
-  assert.match(directTraffic(manyPages()).reading.missing.join(' '), /Devices and browsers by channel are not collected/);
+  assert.match(reading.missing.join(' '), /Devices and browsers by channel are not collected/);
+  assert.equal(reading.automated, null);
+
+  const looked = directTraffic(manyPages(), { 'ga4-visitor-devices': directDevices(0) }).card;
+  assert.equal(row(looked, 'Automated visits').value, 'None found');
+  assert.equal(row(looked, 'Possible causes').value, 'None confirmed');
+  assert.match(looked.summary, /do not show its cause/);
+});
+
+test('the direct finding repeats what Bot Detector says about direct visits', () => {
+  const snapshot = buildExecutiveSnapshot({
+    asset: 'meadow.example', archives: [{}],
+    families: new Map([
+      ['ga4-landing-page-acquisition', [...manyPages(), visits('/', 'Organic Search', 200, 150, { date: '2026-09-20' })]], ['ga4-visitor-devices', directDevices(300)],
+      ['ga4-visitor-landings', Array.from({ length: 300 }, (_, page) => ({
+        report_date: '2026-09-20', provisional: 0, row_grain: 'detail', combinations: 1, landingPage: `/codes/${page}`, screenResolution: '1366x1366',
+        sessionDefaultChannelGroup: 'Direct', sessions: 1, engagedSessions: 0, screenPageViews: 1, userEngagementDuration: 0,
+      }))],
+    ]),
+  });
+  const group = snapshot.botDetector.groups.find((entry) => entry.verdict === 'bot');
+  assert.equal(group.direct.visits, 300);
+  assert.equal(snapshot.directTraffic.automated.bots, 300);
+  const card = snapshot.items.find((item) => item.key === 'direct-engagement-gap');
+  assert.match(card.summary, /At least 300 direct visits look automated/);
+  const automated = card.evidence.find((entry) => entry.label === 'Automated visits');
+  assert.equal(automated.value, 'At least 300');
+  assert.match(automated.detail, /among 700 direct visits .* Without them 50\.0% of the described visits were engaged instead of 28\.6%/);
+});
+
+test('a fault in Bot Detector costs its own section and no other, and is logged', (t) => {
+  const logged = t.mock.method(console, 'error', () => {});
+  const snapshot = (devices) => buildExecutiveSnapshot({
+    asset: 'meadow.example', archives: [{}], generatedAt: '2026-10-01T01:00:00Z',
+    families: new Map([['ga4-landing-page-acquisition', manyPages()], ['ga4-visitor-devices', devices]]),
+  });
+  const whole = snapshot(directDevices(0));
+  assert.equal(logged.mock.callCount(), 0);
+  const [first, ...others] = directDevices(0);
+  const failed = snapshot([{ ...first, report_date: 'not a date' }, ...others]);
+  assert.deepEqual([failed.botDetector.state, failed.directTraffic.automated], ['failed', null]);
+  assert.deepEqual(logged.mock.calls.map((call) => JSON.parse(call.arguments[0])), [{ event: 'bot_detector_failed', asset: 'meadow.example', error: 'a report date is not a day' }]);
+  // Everything else is there, and the finding about direct visits claims no bots
+  // and no absence of bots.
+  assert.deepEqual(Object.keys(failed), Object.keys(whole));
+  assert.deepEqual(failed.items.map((item) => item.key), whole.items.map((item) => item.key));
+  assert.ok(!failed.items.find((item) => item.key === 'direct-engagement-gap').evidence.some((entry) => entry.label === 'Automated visits'));
 });
 
 test('event counts never stand in for direct visitors', () => {

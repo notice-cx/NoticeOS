@@ -139,6 +139,14 @@ test('the handoff join keeps one task per finding, open first, and only this ass
     { k1: 'shop-8', ' k1 ': 'shop-6' });
 });
 
+test('the handoff join keeps each task about a bot, so a new one does not hide the fix before it', () => {
+  const about = { noticeos_key: 'bot-detector:device:one', noticeos_kind: 'finding' };
+  const closed = (id, at, resolution) => ({ id, status: 'closed', closed_at: at, metadata: { ...about, noticeos_closed_by: 'Dana', noticeos_closed_at: at, noticeos_resolution: resolution } });
+  const rows = [closed('shop-1', '2026-09-01T00:00:00Z', 'done'), closed('shop-2', '2026-09-09T00:00:00Z', 'wont-do'), { id: 'shop-3', status: 'open', metadata: about }];
+  assert.deepEqual(handoffEntries(rows, 'shop.example').map(({ beadId, status, resolution }) => [beadId, status, resolution]),
+    [['shop-3', 'open', undefined], ['shop-2', 'closed', 'wont-do'], ['shop-1', 'closed', undefined]]);
+});
+
 test('a snapshot is filed at the given door, and a down runtime is one line, not one per tick', async (t) => {
   const lines = [];
   const posted = [];

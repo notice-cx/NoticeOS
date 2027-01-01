@@ -565,3 +565,25 @@ test('each reporting asset keeps its weekly codebase report after the seed, with
   assert.ok(after.every(flag => ['weeknightpantry.example', 'trailnotes.example'].includes(flag.asset)));
   assert.ok(!JSON.stringify(after).includes('freshrows'));
 });
+
+test('a report gets Bot Detector\'s block as it is written: the same one each time, with bots on some sites only', () => {
+  const reports = activity.seededReports();
+  assert.ok(reports.every(report => !('botDetector' in report)), 'a day stays without it');
+  const written = activity.withBots(reports);
+  assert.deepEqual(activity.withBots(reports), written);
+  const kinds = new Map(written.map(({ asset, windowEnd, botDetector }) => {
+    // A day without a report is left out, never read as a day without visits.
+    assert.ok(botDetector.window.end <= windowEnd && botDetector.window.end >= shiftDemoDay(windowEnd, -3), asset);
+    assert.ok(Buffer.byteLength(JSON.stringify(botDetector)) < 50_000, asset);
+    return [asset, [...new Set(botDetector.groups.map(group => group.verdict))].sort()];
+  }));
+  // A later report adds days and changes none that Google had finished counting.
+  const days = (list) => new Map(list.flatMap(({ asset, botDetector }) => botDetector.days.filter(day => !day.provisional).map(day => [`${asset} ${day.date}`, [day.visits, day.bots]])));
+  const now = days(written), later = days(activity.withBots(activity.day('2026-11-16').reports));
+  const both = [...now.keys()].filter(key => later.has(key));
+  assert.ok(both.some(key => now.get(key)[1] > 1000));
+  assert.deepEqual(both.map(key => later.get(key)), both.map(key => now.get(key)));
+  assert.deepEqual(kinds.get('trailnotes.example'), ['bot', 'unclear']);
+  assert.deepEqual(kinds.get('lightbrief.example'), ['bot']);
+  assert.deepEqual(kinds.get('pinwell.example'), []);
+});
