@@ -498,6 +498,27 @@ describe("a campaign: visits from one source that read nothing", () => {
   });
 });
 
+describe("a row of an ordinary device", () => {
+  const laptop = { browser: "Chrome", versions: ["143.0.7499.110"], systems: ["Windows"], screen: "1600x900" };
+  const from = report({ visitors: [...exampleSite(END).visitors ?? [], { ...laptop, visits: (date) => ({ "2026-07-01": 300, "2026-07-02": 300, "2026-07-03": 800, [END]: 800 })[date] ?? 0 }] });
+  const { id, name } = from.groups.find((group) => group.id.endsWith(":unread"))!;
+  const at = "2026-07-03T10:00:00.000Z";
+  const note = botMarkNote({ from: "2026-07-01", to: "2026-07-02", busiest: 300, engaged: 0, version: 143, spread: 0.01, shown: [300, 300] });
+
+  it("counts as a bot only the visits that an answer covers, and asks about the other ones", () => {
+    open(detail(from));
+    const before = count(figure("bots"));
+    cleanup();
+    open(detail(from, { decisions: [{ kind: "finding", key: botDecisionKey(id), status: "marked", decidedAt: at, updatedAt: at, note } as never] }));
+    expect(count(figure("bots")) - before).toBe(600);
+    expect(within(row(name)).getByText(/^Marked as a bot/).closest("p")).toHaveTextContent(
+      "It does not cover 1,600 visits, the first on Jul 3: they can be somebody else's, so they count as unclear. A new answer covers them too.");
+    for (const ask of [`These are real people: ${name}`, `This is a bot: ${name}`, `Undo the answer about ${name}`]) {
+      expect(screen.getByRole("button", { name: ask })).toBeInTheDocument();
+    }
+  });
+});
+
 describe("an answer given while the page is open", () => {
   const source = (to: string) => report({ crowds: [{ from: "2026-07-02", to, visits: 600, source: "news.example.net", unread: true }] });
   const [before, after] = [source("2026-07-03"), source(END)];
