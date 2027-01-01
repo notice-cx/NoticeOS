@@ -108,7 +108,6 @@ describe("each state has its own answer", () => {
     open(detail(unsure));
     expect(answer()).toBe("No clear bots found");
     expect(document.querySelector("[data-bot-advice]")).toHaveTextContent(`Nothing to do. ${unsure.groups.length} groups of visits look odd. If you know who they are, tell Notice, and the numbers follow your answer.`);
-    Element.prototype.scrollIntoView = vi.fn();
     press("Show them");
     expect(document.activeElement!.closest("[data-bot-section]")).toHaveAttribute("data-bot-section", "Odd, but unclear");
   });
@@ -120,7 +119,6 @@ describe("each state has its own answer", () => {
     expect(document.querySelector("[data-bot-advice]")).toHaveTextContent(
       `Read these visit numbers with care. 2 groups of visits look odd, and the largest is "${odd.groups[0]!.name}" with 56,000 visits. If you know who they are, tell Notice, and the numbers follow your answer.`);
     expect(document.body.textContent).not.toContain("Nothing to do");
-    Element.prototype.scrollIntoView = vi.fn();
     press("See the 2 odd groups");
     expect(document.activeElement!.closest("[data-bot-section]")).toHaveAttribute("data-bot-section", "Odd, but unclear");
     // The answer is the person's to give, and everything follows it.
@@ -376,7 +374,6 @@ describe("Fix this", () => {
       expect(advice()).toHaveTextContent(
         /^Since Jun 28, 6,300 of [\d,]+ visits look odd, and Notice cannot tell who made them\. If you know who they are, tell Notice\.$/);
       expect(document.querySelector("[data-bot-fix-this]")).toBeNull();
-      Element.prototype.scrollIntoView = vi.fn();
       press("See the odd group");
       expect(document.activeElement!.closest("[data-bot-section]")).toHaveAttribute("data-bot-section", "Odd, but unclear");
       expect(screen.getByRole("button", { name: /^Fix this: / })).toBeInTheDocument();
