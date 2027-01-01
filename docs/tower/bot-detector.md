@@ -138,7 +138,7 @@ An answer holds for the visits you gave it for. For visits that come later the t
 
 | You said | It goes on | It ends |
 |---|---|---|
-| **These are real people** | when more of them come, when their browser is updated, and when Notice lists their device under another name within five days | when the visits of later days do what those people did not: nobody stays any more, or each visit opens a page of its own. Notice needs 50 such visits to see it |
+| **These are real people** | when more of them come, when their browser is updated, and when Notice lists the same device and system under another name within five days | when the visits of later days do what those people did not: nobody stays any more, or each visit opens a page of its own. Notice needs 50 such visits to see it |
 | **This is a bot**, on a device that people do not use, such as one with a square screen, or one screen that names several systems | while the visits come without a pause of more than five days and stay about the same | when they pause longer or change |
 | **This is a bot**, on any other row | not to visits that come later | with the visits that the row had: on each day at most as many as it had then |
 
@@ -146,7 +146,7 @@ The other rows are ordinary computers and phones, also those with an old or a hi
 
 Visits that your answer does not cover count as unclear. Only those of a busy time stay where they were. The row says how many there are and when the first of them came, and a new answer covers them too. After **This is a bot** on one of these other rows, fewer than 20 such visits are not mentioned.
 
-When you answer about a day that Google Analytics is still counting, more visits can be added to that day later. After **This is a bot** on one of these other rows, your answer does not cover them, so the row can ask you again. After **These are real people**, and after **This is a bot** on a device that people do not use, they count as you said, and the row does not ask again. So look at the row once more when the day is finished, and press **Undo** if its visits look different by then.
+When you answer about a day that Google Analytics is still counting, more visits can be added to that day later. After **This is a bot** on one of these other rows, your answer does not cover them, so the row can ask you again. After **These are real people**, and after **This is a bot** on a device that people do not use, they count as you said while they are in the same row, and the row does not ask again. So look at the row once more when the day is finished, and press **Undo** if its visits look different by then.
 
 Two kinds of row have no device by which Notice could know the same people again. **These are real people** about visits to many rarely visited pages goes on only from one day to the next. About a busy time, it holds as long as that busy time lasts.
 
@@ -155,9 +155,11 @@ When the day before a busy time turns out to be busy too, both answers keep thei
 Notice sorts the visits into rows again for each report, so the visits of your answer can be in a new row later. For example, a small source that was listed together with others grows and gets a row of its own. Or one screen names one more system, and Notice then lists all its systems in one row. What happens next depends on your answer:
 
 - **These are real people** stays with these visits: they count as people in the new row too. The row says how many they are and when you answered, for example **You called 200 of these visits real people on Jul 4, and they count as people.** The rest of the row counts as what Notice says about it. When that is a likely bot, Notice is at most **Fairly sure**, and there is no **Fix this**, because a rule would leave out these people too.
+
+  One case needs more care. You answered about one system of a screen, and Notice then lists all its systems in one row. The reports do not say which system each visit in that row had. So visits of later days in it can be from the people you know. They count as unclear and never as a bot until you answer about the new row, and the row says how many they are.
 - **This is a bot** does not count for a new row by itself, because you never saw its other visits. The row reminds you and asks, for example: **You called 230 of these visits a bot on Jul 4. They are in a new row now. Is all of it a bot?** One press answers for the whole row.
 
-**Undo** in the new row takes back the earlier answer, and with it the same answer in any other row. Notice knows how many visits of a day left the first row, and not which ones. So it never follows more than that, and never into a row that you saw beside the first one on that day. After a busy time or a row without a device, fewer than 20 visits are not mentioned, except for people in a row that Notice calls a bot.
+**Undo** in the new row takes back the earlier answer, and with it the same answer in any other row. An answer about the new row itself decides all of it. Notice knows how many visits of a day left the first row, and not which ones. So it never follows more than that, and never into a row that you saw beside the first one on that day. After a busy time or a row without a device, fewer than 20 visits are not mentioned, except for people in a row that Notice calls a bot.
 
 Two more mistakes remain possible. A bot with the same browser, system, screen and language as people you confirmed can be counted with them. Somebody who comes within five days after a bot you confirmed, on the same unusual device and with the same behavior, can be counted with the bot.
 

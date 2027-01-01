@@ -131,7 +131,7 @@ function Reading({ data, reading: { id, report: saved, analyzedAt } }: { data: A
     return {
       given,
       on: savedOn(key),
-      earlier: before.map(({ verdict, visits, key: about }) => ({ verdict, visits, on: savedOn(about) })),
+      earlier: before.map(({ key: about, ...one }) => ({ ...one, on: savedOn(about) })),
       answer: canEdit ? (next) => {
         setPlaced((before) => ({ [rowId(item)]: item.verdict, ...before }));
         if (next === null && given === null) {

@@ -409,19 +409,18 @@ describe("a person's correction", () => {
   });
 
   it("finds and takes back an answer that was given under an earlier id", async () => {
-    // The person answered when the same phone screen named one system only.
-    const earlier = "device:chrome:windows:375x812:en-us";
-    const phone = site.groups.find((group) => group.id.endsWith("many-systems"))!;
+    // The person answered when the same device was odd in another way.
+    const earlier = `${burst.id}:old-version`;
     const at = "2026-07-04T10:00:00.000Z";
     const note = botMarkNote({ from: "2026-06-01", to: END, busiest: 900, engaged: null, version: null, spread: null });
     const { writes } = open(detail(site, { decisions: [{ kind: "finding", key: key(earlier), status: "dismissed", decidedAt: at, updatedAt: at, note } as never] }));
-    expect(within(row(phone.name)).getByText("Marked as real people")).toBeInTheDocument();
-    press(`Undo the answer about ${phone.name}`);
-    expect(screen.getByRole("button", { name: `These are real people: ${phone.name}` })).toHaveFocus();
+    expect(within(row(burst.name)).getByText("Marked as real people")).toBeInTheDocument();
+    press(`Undo the answer about ${burst.name}`);
+    expect(screen.getByRole("button", { name: `These are real people: ${burst.name}` })).toHaveFocus();
     await waitFor(() => expect(writes()).toMatchObject([{ method: "DELETE", body: { key: key(earlier) } }]));
     // A new answer is about the visits as they are named now.
-    press(`These are real people: ${phone.name}`);
-    await waitFor(() => expect(writes()[1]).toMatchObject({ method: "POST", body: { key: key(phone.id) } }));
+    press(`These are real people: ${burst.name}`);
+    await waitFor(() => expect(writes()[1]).toMatchObject({ method: "POST", body: { key: key(burst.id) } }));
   });
 
   it("asks again, and shows what Notice says, once the detection no longer applies the answer", async () => {
@@ -665,7 +664,7 @@ describe("an answer about visits that are in another row now", () => {
     expect(earlier(burst.name)).toHaveTextContent(/^You called 150 of these visits real people on Jul 3, and they count as people\.$/);
     expect(screen.queryByRole("button", { name: `Fix this: ${burst.name}` })).toBeNull();
     press(`Evidence: ${burst.name}`);
-    expect(row(burst.name)).toHaveTextContent(/Why Notice offers no rule ?Notice offers no rule, because some of these visits were called real people\./);
+    expect(row(burst.name)).toHaveTextContent(/Why Notice offers no rule ?Notice offers no rule, because visits with this device were called real people\./);
 
     // Undo takes back the answer that the sentence is about.
     press(`Undo the earlier answer about ${burst.name}`);
@@ -685,7 +684,27 @@ describe("an answer about visits that are in another row now", () => {
     const small = odd.groups.find(({ name }) => !document.querySelector(`[data-bot-row="${name}"]`))!;
     cleanup();
     open(detail(odd, { decisions: [stored(SOUP, "marked", 100, [...beside, burst.id].filter((id) => id !== small.id))] }));
-    expect(earlier(small.name)).toHaveTextContent(/^You called \d+ of these visits a bot on Jul 3\./);
+    expect(earlier(small.name)).toHaveTextContent(/, you called \d+ a bot on Jul 3\. They are in a new row now\./);
+  });
+
+  it("calls no later visit a bot where the same people can be in the row of a whole screen", () => {
+    const joined = site.groups.find(({ id }) => id.endsWith(":many-systems"))!;
+    const without = [...beside, burst.id].filter((id) => id !== joined.id);
+    const phone = { id: "device:chrome:windows:375x812:en-us", at: SOUP.at };
+    const after = joined.days.filter((day) => day.date > date).reduce((all, { visits }) => all + visits, 0);
+    open(detail(site, { decisions: [stored(phone, "dismissed", 10, without)] }));
+    expect(row(joined.name).closest("[data-bot-section]")).toHaveAttribute("data-bot-section", "Likely bots");
+    // The row shows the visits of 28 days, and the answer is about all of them.
+    expect(joined.visits).toBe(1677);
+    expect(earlier(joined.name)).toHaveTextContent(`Of its 1,677 visits since Jun 4, you called 10 real people on Jul 3, and they count as people. ${after} later visits can be from the same people, so they count as unclear until you answer.`);
+    for (const ask of ["These are real people", "This is a bot"]) expect(within(row(joined.name)).getByRole("button", { name: `${ask}: ${joined.name}` })).toBeInTheDocument();
+    cleanup();
+    // When all of them came later, the row is odd and no bot.
+    const long = { ...stored(phone, "dismissed", 10, without) as object, note: botMarkNote({ from: "2026-05-01", to: "2026-05-01", busiest: 10, engaged: 0, version: null, spread: null, beside: without, shown: [10] }) } as never;
+    open(detail(site, { decisions: [long] }), { role: "viewer" });
+    expect(row(joined.name).closest("[data-bot-section]")).toHaveAttribute("data-bot-section", "Odd, but unclear");
+    expect(row(joined.name)).toHaveTextContent("Could be people: Earlier visits with this device were called real people.");
+    expect(earlier(joined.name)).toHaveTextContent(/^You called earlier visits with this device real people on Jul 3\. 1,677 later visits can be from the same people, so they count as unclear\.$/);
   });
 
   it("names \"a bot\", counts nothing by it, and asks about all of the new row", async () => {

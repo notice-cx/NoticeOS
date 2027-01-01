@@ -1342,6 +1342,12 @@ test('"These are real people" goes on under another id, and not for somebody who
   // "This is a bot" never reaches visitors under an id that nobody judged.
   assert.deepEqual(judged(applyBotCorrections(site(12), [bot])), [['old-version', 'bot', undefined], ['short-version', 'unclear', undefined]]);
 
+  // Notice itself calls such a later visitor a bot, as it would without an answer.
+  const early = report(walker([5], 300));
+  const again = report(walker([20], 320));
+  const long = answered(early, early.groups[0].id, 'people');
+  assert.equal(on(applyBotCorrections(again, [{ ...long, id: `${long.id}:old-version` }]), 20).bots, 320);
+
   // A class on one system, and then on three with the same screen.
   const phoneView = (systems, versions) => (index) => systems.flatMap((operatingSystem) => versions.map((version) =>
     device(index, 20, { operatingSystem, screenResolution: '390x844', browserVersion: `${version}.0.0.0`, ...unread(20) })));
@@ -1349,8 +1355,11 @@ test('"These are real people" goes on under another id, and not for somebody who
   const named = report({ devices: first });
   const cleared = answered(named, named.groups[0].id, 'people');
   const more = report({ devices: [...first, ...range(10, 14).flatMap(phoneView(['Windows', 'Macintosh', 'Linux'], [120, 121, 122]))] });
-  assert.ok(more.groups.some((group) => group.id.endsWith(':many-systems')));
-  assert.deepEqual(new Set(applyBotCorrections(more, [cleared]).groups.map((group) => group.verdict)), new Set(['people']));
+  const all = more.groups.find((group) => group.id.endsWith(':many-systems'));
+  // The row of all three has visits that nobody was asked about, also later ones.
+  const read = (words) => { const found = applyBotCorrections(more, words); return [7, 12].map((index) => [on(found, index).people, on(found, index).unclear]); };
+  assert.deepEqual(read([cleared]), [[260, 0], [200, 180]]);
+  assert.deepEqual(read([cleared, answered(more, all.id, 'people')]), [[260, 0], [380, 0]]);
 });
 
 test('"These are real people" about one device never clears a bot that the person saw beside it', () => {
@@ -1923,9 +1932,9 @@ const saidOn = (then, id, verdict, date = 1) => ({ ...answered(then, id, verdict
 const OLD_VERSIONS = [120, 121, 122, 123].map((version) => `${version}.0.0.0`);
 /** One phone-size screen whose visitors have several systems. Of those with Windows,
  * `current` have the newest version. */
-const phoneScreen = ({ windows, current = 0, android, ios }, days = everyDay) => report({ days, ...eachItsPage(
+const phoneScreen = ({ windows, current = 0, android, ios }, days = everyDay, comes = [20]) => report({ days, ...eachItsPage(comes.flatMap((index) =>
   [['Windows', windows, OLD_VERSIONS], ['Windows', current, [FULL]], ['Android', android, OLD_VERSIONS], ['iOS', ios, OLD_VERSIONS]].filter(([, visits]) => visits > 0)
-    .flatMap(([operatingSystem, visits, versions]) => versions.map((browserVersion) => device(20, visits / versions.length, { operatingSystem, browserVersion, screenResolution: '375x812', ...unread(visits / versions.length) })))) });
+    .flatMap(([operatingSystem, visits, versions]) => versions.map((browserVersion) => device(index, visits / versions.length, { operatingSystem, browserVersion, screenResolution: '375x812', ...unread(visits / versions.length) }))))) });
 const withWindows = ({ groups }) => groups.find(({ id }) => id.includes(':windows:')).id;
 const joinedOf = ({ groups }) => groups.find(({ id }) => id.endsWith(':many-systems'));
 
@@ -1959,6 +1968,46 @@ test('real people stay people when their visits come into a row that Notice call
   assert.deepEqual(applyBotCorrections(now, []), now);
 });
 
+test('people of one system stay people when Notice joins the systems of their screen, and are no bot when they keep coming', () => {
+  const until20 = range(0, 20);
+  // The Android visits stood beside the answered row, and nobody was asked about
+  // those that came since.
+  const [alone, joined] = [80, 160].map((ios) => phoneScreen({ windows: 800, android: 240, ios }, until20));
+  const followed = [saidOn(alone, withWindows(alone), 'people')];
+  assert.deepEqual([split(joined, 20), split(applyBotCorrections(joined, followed), 20)], [[1200, 0, 200], [400, 0, 1000]]);
+  assert.deepEqual(planBotAlerts(joined, followed, [], day(21)).map(({ change, facts }) => [change, facts.bots]), [['raise', 400]]);
+  const android = alone.groups.find(({ id }) => id.includes(':android:')).id;
+  assert.deepEqual(split(applyBotCorrections(joined, [...followed, saidOn(alone, android, 'bot', 2)]), 20), [400, 0, 1000]);
+
+  // The people keep coming, and the report does not say which visits are theirs. So
+  // none of the row is a bot on these days, until somebody answers about the row.
+  const after = range(21, 25);
+  const weekLater = phoneScreen({ windows: 800, android: 240, ios: 160 }, range(0, 25), [20, ...after]);
+  const asked = applyBotCorrections(weekLater, followed);
+  assertAddsUp(asked);
+  assert.deepEqual([20, ...after].map((index) => split(weekLater, index)[0]), [1200, 1200, 1200, 1200, 1200, 1200]);
+  assert.deepEqual([20, ...after].map((index) => split(asked, index)), [[400, 0, 1000], ...after.map(() => [0, 1200, 200])]);
+  const mixed = joinedOf(asked);
+  assert.deepEqual([mixed.verdict, mixed.certainty, mixed.fix.conditions, mixed.earlierAnswers], ['bot', 'medium', null, [{ id: withWindows(alone), verdict: 'people', visits: 800, later: 6000 }]]);
+  for (const [verdict, parts] of [['bot', [1200, 0, 200]], ['people', [0, 0, 1400]]]) {
+    const again = applyBotCorrections(weekLater, [...followed, saidOn(weekLater, joinedOf(weekLater).id, verdict, 2)]);
+    assert.deepEqual([...[20, 25].map((index) => split(again, index)), joinedOf(again).earlierAnswers], [parts, parts, undefined], verdict);
+  }
+  // An older "a bot" about that row does not decide these days either.
+  const before = applyBotCorrections(weekLater, [saidOn(weekLater, joinedOf(weekLater).id, 'bot', 1), { ...followed[0], at: '2026-10-02T10:00:00.000Z' }]);
+  assert.deepEqual([20, 25].map((index) => split(before, index)), [[400, 0, 1000], [0, 1200, 200]]);
+  assert.deepEqual(joinedOf(before).outdatedCorrection, { verdict: 'bot', from: day(21), visits: 6000 });
+  // Once the day of the answer has left the report, nothing of the row is a bot.
+  const only = phoneScreen({ windows: 800, android: 240, ios: 160 }, range(0, 25), after);
+  const unsure = applyBotCorrections(only, followed);
+  const open = joinedOf(unsure);
+  assert.deepEqual([open.verdict, open.certainty, open.leaning, open.earlierAnswers], ['unclear', null, 'bot', [{ id: withWindows(alone), verdict: 'people', visits: 0, later: 6000 }]]);
+  assert.equal(open.couldBePeople, 'Earlier visits with this device were called real people.');
+  assert.deepEqual([unsure.notes, planBotAlerts(only, followed, [], day(26)), unsure.days.some(({ bots }) => bots > 0)], [[], [], false]);
+  // The same screen that stood beside the answered row is no news.
+  assert.deepEqual(split(applyBotCorrections(only, [saidOn({ ...alone, groups: [...alone.groups, joinedOf(only)] }, withWindows(alone), 'people')]), 25), [1200, 0, 200]);
+});
+
 test('people of a busy time stay people when Google Analytics describes their device later', () => {
   const then = report(busyPage(20, '/recipes/soup', 200));
   const now = report(walker([20], 320));
@@ -1970,7 +2019,7 @@ test('people of a busy time stay people when Google Analytics describes their de
   }
   // A rule for this device would leave out the people whom somebody confirmed.
   assert.deepEqual([now, bot, people].map(({ groups: [{ fix }] }) => [fix.conditions !== null, fix.ruleCanFollow]), [[true, false], [true, false], [false, false]]);
-  assert.equal(people.groups[0].fix.text, 'Notice offers no rule, because some of these visits were called real people.');
+  assert.equal(people.groups[0].fix.text, 'Notice offers no rule, because visits with this device were called real people.');
   // Who calls all of them a bot later gets the rule.
   assert.deepEqual(applyBotCorrections(now, [saidOn(then, id, 'people'), saidOn(now, now.groups[0].id, 'bot', 2)]).groups[0].fix, now.groups[0].fix);
   // A bot that stood beside the busy time got none of them, whatever they became.

@@ -246,7 +246,8 @@ function Pages({ group }: { group: BotGroup }) {
   );
 }
 
-const calledBot = ({ earlier = [] }: Answering): boolean => earlier.some(({ verdict }) => verdict === "bot");
+/** An earlier answer can leave open who made visits of this row. */
+const asksAgain = ({ earlier = [] }: Answering): boolean => earlier.some(({ verdict, later }) => verdict === "bot" || later);
 
 export function GroupRow({ group, from, to, reportDays, visits, answering, action, note }: {
   group: BotGroup;
@@ -263,12 +264,12 @@ export function GroupRow({ group, from, to, reportDays, visits, answering, actio
   const found = group.corrected?.from ?? group.verdict;
   const settled = group.corrected !== undefined;
   const elsewhere = onOtherDays(group, from, to);
-  const reply = { name: group.name, answering, settled, outdated: group.outdatedCorrection, elsewhere };
+  const reply = { name: group.name, answering, settled, outdated: group.outdatedCorrection, elsewhere, whole: elsewhere ? { visits: group.visits, from: group.firstSeen } : undefined };
   const isAsked = answering.answer !== undefined && (!settled || group.outdatedCorrection !== undefined);
   // Notice has said that a likely bot is one, so the row asks only for the
   // correction, and the evidence stands before the other answer. An unclear
   // group asks for both, and so does one whose earlier answer no longer holds.
-  const onlyCorrects = answering.given === null && found === "bot" && !calledBot(answering);
+  const onlyCorrects = answering.given === null && found === "bot" && !asksAgain(answering);
   const unseen = withoutDetails(group, from, to);
   const title = group.certainty && !settled ? `Why Notice is ${CERTAINTY_WORD[group.certainty].toLowerCase()}` : "What Notice saw";
   return (
@@ -342,7 +343,7 @@ export function CrowdRow({ crowd, answering }: { crowd: BotCrowd; answering: Ans
     >
       {!answering.answer && !answering.given && !answering.earlier?.length ? null
         : <Reply name={crowd.title} answering={answering} settled={settled} outdated={crowd.outdatedCorrection} leftAs=""
-            offer={found === "people" && answering.given !== "dismissed" && !calledBot(answering) ? ["marked"] : ["dismissed", "marked"]} />}
+            offer={found === "people" && answering.given !== "dismissed" && !asksAgain(answering) ? ["marked"] : ["dismissed", "marked"]} />}
     </Row>
   );
 }

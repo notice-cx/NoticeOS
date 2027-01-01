@@ -385,7 +385,10 @@ test('"a bot" never decides a visit that the row did not show, whatever row it i
 test('visits that a person called real people are never a bot later, whatever row they are in', () => {
   /** Browser and screen, which a visit keeps. */
   const deviceOf = (id) => id.split(':').filter((part, index) => index === 1 || /^\d+x\d+$/.test(part)).join();
+  /** Also its system, unless the row is about a whole screen. */
+  const canBeIn = (id, row) => deviceOf(id) === deviceOf(row) && (row.endsWith(':many-systems') || id.split(':')[2] === row.split(':')[2]);
   let followed = 0;
+  let later = 0;
   onEverySite(({ morningAfter }) => {
     const reports = MORNINGS.map(morningAfter);
     const botsOf = (report) => report.groups.filter((group) => group.verdict === 'bot');
@@ -405,11 +408,20 @@ test('visits that a person called real people are never a bot later, whatever ro
           assert.ok(before - after >= moved, `${moved} visits of ${date} from ${item.id} became bots`);
           if (moved > 0) followed += 1;
         }
+        const last = item.days.at(-1).date;
+        for (const row of item.kind === 'device' ? rows.filter(({ id }) => canBeIn(item.id, id)) : []) {
+          const now = corrected.groups.find(({ id }) => id === row.id);
+          for (const entry of now.verdict === 'bot' ? now.days.filter(({ date }) => date > last) : []) {
+            assert.equal(entry.unclear + (entry.calledPeople ?? 0), entry.visits, `visits of ${entry.date} can be those of ${item.id}`);
+            later += 1;
+          }
+        }
         for (const entry of corrected.days) assert.equal(sum(PLACES.map((place) => entry[place] ?? 0)), entry.visits);
       }
     }
   }, sites.filter(({ names }) => names.includes('phoneBot')));
   assert.ok(followed > 0, 'no such visits came into a row that Notice calls a bot');
+  assert.ok(later > 0, 'nobody came to such a row on a later day');
 });
 
 test('"a bot" about an odd device goes on, and leaves out the people who begin to use it and read', () => {

@@ -113,7 +113,12 @@ export interface BotEarlierAnswer {
   /** What it was given for. Taking it back has to name this id. */
   id: string;
   verdict: 'bot' | 'people';
+  /** 0 when none of them is in the report any more. */
   visits: number;
+  /** Visits after the days of the answer, in the row of a whole screen. They can be
+   * the same people, and no report says which system each had. So Notice calls them
+   * unclear and not a bot, until somebody answers about this row. Absent when none. */
+  later?: number;
 }
 
 export interface BotGroup {
@@ -445,9 +450,10 @@ const NO_FIX_FOR_PEOPLE: BotFix = {
   catches: 0, othersMatched: 0, sameScreen: 0, affected: 'A rule would leave out these people.', tests: [],
 };
 
-/** For a bot among whose visits are some that a person called real people. */
+const CAN_BE_PEOPLE = 'Earlier visits with this device were called real people.';
+/** For a bot among whose visits are some that a person called real people, or can be. */
 const NO_FIX_BESIDE_PEOPLE: BotFix = {
-  ...NO_FIX_FOR_PEOPLE, text: 'Notice offers no rule, because some of these visits were called real people.',
+  ...NO_FIX_FOR_PEOPLE, text: 'Notice offers no rule, because visits with this device were called real people.',
   affected: 'A rule for this device would leave them out too.',
 };
 
@@ -716,6 +722,10 @@ function canBeSame(left: string, right: string): boolean {
     (one.visitors === null || other.visitors === null || one.visitors === other.visitors);
 }
 
+/** Whether the second is the row of a whole screen, and the first was about one of
+ * its systems. Then the row has visits of other systems too. */
+const isJoined = (id: string, row: string): boolean => canBeSame(id, row) && deviceOf(row)?.visitors === null && deviceOf(id)?.visitors !== null;
+
 /** Four signs for the id of a row: two of a report hardly ever have the same. */
 function codeOf(id: string): string {
   let code = 0x811c9dc5;
@@ -730,13 +740,14 @@ const stoodBeside = ({ beside = [], stood = '' }: BotMark, id: string): boolean 
  * Only that answer does: an answer "a bot" must not reach people under an id
  * nobody judged. Two groups that were seen on one day, or in the report that the
  * person looked at, are two kinds of visitors, so nothing moves between them. A
- * group that was there when the report begins can be older. */
+ * group that was there when the report begins can be older. Of a row that joins the
+ * systems of a screen only the answered visits are theirs, see `movedInto`. */
 function movedAnswers(group: BotGroup, report: BotReport, corrections: readonly BotCorrection[]): BotCorrection[] {
   if (group.kind !== 'device') return [];
   const begins = report.days.find((day) => day.basis === 'devices')?.date ?? group.firstSeen;
   const own = new Set(group.days.map((day) => day.date));
   return corrections.filter(({ id, verdict, mark }) => {
-    if (verdict !== 'people' || !mark || !canBeSame(id, group.id) || stoodBeside(mark, group.id) || actsLikeBots(group.days, mark)) return false;
+    if (verdict !== 'people' || !mark || !canBeSame(id, group.id) || isJoined(id, group.id) || stoodBeside(mark, group.id) || actsLikeBots(group.days, mark)) return false;
     const before = report.groups.find((other) => other.id === id);
     if (before?.days.some((day) => own.has(day.date))) return false;
     const last = before && before.lastSeen > mark.to ? before.lastSeen : mark.to;
@@ -776,6 +787,7 @@ function canMoveTo(id: string, row: BotGroup | BotCrowd): boolean {
 
 /** An answer that is about some visits of another row now, on each day. */
 interface Moved { answer: BotCorrection; visits: ReadonlyMap<string, number> }
+interface Later { answer: BotCorrection; visits: number }
 
 /** The answers whose visits left the row they were given for, by the row that has
  * them now. On each day no more can have moved than that row has lost, and none into
@@ -806,6 +818,17 @@ function movedInto(report: BotReport, corrections: readonly BotCorrection[], giv
     }
   }
   return into;
+}
+
+/** The visits of a whole screen that came after somebody called one of its systems
+ * real people, by day, with that answer. `own` is a newer word about the row. */
+function laterOf(item: BotGroup | BotCrowd, own: BotCorrection | undefined, corrections: readonly BotCorrection[]): Map<string, Later> {
+  const about = inOrder(item, corrections.filter((answer) => answer.verdict === 'people' && answer.mark && isJoined(answer.id, item.id) &&
+    !stoodBeside(answer.mark, item.id) && (own === undefined || timeOf(own) < timeOf(answer))));
+  return new Map(lookOf(item).flatMap(({ date, visits }): [string, Later][] => {
+    const answer = about.find(({ mark }) => mark && date > mark.to);
+    return answer ? [[date, { answer, visits }]] : [];
+  }));
 }
 
 /** What the answers that moved into a row say there. An answer about the row itself
@@ -893,6 +916,8 @@ export function applyBotCorrections(report: BotReport, corrections: readonly Bot
     const { people, earlier } = saidEarlier(item, own, into.get(item.id) ?? []);
     // A bot that Notice names itself needs no answer to go on.
     const out = own && (own.verdict === 'people' || item.verdict !== 'bot') ? openIn(item, answers) : new Map<string, number>();
+    const later = laterOf(item, own, corrections);
+    if (own?.verdict === 'bot') for (const [date, { visits }] of later) out.set(date, visits);
     const isUsed = own !== undefined && ((own.verdict === 'people' && people.size > 0) || lookOf(item).some(({ date, visits }) => (out.get(date) ?? 0) < visits));
     // Visits that came from another row, with an answer of their own, are not open.
     const open = new Map([...out].map(([date, visits]): [string, number] => [date, visits - (people.get(date) ?? 0)]).filter(([, visits]) => visits > 0));
@@ -901,32 +926,46 @@ export function applyBotCorrections(report: BotReport, corrections: readonly Bot
     const isAll = item.days.every((day) => (people.get(day.date) ?? 0) >= ('visits' in day ? day.visits : (day.unclear ?? 0) + (day.notChecked ?? 0)));
     const answer = isUsed ? own : moved && isAll ? moved : undefined;
     const isFew = isUsed && own.verdict === 'bot' && !goesOn(item) && sum([...open.values()]) < LATER.askAgain;
+    // Nobody has answered about the visits of these days, and Notice calls them a bot.
+    const late = new Map(answer || item.verdict !== 'bot' ? [] : [...later].map(([date, one]): [string, Later] => [date, { ...one, visits: one.visits - (people.get(date) ?? 0) }]).filter(([, { visits }]) => visits > 0));
+    for (const { answer: { id }, visits } of late.values()) {
+      let told = earlier.find((one) => one.id === id && one.verdict === 'people');
+      if (!told) earlier.push(told = { id, verdict: 'people', visits: 0 });
+      told.later = (told.later ?? 0) + visits;
+    }
     // What the row itself says needs no second sentence.
     const others = earlier.filter(({ verdict }) => verdict !== answer?.verdict);
     return {
       own, answer, open: isUsed ? open : new Map<string, number>(), people: answer?.verdict === 'people' ? new Map<string, number>() : people,
+      late: new Map([...late].map(([date, { visits }]) => [date, visits])), isShared: people.size > 0 || later.size > 0,
       more: {
-        ...(own && !isFew && (isUsed || !answer) ? outdatedBy(open, own.verdict) : {}),
+        ...(own && !isFew && late.size === 0 && (isUsed || !answer) ? outdatedBy(open, own.verdict) : {}),
         ...(others.length > 0 ? { earlierAnswers: others } : {}),
       },
     };
   };
   const groups = report.groups.map((group): BotGroup => {
-    const { answer, open, people, more } = wordOn(group);
-    if (!answer && people.size === 0) return { ...group, ...more };
+    const { answer, open, people, late, isShared, more } = wordOn(group);
+    if (!answer && people.size === 0 && late.size === 0) return { ...group, ...more };
     const verdict = answer?.verdict ?? group.verdict;
     if (answer) wanted.set(group.id, answer.verdict);
     const groupDays = group.days.map((day): BotGroupDay => {
       const { notChecked = 0, ...rest } = day;
       const called = people.get(day.date) ?? 0;
-      const left = answer ? open.get(day.date) ?? 0 : Math.min(day.unclear + notChecked, day.visits - called);
+      const left = answer ? open.get(day.date) ?? 0 : late.get(day.date) ?? Math.min(day.unclear + notChecked, day.visits - called);
       const unchecked = Math.min(notChecked, left);
       const after = { ...rest, unclear: left - unchecked, ...(unchecked > 0 ? { notChecked: unchecked } : {}), ...(called > 0 ? { calledPeople: called } : {}) };
       move(day.date, partsOf(group.verdict, day), partsOf(verdict, after), group.kind === 'page-crawl');
       return after;
     });
-    const isMixed = verdict === 'bot' && people.size > 0;
-    const row = { ...group, ...more, days: groupDays, direct: directBy([open, people], group.direct), ...(isMixed ? { fix: NO_FIX_BESIDE_PEOPLE } : {}) };
+    const isMixed = verdict === 'bot' && isShared;
+    const row = { ...group, ...more, days: groupDays, direct: directBy([open, people, late], group.direct), ...(isMixed ? { fix: NO_FIX_BESIDE_PEOPLE } : {}) };
+    if (!answer && late.size > 0 && !groupDays.some((day) => certain(day) > 0)) {
+      return {
+        ...row, direct: directBy([people], group.direct), verdict: 'unclear', certainty: null, leaning: 'bot',
+        why: `${group.why} ${CAN_BE_PEOPLE}`, couldBeBot: group.why, couldBePeople: CAN_BE_PEOPLE,
+      };
+    }
     if (!answer) return { ...row, certainty: group.certainty && 'medium' };
     return {
       ...row, verdict, certainty: null, leaning: null, corrected: { from: group.verdict },

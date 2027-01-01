@@ -641,6 +641,12 @@ Windows and not on a Mac.
     - "People" still decides these visits. They are `calledPeople` in the days of the
       group, and the days count them as people. The rest of the group keeps Notice's
       verdict. A bot with such visits has at most the certainty `medium` and no rule.
+      After an answer about one system of a screen, the row of all its systems can
+      have visits of the same people on later days, and the report has no number per
+      system and day. So where Notice calls that row a bot, all its visits after the
+      last day of the answer are `unclear` until a person answers about the row.
+      `later` in `earlierAnswers` is their number. When nothing else of the row is a
+      bot, its verdict is `unclear` and leans to a bot.
     - "Bot" decides none of them, because the person never saw the rest of the row.
       The page names the answer and asks about the whole row.
     Fewer than 20 visits from a row without a device are not followed, except for
