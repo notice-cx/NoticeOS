@@ -82,7 +82,7 @@ export function dayList(dates: readonly string[]): string {
 export function gapSentence({ missing, cut, counting }: BotDayGaps): string {
   return [
     missing.length > 0 ? `Notice has no report for ${dayList(missing)}.` : null,
-    cut.length > 0 ? `${dayList(cut)} ${cut.length === 1 ? "is" : "are"} left out: Google Analytics cut ${cut.length === 1 ? "that report" : "those reports"} short.` : null,
+    cut.length > 0 ? `${dayList(cut)} ${cut.length === 1 ? "is" : "are"} left out: Google Analytics does not list every visit of ${cut.length === 1 ? "that day" : "those days"} by device.` : null,
     counting.length > 0 ? `Google Analytics is still counting ${dayList(counting)}.` : null,
   ].filter(Boolean).join(" ");
 }
@@ -106,11 +106,13 @@ const LARGE_ODD_SHARE = 0.2;
 
 const isLargePart = (odd: number, visits: number): boolean => visits >= BOT_MIN_VISITS_FOR_SHARE && odd >= visits * LARGE_ODD_SHARE;
 
+export const manyAreOdd = ({ unclear, visits }: BotParts): boolean => isLargePart(unclear, visits);
+
 /** Whether so many visits are odd that the answer has to open with them. Not
  * beside more likely bots than that: then the bots are the news. */
 export function oddIsLarge({ state, parts }: BotAnswer): boolean {
   return (state === "none" || state === "bots") && parts !== null
-    && parts.unclear > parts.bots && isLargePart(parts.unclear, parts.visits);
+    && parts.unclear > parts.bots && manyAreOdd(parts);
 }
 
 /** The one sentence. "No bots found" would be good news, which visits that
@@ -258,8 +260,18 @@ export function whereItWent(pages: BotGroupPages): string {
   return pages.basis === "unknown" ? "Pages not known" : firstSentence(pages.text).replace(/\.$/, "");
 }
 
-export function leaningWord(leaning: BotLeaning): string {
-  return leaning === "bot" ? "Maybe a bot" : leaning === "people" ? "Maybe people" : "Unclear";
+/** What stands beside "Unclear": a hint, which is often wrong, and no verdict. */
+export function leaningHint(leaning: BotLeaning): string | null {
+  return leaning === "bot" ? "maybe a bot" : leaning === "people" ? "maybe people" : null;
+}
+
+/** Both sides of a group that Notice cannot tell. The detection states what is
+ * odd first, and then how people could be the reason. Null where its second part
+ * is not about people. */
+export function bothSides({ verdict, why }: Pick<BotGroup, "verdict" | "why">): { bot: string; people: string } | null {
+  const bot = firstSentence(why);
+  const people = why.slice(bot.length).trim().replace(/^But /, "");
+  return verdict === "unclear" && /\bpeople\b/i.test(people) ? { bot, people: capital(people) } : null;
 }
 
 /** The first day of the unbroken run up to the newest one that Google Analytics

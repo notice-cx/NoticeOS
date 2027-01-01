@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { applyBotCorrections, type BotDay, type BotGroup, type BotReport } from "@noticeos/contract/bot-detector";
-import { botCorrections, botDecisionKey } from "@noticeos/contract/bot-corrections";
+import { botCorrections, botDecisionKey, botMarkNote } from "@noticeos/contract/bot-corrections";
 import { planBotAlerts } from "@noticeos/contract/bot-alert";
-import { botAnswer, readBotAnswer, readBotDays, readBotReport, type BotAnswer, type BotShareDay } from "../shared/bot-detector";
+import { botAnswer, isAway, partsSince, readBotAnswer, readBotDays, readBotReport, type BotAnswer, type BotShareDay } from "../shared/bot-detector";
 import { translateAlert } from "../shared/alert-language";
 import type { AssetDecision, HandoffTask } from "../shared/asset-detail";
 import type { AnnotationItem } from "../shared/annotations";
@@ -10,7 +10,7 @@ import { placeCallouts } from "@/components/surface/HeroChart";
 import { botFixHandoff, botFixText, coversPart, isFixable, mayGetRule, noRuleReason, type FixableBot } from "@/lib/bot-fix-task";
 import { taskHandoffPrefill } from "@/lib/task-handoff";
 import {
-  answerDays, answerSentence, answerShares, botHeadline, botsApart, burstSentence, dayList, floorPercent, gapSentence, knownByDay, oddIsLarge, partPercents,
+  answerDays, answerSentence, answerShares, bothSides, botHeadline, botsApart, burstSentence, dayList, floorPercent, gapSentence, knownByDay, oddIsLarge, partPercents,
   peopleOnlyPath, shareSentence, whenItCame, withoutBots,
 } from "@/routes/asset-detail/bot-figures";
 import { botFixes } from "@/routes/asset-detail/bot-fixes";
@@ -38,8 +38,8 @@ describe("the site's current answer", () => {
 
   it("starts after a large bot left, and names it, so a gone bot is not the headline", () => {
     const left = report({ crowds: [], visitors: [
-      { ...exampleVisitors(END, 1400)[1]!, visits: (date) => (date < "2026-06-24" ? 400 : 0) },
-      { ...exampleVisitors(END, 1400)[2]!, visits: () => 60 },
+      { ...exampleVisitors(END, 1400)[1]!, visits: (date) => (date < "2026-06-24" ? 900 : 0) },
+      { ...exampleVisitors(END, 1400)[0]!, visits: (date) => (date === "2026-06-10" ? 800 : 60), page: (index, date) => `/recipes/${date}-${index}` },
     ] });
     const answer = botAnswer(left);
     const { id, name } = byScreen(left, "375x812");
@@ -70,17 +70,36 @@ describe("the site's current answer", () => {
     const whole = botAnswer(site).parts!;
     const answer = botAnswer(cut);
     expect(answer.gaps.cut).toEqual([day.date]);
-    expect(gapSentence(answer.gaps)).toContain("Jun 29 is left out: Google Analytics cut that report short.");
+    expect(gapSentence(answer.gaps)).toContain("Jun 29 is left out: Google Analytics does not list every visit of that day by device.");
     expect(answer.parts!.visits).toBe(whole.visits - day.visits);
     expect(answer.shares.find((share) => share.date === day.date)!.share).toBeNull();
   });
 
   it("still says that bots were found when their days can be part of no share", () => {
-    const only = report({ crowds: [], visitors: exampleVisitors(END, 1400).slice(0, 1).map((visitor) => ({ ...visitor, visits: (date) => (date > "2026-07-01" ? 300 : 0) })) });
+    const only = report({ crowds: [], visitors: exampleVisitors(END, 1400).slice(0, 1).map((visitor) => ({ ...visitor, visits: (date) => (date > "2026-07-01" ? 800 : 0) })) });
     for (const day of only.days.slice(-3)) day.truncated = true;
     const answer = botAnswer(only);
-    expect([answer.state, answer.parts!.bots, botsApart(answer)]).toEqual(["bots", 0, 900]);
-    expect(botHeadline(answer)).toBe("At least 900 visits look automated");
+    expect([answer.state, answer.parts!.bots, botsApart(answer)]).toEqual(["bots", 0, 2400]);
+    expect(botHeadline(answer)).toBe("At least 2,400 visits look automated");
+  });
+
+  it("tells a bot that stopped coming from one that still comes, by finished days only", () => {
+    const until = (last: string) => {
+      const from = report({ crowds: [], visitors: [
+        { ...exampleVisitors(END, 1400)[0]!, visits: (date) => (date > "2026-06-20" && date <= last ? 800 : 0) },
+        { ...exampleVisitors(END, 1400)[3]!, visits: () => 500 },
+      ] });
+      return [from, byScreen(from, "1366x1366")] as const;
+    };
+    // Jun 28 to Jul 1 are finished, and Jul 2 to Jul 4 are still counting.
+    const [stopped, bot] = until("2026-06-27");
+    expect([bot.status.state, isAway(stopped, bot)]).toEqual(["quiet", true]);
+    expect(partsSince(stopped, bot)).toMatchObject({ from: "2026-06-28", to: END, days: 7, bots: 0, unclear: 3500 });
+    const [paused, recent] = until("2026-06-29");
+    expect([isAway(paused, recent), partsSince(paused, recent)]).toEqual([false, null]);
+    // The detection's own word for it stays: a bot that is gone is not only away.
+    const [left, gone] = until("2026-06-25");
+    expect([gone.status.state, isAway(left, gone)]).toEqual(["gone", false]);
   });
 
   it("is not known yet while no day is whole and finished, and names each day for what it is", () => {
@@ -164,6 +183,17 @@ describe("a person's corrections", () => {
     const after = readBotAnswer(site, [decision(crowd.id, "marked"), decision(burst.id, "dismissed")])!;
     expect(burstSentence(after)).toMatch(/^Jun 15 to Jun 17: [\d,]+ more visits than usual, marked as a bot\.$/);
     expect(after.burst!.ref).toBe(crowd.id);
+  });
+
+  it("counts visits that a later answer does not cover as unclear, and not as the person's answer", () => {
+    const daily = byScreen(site, "1280x1200");
+    const note = botMarkNote({ from: daily.firstSeen, to: "2026-06-20", busiest: 60, engaged: 0.9, version: null, spread: null });
+    const after = applyBotCorrections(site, botCorrections([{ ...decision(daily.id, "dismissed"), note }]));
+    const group = byScreen(after, "1280x1200");
+    expect([group.verdict, group.outdatedCorrection!.from]).toEqual(["people", "2026-06-21"]);
+    const unclear = (from: BotReport, date: string) => from.days.find((day) => day.date === date)!.unclear!;
+    expect(unclear(after, "2026-06-22")).toBe(unclear(site, "2026-06-22"));
+    expect(unclear(after, "2026-06-19")).toBeLessThan(unclear(site, "2026-06-19"));
   });
 
   it("holds for the next day's report, because the group keeps its id", () => {
@@ -252,6 +282,17 @@ describe("rounding and words", () => {
     expect(oddIsLarge(of(60, 0, 30))).toBe(false);
   });
 
+  it("gives an unclear group both sides, in the detection's words", () => {
+    const sides = site.groups.filter((group) => group.verdict === "unclear").map((group) => [group.leaning, bothSides(group)] as const);
+    for (const [leaning, both] of sides) if (leaning === "bot") expect(both!.people).toMatch(/people/i);
+    expect(bothSides(byScreen(site, "1280x1200"))).toEqual({
+      bot: "One rare screen came with 16 browser versions, and almost nobody stayed to read.", people: "People can have such a device too.",
+    });
+    // No second side to name, and a verdict that is not open.
+    expect(bothSides(byScreen(site, "414x896"))).toBeNull();
+    expect(bothSides(burst)).toBeNull();
+  });
+
   it("tells a burst from a daily visitor", () => {
     expect(whenItCame(burst, "2026-06-07", END, 28)).toMatch(/^[\d,]+ on Jun 29, \d+ on all other days$/);
     const daily = byScreen(site, "1280x1200");
@@ -304,16 +345,16 @@ describe("the fix task", () => {
     expect([counting.certainty, isFixable(counting), mayGetRule(counting)]).toEqual(["medium", false, true]);
     // The same visits once the day is finished.
     expect(isFixable(only("2026-06-30"))).toBe(true);
-    // People use this device, which no finished day changes.
-    const shared = byScreen(site, "1280x1200");
-    expect([shared.provisionalDates.length > 0, isFixable(shared), mayGetRule(shared)]).toEqual([true, false, false]);
+    // People can have this screen, which no finished day changes.
+    const shared = report({ crowds: [], visitors: [{ ...exampleVisitors(END, 1400)[0]!, screen: "900x900", visits: (date) => (date > "2026-06-28" ? 900 : 0) }] }).groups[0]!;
+    expect([shared.verdict, shared.provisionalDates.length > 0, isFixable(shared), mayGetRule(shared)]).toEqual(["bot", true, false, false]);
   });
 
   it("says so when the rule keeps out only a part of the bot", () => {
     const phone = byScreen(site, "375x812") as FixableBot;
     expect([coversPart(phone), coversPart(fixable)]).toEqual([true, false]);
     expect(botFixHandoff(phone, { id: "meadow.example", name: "Meadow Board" }).summary)
-      .toMatch(/^Stop Meadow Board from sending a part of one bot's visits to Google Analytics: 140 of 552\./);
+      .toContain(`Stop Meadow Board from sending a part of one bot's visits to Google Analytics: ${phone.fix.catches} of ${phone.visits.toLocaleString("en-US")}.`);
   });
 });
 

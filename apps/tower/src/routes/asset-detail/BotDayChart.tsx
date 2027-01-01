@@ -44,7 +44,9 @@ export function DayChart({ report, split, from, to, fixes, site }: {
   const notesByDate = { ...missing, ...Object.fromEntries(days.map((day) => [day.date, [
     ...inRange.filter((note) => note.date <= day.date && note.to >= day.date).map((note) => note.text),
     ...(day.basis === "pages" ? ["Google Analytics gave no device details for this day."] : []),
-    ...(day.truncated ? ["Google Analytics cut this day's report, so there were more visits than this."] : []),
+    ...(day.truncated ? [day.missingVisits
+      ? `Google Analytics' report about pages has ${formatInt(day.missingVisits)} more visits for this day than its report about devices.`
+      : "Google Analytics cut this day's report, so there were more visits than this."] : []),
     ...(early.includes(day) ? ["Google Analytics was still counting this day when Notice read it."] : []),
   ].join(" ")]).filter(([, text]) => text)) };
   // The largest burst and the largest crowd, the two days that could be mistaken

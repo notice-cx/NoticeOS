@@ -3,7 +3,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { applyBotCorrections, summarizeBotReport, type BotCrowd, type BotGroup, type BotReport, type BotVerdict } from "@noticeos/contract/bot-detector";
 import { botCorrections, botDecisionKey } from "@noticeos/contract/bot-corrections";
 import type { AssetDetailFor } from "@shared/asset-detail-views";
-import { botAnswer, botPageDays } from "@shared/bot-detector";
+import { botAnswer, botPageDays, isAway, partsSince } from "@shared/bot-detector";
 import { shiftLabel } from "@shared/surface";
 import { HandoffTaskBadge } from "@/components/HandoffTaskBadge";
 import { TaskComposer } from "@/components/TaskComposer";
@@ -11,15 +11,17 @@ import { Button } from "@/components/ui/button";
 import { useDecisionWriters } from "@/hooks/useDecisionWriters";
 import { useFindingDecisions } from "@/hooks/useFindingDecisions";
 import { useCanEditWorkspace } from "@/lib/browser-context";
-import { botFixHandoff, coversPart, isFixable, type FixableBot } from "@/lib/bot-fix-task";
+import { botFixHandoff, coversPart, isFixable, mayGetRule, type FixableBot } from "@/lib/bot-fix-task";
 import { formatInt, formatSeriesDate } from "@/lib/format";
 import { findingEvidenceUrl, taskHandoffPrefill } from "@/lib/task-handoff";
 import { cn } from "@/lib/utils";
-import { AnswerText, Figures, MainAction, UNSURE_ID } from "./BotAnswer";
+import { AnswerText, Figures } from "./BotAnswer";
 import { DayChart } from "./BotDayChart";
 import { BotFixSheet } from "./BotFixSheet";
+import { MainAction, UNSURE_ID } from "./BotMainAction";
 import { PART, ShareStrip } from "./BotMarks";
-import { BotSection, CrowdRow, GroupRow, RowHeadings, RowList, type Answering } from "./BotRows";
+import type { Answering } from "./BotReply";
+import { BotSection, CrowdRow, GroupRow, RowHeadings, RowList } from "./BotRows";
 import { answerDays, answerRange, answerShares, botHeadline, botsApart, countVisits, dayRange, knownByDay, peopleOnlyPath } from "./bot-figures";
 import { botFixes, type BotFixed } from "./bot-fixes";
 import { useAssetTabPath } from "./AssetTabs";
@@ -31,6 +33,8 @@ const sum = (values: readonly number[]): number => values.reduce((total, value) 
 type Listed = BotCrowd | (BotGroup & { visitsInRange: number });
 const visitsOf = (item: Listed): number => ("visitsInRange" in item ? item.visitsInRange : item.visits);
 const nameOf = (item: Listed): string => ("title" in item ? item.title : item.name);
+/** The id under which the person's answer about it is stored. */
+const answerId = (item: Listed): string => ("answeredAs" in item && item.answeredAs) || item.id;
 const bySize = (a: Listed, b: Listed): number => visitsOf(b) - visitsOf(a);
 
 /**
@@ -87,23 +91,29 @@ function Reading({ data, saved, analyzedAt }: { data: AssetDetailFor<"bot-detect
   // Where an answered row stood. It stays there until the page is opened again,
   // so Undo is where the person looks. Everything else follows the answer.
   const [placed, setPlaced] = useState<Record<string, BotVerdict>>({});
-  const standing = (item: Listed): BotVerdict => placed[item.id] ?? item.verdict;
+  // An answered busy time takes the name it was answered under, and gives it
+  // back with the answer. Its row is the same one.
+  const rows = useMemo(() => new Map(report.crowds.map((crowd, index) => [crowd.id, saved.crowds[index]?.id ?? crowd.id])), [report, saved]);
+  const rowId = (item: Listed): string => rows.get(item.id) ?? item.id;
+  const standing = (item: Listed): BotVerdict => placed[rowId(item)] ?? item.verdict;
   // What was answered before the page was opened is always in view, so the
   // person can find the answer and take it back.
-  const [answeredBefore] = useState(() => new Set(botCorrections(data.decisions).map((correction) => correction.id)));
-  const always = (item: Listed): boolean => answeredBefore.has(item.id);
+  const [answeredBefore] = useState(() => new Set([...report.groups, ...report.crowds]
+    .filter((item) => item.corrected ?? item.outdatedCorrection).map((item) => rows.get(item.id) ?? item.id)));
+  const always = (item: Listed): boolean => answeredBefore.has(rowId(item));
   const growth = peopleOnlyPath(useAssetTabPath()(asset.id, "growth"));
 
   const window = botPageDays(report);
   const answering = (item: Listed): Answering => {
-    const key = botDecisionKey(item.id);
+    const key = botDecisionKey(answerId(item));
     const stored = data.decisions.find((decision) => decision.kind === "finding" && decision.key === key);
     return {
       given: decisions.decisionOf(key),
       on: stored ? chartDay(stored.updatedAt, osTimeZone) : null,
       answer: canEdit ? (next) => {
-        setPlaced((before) => ({ [item.id]: item.verdict, ...before }));
-        decisions.decide(key, next);
+        setPlaced((before) => ({ [rowId(item)]: item.verdict, ...before }));
+        // A new answer belongs to the visits as they are named now.
+        decisions.decide(next === null ? key : botDecisionKey(item.id), next);
       } : undefined,
     };
   };
@@ -147,13 +157,21 @@ function Reading({ data, saved, analyzedAt }: { data: AssetDetailFor<"bot-detect
   const named = (group: BotGroup): boolean => knownByDay(group, answer) !== null;
   const stillBots = current.groups.filter((group) => group.verdict === "bot")
     .sort((a, b) => Number(named(b)) - Number(named(a)) || b.visitsInRange - a.visitsInRange);
-  const waiting = stillBots.filter((group) => !quiet(group) && !taskOf(group));
+  const needed = stillBots.filter((group) => !quiet(group) && !taskOf(group));
+  // A bot that has not come for several days is no reason to start a fix now.
+  const waiting = needed.filter((group) => !isAway(report, group));
   const fixable = waiting.find(canFix);
   const next = waiting.find(named) ?? fixable ?? waiting[0] ?? null;
   const worked = stillBots.find((bot) => taskOf(bot));
   const finished = stillBots.find(quiet);
+  const notComing = needed.filter((group) => isAway(report, group));
+  const away = next || worked ? notComing.find(named) : notComing[0];
   const unanswered = unsure.filter((item) => item.verdict === "unclear").sort(bySize);
   const [odd] = unanswered;
+  const small = report.groupsNotListed.groups;
+  // The action already names the days that its fix waits for.
+  const said = next && mayGetRule(next) ? next.provisionalDates : [];
+  const counting = answer.gaps.counting.every((date) => said.includes(date)) ? [] : answer.gaps.counting;
 
   const row = (item: Listed, range = { from, to }) => ("visitsInRange" in item ? (
     <GroupRow key={item.id} group={item} from={range.from} to={range.to} reportDays={report.days.filter((day) =>
@@ -169,10 +187,11 @@ function Reading({ data, saved, analyzedAt }: { data: AssetDetailFor<"bot-detect
       <Opening
         eyebrow={answerDays(answer) ?? "Google Analytics visits"}
         title={botHeadline(answer)}
-        text={<AnswerText answer={answer} visits={listed.visits} />}
+        text={<AnswerText answer={{ ...answer, gaps: { ...answer.gaps, counting } }} visits={listed.visits} />}
         aside={answer.state === "bots" ? <ShareStrip shares={answerShares(answer)} className="self-end" /> : undefined}
         action={<MainAction answer={answer} product={asset.displayName} next={next} working={worked ? { bot: worked, task: taskOf(worked) } : null}
-          finished={finished ? { bot: finished, fixedOn: fixedOf(finished)?.on ?? null } : null}
+          away={away ? { bot: away, since: partsSince(report, away) } : null}
+          finished={finished ? { bot: finished, fixedOn: fixedOf(finished)?.on ?? null, since: partsSince(report, finished) } : null}
           busyTime={listed.crowds.filter((crowd) => crowd.verdict === "bot").sort(bySize)[0]?.title ?? null}
           bots={stillBots.length} smallerFix={next && fixable && next !== fixable ? fixable : null} canAnswer={canEdit} peopleOnly={growth}
           unsure={odd ? { groups: unanswered.length, largest: { name: nameOf(odd), visits: visitsOf(odd) } } : null}
@@ -203,11 +222,6 @@ function Reading({ data, saved, analyzedAt }: { data: AssetDetailFor<"bot-detect
             <RowHeadings />
             <RowList items={bots} first={3} always={always} row={(item) => row(item)} rest={more("smaller bots")} />
           </div>
-          {report.groupsNotListed.groups > 0 ? (
-            <p className="m-0 text-xs text-muted-foreground">
-              {formatInt(report.groupsNotListed.groups)} more {report.groupsNotListed.groups === 1 ? "group is" : "groups are"} too small to list, with {countVisits(report.groupsNotListed.visits)}{report.groupsNotListed.groups === 1 ? "" : " together"}. The numbers above include {report.groupsNotListed.groups === 1 ? "it" : "them"}.
-            </p>
-          ) : null}
         </BotSection>
       ) : null}
 
@@ -218,7 +232,7 @@ function Reading({ data, saved, analyzedAt }: { data: AssetDetailFor<"bot-detect
       ) : null}
 
       {unsure.length > 0 ? (
-        <BotSection title={PART.unclear.name} id={UNSURE_ID}>
+        <BotSection title={PART.unclear.name} id={UNSURE_ID} caption={unsure.every((item) => item.verdict === "unclear") ? "None of these visits is counted as a bot" : undefined}>
           <RowList items={unsure} first={2} always={always} row={(item) => row(item)} rest={more("more")} />
         </BotSection>
       ) : null}
@@ -235,6 +249,7 @@ function Reading({ data, saved, analyzedAt }: { data: AssetDetailFor<"bot-detect
             <li>The numbers at the top start on {formatSeriesDate(shiftLabel(answer.left.lastSeen, 1))}. The bot "<bdi>{answer.left.name}</bdi>" was last seen the day before, and with its visits in they would describe the past.</li>
           ) : null}
           <li>The visits come from Google Analytics' report about devices. That report counts more visits than the daily total on Growth, so the two do not have to match.</li>
+          {small > 0 ? <li>{formatInt(small)} more {small === 1 ? "group is" : "groups are"} too small to list, with {countVisits(report.groupsNotListed.visits)}{small === 1 ? "" : " together"}. The numbers at the top include {small === 1 ? "it" : "them"}.</li> : null}
           {report.missing.length > 0 ? (
             <li>
               {report.window ? `In all the days Notice read, ${dayRange(report.window.start, report.window.end)}:` : "In all the days Notice read:"}
@@ -265,13 +280,10 @@ const RESULT = {
 
 function FixedRow({ fix, action }: { fix: BotFixed; action?: ReactNode }) {
   const { result, task, group } = fix;
-  // The bot's own row says when its days of absence are too few, and a result
-  // that says more would contradict it.
-  const state = result.state === "gone" && group?.status.state === "quiet" ? "too-early" : result.state;
+  const { state } = result;
   const { Icon, word, tone } = RESULT[state];
-  const text = state !== result.state ? `${result.text} ${group?.status.text}`
-    : state === "still-here" && group && coversPart(group)
-      ? `${result.text} The rule covers ${formatInt(group.fix.catches)} of its ${countVisits(group.visits)}, so the others still come.` : result.text;
+  const text = state === "still-here" && group && coversPart(group)
+    ? `${result.text} The rule covers ${formatInt(group.fix.catches)} of its ${countVisits(group.visits)}, so the others still come.` : result.text;
   const day = formatSeriesDate(fix.on);
   const side = (name: string, part: NonNullable<typeof result.before>) =>
     `${name}, ${dayRange(part.from, part.to)}: ${countVisits(part.visits)} in ${part.days} ${part.days === 1 ? "day" : "days"}`;

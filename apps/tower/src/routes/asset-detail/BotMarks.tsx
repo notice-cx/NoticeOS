@@ -40,17 +40,21 @@ export function SplitBar({ parts, className }: { parts: BotParts; className?: st
 
 const STEPS: Record<BotCertainty, number> = { high: 3, medium: 2 };
 
-/** How sure Notice is: three steps and always the word. */
-export function Certainty({ level, word }: { level: BotCertainty | null; word?: string }) {
+/** How sure Notice is: three steps and always the word. Without a level it is
+ * unclear, and which way that leans stays a quiet hint. */
+export function Certainty({ level, hint }: { level: BotCertainty | null; hint?: string | null }) {
   const steps = level ? STEPS[level] : 0;
   return (
-    <span className="inline-flex items-center gap-2 whitespace-nowrap text-xs font-medium text-foreground" data-certainty={level ?? "none"}>
-      <span aria-hidden className="flex h-3 items-end gap-0.5">
+    <span className="inline-flex items-start gap-2 text-xs font-medium text-foreground" data-certainty={level ?? "none"}>
+      <span aria-hidden className="flex h-3 shrink-0 items-end gap-0.5">
         {[1, 2, 3].map((step) => (
           <span key={step} className={cn("w-1 rounded-xs", step <= steps ? "bg-foreground" : "bg-muted-foreground/30")} style={{ height: `${step * 0.25}rem` }} />
         ))}
       </span>
-      <span><span className="sr-only">How sure: </span>{word ?? (level ? CERTAINTY_WORD[level] : "Unclear")}</span>
+      <span>
+        <span className="sr-only">How sure: </span>{level ? CERTAINTY_WORD[level] : "Unclear"}
+        {hint ? <>, <span className="whitespace-nowrap font-normal text-muted-foreground">{hint}</span></> : null}
+      </span>
     </span>
   );
 }

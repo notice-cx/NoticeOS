@@ -28,16 +28,10 @@ export function noRuleReason(group: BotGroup): string {
     : "Notice offers no rule: this visitor sends a device name that is not in the usual form, so a rule could not name it exactly.";
 }
 
-/** The detection's reason while it is not sure enough, and the only one of its
- * reasons that a finished day can take away. */
-const NOT_SURE_ENOUGH = /very sure/;
-
-/** Whether a rule can still follow: Notice is not sure enough yet, and Google
- * Analytics has not finished counting some of the bot's days. */
-export function mayGetRule(group: BotGroup): boolean {
-  return group.verdict === "bot" && !group.corrected && group.fix.conditions === null
-    && group.provisionalDates.length > 0 && NOT_SURE_ENOUGH.test(group.fix.text);
-}
+/** Whether only the days that Google Analytics is still counting keep the
+ * detection from offering a rule. */
+export const mayGetRule = (group: BotGroup): boolean =>
+  group.verdict === "bot" && group.fix.ruleCanFollow && group.provisionalDates.length > 0;
 
 /** Whether the rule matches only a part of the bot's visits. The detection says
  * so in the rule's text from one visit in ten. */
@@ -91,6 +85,8 @@ export function botFixHandoff(group: FixableBot, site: { id: string; name: strin
     ...fixConditions(fix.conditions).map(({ label, values }) => `- ${label} is ${oneOf(values)}`),
     "",
     "Google Analytics takes the screen resolution from `screen.width` and `screen.height`. Do not add the browser version to the rule: people's browsers can report the same one.",
+    "",
+    "Many browsers name another one in `navigator.userAgent`: Edge and Opera also say Chrome, and Chrome also says Safari. Match only the browser that Google Analytics would report.",
     "",
     `The rule matches ${formatInt(fix.catches)} of this bot's ${formatInt(group.visits)} visits from ${formatCalendarRange(group.firstSeen, group.lastSeen)}.`,
     "",

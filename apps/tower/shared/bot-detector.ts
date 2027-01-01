@@ -23,7 +23,8 @@ export const BOT_PAGE_DAYS = 28;
 /** A bot that left takes the answer with it when it made at least this part of
  * the likely bot visits: with it in the figures, they describe the past. */
 const LARGE_BOT_SHARE = 0.25;
-/** Days needed after it left before they can answer alone. */
+/** Days needed after a bot was last seen before they can answer alone, or before
+ * the page says first that it has not come. */
 const MIN_DAYS_SINCE = 3;
 
 /** The saved report, or null when the newest analysis has none this page can
@@ -63,7 +64,7 @@ export interface BotParts {
 export interface BotDayGaps {
   /** No report at all. */
   missing: string[];
-  /** GA4 cut the report, so there were more visits than it says. */
+  /** There were more visits than GA4's report about devices lists. */
   cut: string[];
   /** GA4 was still counting when the report was read. */
   counting: string[];
@@ -72,7 +73,7 @@ export interface BotDayGaps {
 export interface BotShareDay {
   date: string;
   /** Likely bots among the day's visits. Null: no device data that day, or a
-   * report that GA4 cut. */
+   * report that does not list every visit. */
   share: number | null;
   visits: number;
   /** Those Notice cannot tell although it has their details. */
@@ -181,6 +182,18 @@ export function botDayGaps(report: BotReport, from: string, to: string): BotDayG
   }
   return gaps;
 }
+
+/** The split of the days since a bot was last seen, or null until GA4 has
+ * finished counting several of them. */
+export function partsSince(report: BotReport, { lastSeen }: BotGroup): BotParts | null {
+  const finished = report.days.filter((day) => day.date > lastSeen && hasShare(day) && !day.provisional);
+  return report.window && finished.length >= MIN_DAYS_SINCE ? partsOf(report, shiftLabel(lastSeen, 1), report.window.end) : null;
+}
+
+/** Whether a bot has not come for several days, although the detection cannot
+ * call it gone yet. */
+export const isAway = (report: BotReport, group: BotGroup): boolean =>
+  (group.status.state === "quiet" || group.status.state === "unknown") && partsSince(report, group) !== null;
 
 /** The large bot that left last, when the days since can answer alone. */
 function largeBotThatLeft(report: BotReport, summary: BotSummary): BotGroup | null {

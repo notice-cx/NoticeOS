@@ -173,13 +173,18 @@ export function exampleDays(end: string, count: number, visits: number): Example
 
 const before = (end: string, days: number): string => new Date(Date.parse(`${end}T00:00:00Z`) - days * DAY_MS).toISOString().slice(0, 10);
 
+/** Another page for each visit, in every month of the report. */
+const onePage = (name: string, date: string, index: number): string => `/recipes/${name}-${Math.floor(Date.parse(date) / DAY_MS) % 100}-${index}`;
+
 /** `count` shortened Chrome versions, from `first` up. */
 const shortened = (first: number, count: number): string[] => Array.from({ length: count }, (_, at) => `${first + at}.0.0.0`);
 
 /** The kinds of visitor an example site has besides its usual people: a bot that
- * came in a burst, two that come daily, and two groups nobody can judge. */
+ * came in a burst, one that gave itself away a month ago and still comes daily,
+ * and three groups nobody can judge. */
 export function exampleVisitors(end: string, visits: number): ExampleVisitor[] {
   const burst = before(end, 5);
+  const first = before(end, 30);
   // A few more or fewer each day, and never by chance: a report is the same on
   // every run.
   const about = (share: number, least: number) => (date: string) =>
@@ -188,11 +193,11 @@ export function exampleVisitors(end: string, visits: number): ExampleVisitor[] {
   return [
     { browser: 'Chrome', versions: ['139.0.0.0'], systems: ['Macintosh'], screen: '1366x1366',
       visits: (date) => date === burst ? Math.round(visits * 0.7) : date > before(end, 12) ? 3 : 0,
-      page: (index, date) => date === burst ? `/${['de', 'fr', 'es', 'pt'][index % 4]}/recipes/page-${index}` : `/recipes/${date}-${index}` },
-    { browser: 'Chrome', versions: shortened(118, 5), systems: ['Windows', 'Macintosh', 'Linux', 'Android'], screen: '375x812',
-      visits: (date) => date > before(end, 20) ? phone(date) : 0, page: (index, date) => `/recipes/${date}-${index}` },
+      page: (index, date) => date === burst ? `/${['de', 'fr', 'es', 'pt'][index % 4]}/recipes/page-${index}` : onePage('page', date, index) },
+    { browser: 'Chrome', versions: shortened(118, 5), systems: ['Windows', 'Macintosh', 'Linux', 'iOS'], screen: '375x812',
+      visits: (date) => date === first ? Math.round(visits * 0.6) : date > first ? phone(date) : 0, page: (index, date) => onePage('page', date, index) },
     { browser: 'Chrome', versions: shortened(118, 16), systems: ['Windows'], screen: '1280x1200',
-      visits: about(0.03, 6), page: (index, date) => `/recipes/archive-${date}-${index}` },
+      visits: about(0.03, 6), page: (index, date) => onePage('archive', date, index) },
     { browser: 'Chrome', versions: ['139.0.0.0'], systems: ['Windows'], screen: '1800x1125', visits: about(0.012, 4) },
     { browser: 'Safari', versions: ['18.6'], systems: ['iOS'], screen: '414x896',
       visits: about(0.024, 3), engaged: 0.05, pagesPerVisit: 0.1, seconds: 1 },

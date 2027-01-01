@@ -1,25 +1,13 @@
-import { Bot, ChevronRight, Undo2, UserRound } from "lucide-react";
-import { useId, useState, type MouseEvent, type ReactNode } from "react";
-import { flushSync } from "react-dom";
+import { ChevronRight } from "lucide-react";
+import { useId, useState, type ReactNode } from "react";
 import type { BotCrowd, BotEvidence, BotGroup } from "@noticeos/contract/bot-detector";
-import type { FindingDecision } from "@/hooks/useFindingDecisions";
 import { isFixable, mayGetRule, noRuleReason } from "@/lib/bot-fix-task";
 import { SectionLabel } from "@/components/surface/SectionLabel";
-import { Button } from "@/components/ui/button";
-import { formatInt, formatSeriesDate } from "@/lib/format";
+import { formatInt } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { CERTAINTY_WORD, countVisits, dayList, dayRange, leaningWord, whenItCame, whereItWent } from "./bot-figures";
+import { CERTAINTY_WORD, bothSides, countVisits, dayList, dayRange, leaningHint, whenItCame, whereItWent } from "./bot-figures";
 import { Certainty, DecidedMark } from "./BotMarks";
-
-/** A person's answer about one group or crowd. */
-export interface Answering {
-  /** `marked`: a bot. `dismissed`: real people. */
-  given: FindingDecision | null;
-  /** The day it was saved, once the store has it. */
-  on: string | null;
-  /** Absent for somebody who may read this product and not change it. */
-  answer?: (next: FindingDecision | null) => void;
-}
+import { Reply, type Answering } from "./BotReply";
 
 /** The columns of a wide list; a narrow one stacks them. */
 const COLUMNS = "@3xl:grid @3xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1.15fr)_8rem_6rem_7.5rem] @3xl:gap-x-6";
@@ -105,7 +93,7 @@ function Row({ name, why, when, where, sure, visits, action, children, details, 
               <h3 className="m-0 text-sm font-semibold text-foreground wrap-anywhere">{name}</h3>
               <span aria-hidden className="shrink-0 text-sm font-semibold tabular-nums @3xl:hidden">{visits}</span>
             </div>
-            <p className="m-0 mt-1 text-sm leading-relaxed text-secondary-foreground wrap-anywhere">{why}</p>
+            <div className="mt-1 text-sm leading-relaxed text-secondary-foreground wrap-anywhere">{why}</div>
           </div>
         </div>
         <div className="flex min-w-0 flex-col gap-0.5 text-xs leading-relaxed text-muted-foreground @max-3xl:sm:ps-7.5 max-sm:ps-9.5">
@@ -126,58 +114,16 @@ function Row({ name, why, when, where, sure, visits, action, children, details, 
   );
 }
 
-const ANSWER = {
-  dismissed: { Icon: UserRound, ask: "These are real people", said: "Marked as real people" },
-  marked: { Icon: Bot, ask: "This is a bot", said: "Marked as a bot" },
-} as const;
-
-/** The two answers, or the one that was given with the way back. An answer
- * belongs to what the person saw: once the detection finds that the visits have
- * changed, it no longer applies it, and the person is asked again. */
-function Answer({ name, answering, settled, offer, question, quiet = false }: {
-  name: string;
-  answering: Answering;
-  /** The detection's report follows the answer. */
-  settled: boolean;
-  offer: readonly FindingDecision[];
-  question?: string;
-  /** Beside an action that matters more. */
-  quiet?: boolean;
-}) {
-  const { given, on, answer } = answering;
-  const said = useId();
-  const press = (next: FindingDecision | null) => ({ currentTarget: pressed }: MouseEvent<HTMLButtonElement>) => {
-    const row = pressed.closest("[data-bot-row]");
-    flushSync(() => answer?.(next));
-    // The pressed button gives way to the ones that answer it, and takes the
-    // keyboard's place with it unless they are focused here.
-    if (!pressed.isConnected) (row?.querySelector<HTMLElement>("[data-bot-answer] button") ?? row?.querySelector("button"))?.focus();
-  };
-  if (given && settled) {
-    return (
-      <p role="status" className="m-0 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-secondary-foreground" data-bot-answer="" data-bot-answered={given}>
-        <span id={said}><strong className="font-semibold text-foreground">{ANSWER[given].said}</strong>{on ? ` on ${formatSeriesDate(on)}` : ""}. The numbers on this page follow this answer.</span>
-        {answer ? <Button type="button" variant="outline" size="sm" aria-label={`Undo the answer about ${name}`} aria-describedby={said} onClick={press(null)}><Undo2 aria-hidden />Undo</Button> : null}
-      </p>
-    );
-  }
-  const outdated = given ? (
-    <p className="m-0 w-full max-w-prose text-sm leading-relaxed text-secondary-foreground" data-bot-answer-outdated="">
-      <strong className="font-semibold text-foreground">{ANSWER[given].said}</strong>{on ? ` on ${formatSeriesDate(on)}` : ""}. These visits have changed since, so Notice shows its own answer again.
-    </p>
-  ) : null;
-  if (!answer) return outdated;
+/** The detection's sentence about a group. Where it cannot tell, each side has a
+ * line of its own, so what speaks for a bot never stands alone. */
+function Why({ group }: { group: BotGroup }) {
+  const sides = bothSides(group);
+  if (!sides) return group.why;
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-2" data-bot-answer="">
-      {outdated}
-      {question ? <span className="text-sm text-foreground">{question}</span> : null}
-      <span className="flex flex-wrap gap-2">
-        {offer.map((next) => {
-          const { Icon, ask } = ANSWER[next];
-          return <Button key={next} type="button" variant="outline" size="sm" className={cn(quiet && "bg-transparent font-normal text-secondary-foreground shadow-none")} aria-label={`${ask}: ${name}`} onClick={press(next)}><Icon aria-hidden />{ask}</Button>;
-        })}
-      </span>
-    </div>
+    <dl className="m-0 flex flex-col gap-0.5" data-bot-sides="">
+      <div><dt className="inline text-muted-foreground">Could be a bot:</dt> <dd className="m-0 inline">{sides.bot}</dd></div>
+      <div><dt className="inline text-muted-foreground">Could be people:</dt> <dd className="m-0 inline">{sides.people}</dd></div>
+    </dl>
   );
 }
 
@@ -259,6 +205,9 @@ function Pages({ group }: { group: BotGroup }) {
   const { pages } = group;
   // Only a group that came on its own days has a usual number to compare with.
   const compared = pages.sections.some((part) => part.usual !== null);
+  // Addresses whose private part is left out can read the same.
+  const examples = new Map<string, number>();
+  for (const { page, visits } of pages.examples) examples.set(page, (examples.get(page) ?? 0) + visits);
   return (
     <div>
       <h4 className="m-0 text-sm font-semibold text-foreground">{pages.basis === "concluded" ? "Pages it probably visited" : "Pages it visited"}</h4>
@@ -283,9 +232,9 @@ function Pages({ group }: { group: BotGroup }) {
         </table>
       ) : null}
       <p className="m-0 mt-3 text-xs leading-relaxed text-muted-foreground wrap-anywhere">{pages.text}</p>
-      {pages.examples.length > 0 ? (
+      {examples.size > 0 ? (
         <ul aria-label="Example pages" className="m-0 mt-3 flex list-none flex-col gap-1 p-0 text-xs text-secondary-foreground">
-          {pages.examples.map((example) => <li key={example.page} className="wrap-anywhere"><span dir="auto">{example.page}</span> <span className="text-muted-foreground">· {countVisits(example.visits)}</span></li>)}
+          {[...examples].map(([page, visits]) => <li key={page} className="wrap-anywhere"><span dir="auto">{page}</span> <span className="text-muted-foreground">· {countVisits(visits)}</span></li>)}
         </ul>
       ) : null}
     </div>
@@ -304,7 +253,7 @@ export function GroupRow({ group, from, to, reportDays, visits, answering, actio
 }) {
   const found = group.corrected?.from ?? group.verdict;
   const settled = group.corrected !== undefined;
-  const reply = { name: group.name, answering, settled };
+  const reply = { name: group.name, answering, settled, outdated: group.outdatedCorrection };
   // Notice has said that a likely bot is one, so the row asks only for the
   // correction, and the evidence stands before the other answer. An unclear
   // group asks for both, and so does one whose earlier answer no longer holds.
@@ -313,10 +262,10 @@ export function GroupRow({ group, from, to, reportDays, visits, answering, actio
   return (
     <Row
       name={group.name}
-      why={group.why}
+      why={<Why group={group} />}
       when={whenItCame(group, from, to, reportDays)}
       where={whereItWent(group.pages)}
-      sure={settled ? <DecidedMark /> : <Certainty level={group.certainty} word={group.verdict === "unclear" ? leaningWord(group.leaning) : undefined} />}
+      sure={settled ? <DecidedMark /> : <Certainty level={group.certainty} hint={group.verdict === "unclear" ? leaningHint(group.leaning) : null} />}
       visits={formatInt(visits)}
       action={action}
       detailsLabel="Evidence"
@@ -327,7 +276,7 @@ export function GroupRow({ group, from, to, reportDays, visits, answering, actio
           ) : null}
           <div className="flex min-w-0 flex-col gap-6">
             <Evidence title={title} evidence={group.evidence} missing={group.missing} />
-            {onlyCorrects ? <Answer {...reply} offer={["marked"]} question="Can you confirm it?" /> : null}
+            {onlyCorrects ? <Reply {...reply} offer={["marked"]} question="Can you confirm it?" /> : null}
           </div>
           <div className="flex min-w-0 flex-col gap-6">
             <Pages group={group} />
@@ -336,15 +285,15 @@ export function GroupRow({ group, from, to, reportDays, visits, answering, actio
             {group.verdict !== "bot" ? null : isFixable(group)
               ? <Plain title="The rule that would leave it out" lines={[group.fix.text, group.fix.affected]} />
               : mayGetRule(group)
-                ? <Plain title="A rule can still follow" lines={[`${noRuleReason(group)} Google Analytics is still counting ${dayList(group.provisionalDates)}, and after that Notice checks again.`]} />
-                : <Plain title="Why Notice offers no rule" lines={[noRuleReason(group)]} />}
+                ? <Plain title="A rule can still follow" lines={[noRuleReason(group), group.fix.affected]} />
+                : <Plain title="Why Notice offers no rule" lines={[noRuleReason(group), group.fix.affected]} />}
             <Technical group={group} />
           </div>
         </div>
       }
     >
       {!answering.answer && !answering.given ? null
-        : <Answer {...reply} offer={onlyCorrects ? ["dismissed"] : ["dismissed", "marked"]} quiet={onlyCorrects} />}
+        : <Reply {...reply} offer={onlyCorrects ? ["dismissed"] : ["dismissed", "marked"]} quiet={onlyCorrects} />}
     </Row>
   );
 }
@@ -360,7 +309,7 @@ export function CrowdRow({ crowd, answering }: { crowd: BotCrowd; answering: Ans
       // A busy day's title already names its days.
       when={crowd.kind === "busy-days" ? usual : dayRange(crowd.from, crowd.to)}
       where={crowd.kind === "busy-days" ? undefined : usual}
-      sure={settled ? <DecidedMark /> : <Certainty level={crowd.certainty} word={crowd.verdict === "unclear" ? leaningWord(crowd.leaning) : undefined} />}
+      sure={settled ? <DecidedMark /> : <Certainty level={crowd.certainty} hint={crowd.verdict === "unclear" ? leaningHint(crowd.leaning) : null} />}
       visits={formatInt(crowd.visits)}
       detailsLabel="Evidence"
       details={
@@ -371,7 +320,7 @@ export function CrowdRow({ crowd, answering }: { crowd: BotCrowd; answering: Ans
       }
     >
       {!answering.answer && !answering.given ? null
-        : <Answer name={crowd.title} answering={answering} settled={settled}
+        : <Reply name={crowd.title} answering={answering} settled={settled} outdated={crowd.outdatedCorrection}
             offer={found === "people" && answering.given !== "dismissed" ? ["marked"] : ["dismissed", "marked"]} />}
     </Row>
   );
