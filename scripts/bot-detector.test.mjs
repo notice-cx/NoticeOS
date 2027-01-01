@@ -2023,6 +2023,26 @@ test('people of one system stay people when Notice joins the systems of their sc
   assert.deepEqual(split(applyBotCorrections(only, [saidOn({ ...alone, groups: [...alone.groups, joinedOf(only)] }, withWindows(alone), 'people')]), 25), [1200, 0, 200]);
 });
 
+test('"real people" about a device stays with it when a larger busy time begins on the same day', () => {
+  const mail = (index, visits) => busyPage(index, '/recipes/soup', visits, Math.round(visits * 0.7), MAIL);
+  const site = (ios, days, ...mails) => report({ days, ...together(eachItsPage([['Windows', 800], ['Android', 240], ['iOS', ios]].flatMap(([operatingSystem, visits]) => OLD_VERSIONS.map((browserVersion) =>
+    device(20, visits / 4, { operatingSystem, browserVersion, screenResolution: '375x812', ...unread(visits / 4) })))), ...mails) });
+  // The newsletter has too few visits for a row on the first morning.
+  const then = site(80, range(0, 20), mail(20, 90));
+  const now = site(160, range(0, 21), mail(20, 200), mail(21, 1100));
+  assert.deepEqual([then, now].map(({ crowds }) => crowds.map(({ verdict, visits }) => [verdict, visits])), [[], [['people', 1300]]]);
+  for (const verdict of ['people', 'bot']) {
+    const corrected = applyBotCorrections(now, [saidOn(then, withWindows(then), verdict)]);
+    assertAddsUp(corrected);
+    assert.deepEqual([split(corrected, 20), split(corrected, 21)], [verdict === 'people' ? [400, 0, 1200] : [1200, 0, 400], [0, 0, 1300]]);
+    assert.deepEqual(joinedOf(corrected).earlierAnswers, [{ id: withWindows(then), verdict, visits: 800 }]);
+    // Nobody has said anything about the readers of the newsletter.
+    assert.deepEqual(corrected.crowds, now.crowds);
+  }
+  const alone = report({ days: range(0, 21), ...together(mail(20, 200), mail(21, 1100)) });
+  assert.deepEqual(applyBotCorrections(alone, [saidOn(then, withWindows(then), 'people')]), alone);
+});
+
 test('people of a busy time stay people when Google Analytics describes their device later', () => {
   const then = report(busyPage(20, '/recipes/soup', 200));
   const now = report(walker([20], 320));
@@ -2061,6 +2081,9 @@ test('an answer that moves into other rows never counts a visit twice, and peopl
   const two = report(together(walker([20], 160), walker([20], 180, SECOND)));
   assert.deepEqual(read(two, people), [[140, 0, 400], ['people', null, 180], ['bot', 'medium', 140, ['people', 20]]]);
 
+  // A row that Notice calls a bot comes before a larger one that is unclear.
+  assert.deepEqual(read(report(together(walker([20], 250), usual(600))), people), [[50, 600, 400], ['bot', 'medium', 50, ['people', 200]], ['unclear', null, 600]]);
+
   // The usual number moved by ten. Only out of a bot do even those few stay.
   assert.deepEqual(read(report(together(soup(590), walker([20], 320))), busy('/recipes/soup', 600, 'people', 1)), [[310, 0, 800], ['bot', 'medium', 310, ['people', 10]]]);
   const beside = report(together(soup(590), usual(300)));
@@ -2070,6 +2093,11 @@ test('an answer that moves into other rows never counts a visit twice, and peopl
   // A busy time keeps those that somebody called people while they had a device row.
   const own = (site, verdict, date) => saidOn(report(site), report(site).groups[0].id, verdict, date);
   assert.deepEqual(read(report(soup(600)), own(usual(200), 'people', 1)), [[0, 400, 400], ['unclear', null, 400, ['people', 200]]]);
+
+  // Of a busy day with 900 visits somebody has called 200 real people, not all.
+  const fair = report(together(...range(1, 20).map((page) => busyPage(20, `/guides/${page}`, 45, 15, {}, 1200 + page * 8))));
+  const { crowds: [day20] } = applyBotCorrections(fair, [people]);
+  assert.deepEqual([day20.kind, day20.verdict, day20.corrected, day20.earlierAnswers], ['busy-days', 'unclear', undefined, [{ id: people.id, verdict: 'people', visits: 200 }]]);
 
   // A row with an answer of its own asks only about visits that have none.
   const open = [report(usual(600)), own(usual(300), 'bot', 1), people];

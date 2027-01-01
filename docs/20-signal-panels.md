@@ -637,8 +637,11 @@ Windows and not on a Mac.
     a busy time and a row of its own, and one system of a screen whose systems are
     joined. On each day at most as many visits count as moved as the answered row
     has lost since, and none into a row that had visits beside it on the days of the
-    answer. The stored answer names those rows in `beside` and `stood`. The new row
-    names the answer in `earlierAnswers`, with the number of visits:
+    answer. The stored answer names those rows in `beside` and `stood`. A row with
+    the same device, page or source gets them first. After that "people" goes to
+    rows that Notice calls a bot, and then to the largest. Visits of a busy time
+    that count as people already use up no answer about another kind of row. The new
+    row names the answer in `earlierAnswers`, with the number of visits:
     - "People" still decides these visits. They are `calledPeople` in the days of the
       group, and the days count them as people. The rest of the group keeps Notice's
       verdict. A bot with such visits has at most the certainty `medium` and no rule.

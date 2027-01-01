@@ -785,13 +785,27 @@ function canMoveTo(id: string, row: BotGroup | BotCrowd): boolean {
   return one === null || other === null || one === other;
 }
 
+/** What names a row: a device, a page, a source, or the days or pages alone. */
+const namedBy = (id: string): string => (sourceOf(id) === null ? id.slice(0, id.indexOf(':')) : 'source');
+
+/** Visits of a day for which an answer "real people" from another kind of row can be
+ * needed. In a busy time that Notice calls people, those who count as people need
+ * none, so they never use it up. */
+const needingWord = (row: BotGroup | BotCrowd, { date, visits }: LookDay): number => {
+  if ('pages' in row || row.verdict !== 'people') return visits;
+  const { unclear = 0, notChecked = 0 } = row.days.find((day) => day.date === date) ?? {};
+  return unclear + notChecked;
+};
+
 /** An answer that is about some visits of another row now, on each day. */
 interface Moved { answer: BotCorrection; visits: ReadonlyMap<string, number> }
 interface Later { answer: BotCorrection; visits: number }
 
 /** The answers whose visits left the row they were given for, by the row that has
  * them now. On each day no more can have moved than that row has lost, and none into
- * a row that the person saw beside it. `given` has the answers about a row itself. */
+ * a row that the person saw beside it. A row with the same device, page or source
+ * comes first. Of the others, and of two such rows, "real people" goes to one that
+ * Notice calls a bot before the rest, because those people must not count as one. `given` has the answers about a row itself. */
 function movedInto(report: BotReport, corrections: readonly BotCorrection[], given: ReadonlyMap<string, readonly BotCorrection[]>): Map<string, Moved[]> {
   const rows = [...report.groups, ...report.crowds];
   const free = new Map(rows.map((row) => [row.id, new Map(lookOf(row).map((day) => [day.date, day.visits]))]));
@@ -806,9 +820,15 @@ function movedInto(report: BotReport, corrections: readonly BotCorrection[], giv
     const take = (from: Map<string, number> | undefined, date: string, visits: number) => from?.set(date, (from.get(date) ?? 0) - visits);
     for (const row of rows.filter(isOwn)) for (const { date, visits } of lookOf(row)) take(lost, date, visits);
     const others = rows.filter((row) => !isOwn(row) && canMoveTo(id, row) && !stoodBeside(mark, row.id));
-    for (const row of others.sort((a, b) => b.visits - a.visits || a.id.localeCompare(b.id))) {
+    const isNamesake = (row: BotGroup | BotCrowd) => namedBy(row.id) === namedBy(id);
+    const turn = (row: BotGroup | BotCrowd) => (isNamesake(row) ? 0 : 2) + (verdict === 'people' && row.verdict === 'bot' ? 0 : 1);
+    for (const row of others.sort((a, b) => turn(a) - turn(b) || b.visits - a.visits || a.id.localeCompare(b.id))) {
       const left = free.get(row.id);
-      const visits = new Map(lookOf(row).map(({ date }): [string, number] => [date, Math.min(lost.get(date) ?? 0, left?.get(date) ?? 0)]).filter(([, count]) => count > 0));
+      const visits = new Map(lookOf(row).map((day): [string, number] => {
+        const here = left?.get(day.date) ?? 0;
+        const needed = verdict === 'bot' || isNamesake(row) ? here : here - day.visits + needingWord(row, day);
+        return [day.date, Math.min(lost.get(day.date) ?? 0, needed)];
+      }).filter(([, count]) => count > 0));
       // A usual number moves by a few each morning. In a row that Notice calls a bot,
       // even those few stay people.
       const isFew = !id.startsWith('device:') && sum([...visits.values()]) < LATER.askAgain;
@@ -922,8 +942,7 @@ export function applyBotCorrections(report: BotReport, corrections: readonly Bot
     // Visits that came from another row, with an answer of their own, are not open.
     const open = new Map([...out].map(([date, visits]): [string, number] => [date, visits - (people.get(date) ?? 0)]).filter(([, visits]) => visits > 0));
     const moved = earlier.find(({ verdict }) => verdict === 'people');
-    // A crowd has visits that count as people without any answer.
-    const isAll = item.days.every((day) => (people.get(day.date) ?? 0) >= ('visits' in day ? day.visits : (day.unclear ?? 0) + (day.notChecked ?? 0)));
+    const isAll = lookOf(item).every(({ date, visits }) => (people.get(date) ?? 0) >= visits);
     const answer = isUsed ? own : moved && isAll ? moved : undefined;
     const isFew = isUsed && own.verdict === 'bot' && !goesOn(item) && sum([...open.values()]) < LATER.askAgain;
     // Nobody has answered about the visits of these days, and Notice calls them a bot.
