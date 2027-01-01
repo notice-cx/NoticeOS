@@ -7,7 +7,7 @@
 
 import { burstNotes } from './bot-bursts.mts';
 
-export type BotCertainty = 'high' | 'medium' | 'low';
+export type BotCertainty = 'high' | 'medium';
 
 /** `unclear` is an answer: something is odd, and people could still explain it. */
 export type BotVerdict = 'bot' | 'unclear' | 'people';
@@ -35,12 +35,19 @@ export interface BotGroupDay {
   /** The part of `visits` that came from a known source and does not share the
    * group's behavior. It counts as unclear, also in a bot group. */
   unclear: number;
+  /** Visits GA4 counted as engaged, or null when a row does not state it. */
+  engaged: number | null;
+  /** The main version of the browser that most visits had. */
+  version: number | null;
 }
 
 export interface BotGroupPages {
   /** `read`: the page report names the group's screen. `concluded`: the pages
    * that got unusual visits on the same day fit the group's size. */
   basis: 'read' | 'concluded' | 'unknown';
+  /** How many of any 100 of its visits opened a page that none of the others
+   * opened, or null when the reports cannot say. */
+  per100: number | null;
   text: string;
   /** Parts of the site by first path segment, largest first. `usual` is what the
    * same part gets on other days, or null where only the group's visits are known. */
@@ -53,25 +60,29 @@ export interface BotGroupPages {
  * still be here, below what the report lists. */
 export type BotGroupState = 'active' | 'quiet' | 'gone' | 'unknown';
 
-/** What a page could check to leave this group out of analytics. */
+/** What a page could check to leave this group out of analytics. A rule is either
+ * offered, with who it could wrongly affect, or not offered, with the reason. */
 export interface BotFix {
-  /** `safe`: the signs contradict each other, and no other listed visitor has
-   * them. `check-first`: no other listed visitor has them, but a person could.
-   * `none`: a rule would leave out people too, or nothing safe is known. */
-  safety: 'safe' | 'check-first' | 'none';
   /** The rule in one sentence, or why there is none. */
   text: string;
-  /** Never a browser version: a person's browser can report the same one. */
+  /** Null when no rule is offered. One exact screen size, and never a browser
+   * version: a person's browser can report the same one. */
   conditions: { browsers: string[]; operatingSystems: string[]; screens: string[] } | null;
   /** The group's visits the conditions match. */
   catches: number;
   /** Other listed visits the conditions match: people a rule would leave out. */
   othersMatched: number;
-  /** Who the rule could wrongly affect. */
+  /** Every other listed visit with the same screen size, on any device. */
+  sameScreen: number;
+  /** Who the rule could wrongly affect, with the two counts in words. */
   affected: string;
   /** What to try once the rule is in place. Empty without a rule. */
   tests: string[];
 }
+
+/** A person's answer about something that looked different then. Notice shows its
+ * own verdict again. */
+export interface OutdatedCorrection { verdict: 'bot' | 'people' }
 
 export interface BotGroup {
   /** Stays the same when the browser is updated and from one panel to the next.
@@ -99,12 +110,13 @@ export interface BotGroup {
   /** Only on an unclear group: what `fix` becomes when a person calls it a bot. */
   fixIfBot?: BotFix;
   /** The group's Direct visits, and how many of them GA4 counted as engaged. */
-  direct: { visits: number; engaged: number };
+  direct: { visits: number; engaged: number | null };
   technical: {
     browsers: string[];
     versions: string[];
     operatingSystems: string[];
     screens: string[];
+    languages: string[];
     channels: string[];
     pagesPerVisit: number | null;
     engagedShare: number | null;
@@ -112,6 +124,7 @@ export interface BotGroup {
   };
   /** Set once a person has spoken: what Notice says. It can be the same. */
   corrected?: { from: BotVerdict };
+  outdatedCorrection?: OutdatedCorrection;
 }
 
 /** A busy day, page or source that could be mistaken for a bot. */
@@ -136,8 +149,11 @@ export interface BotCrowd {
   missing: string[];
   /** The visits above the usual number, by day. */
   days: { date: string; extra: number }[];
+  /** The Direct part of those visits, and how many of them were engaged. */
+  direct: { visits: number; engaged: number | null };
   provisional: boolean;
   corrected?: { from: BotVerdict };
+  outdatedCorrection?: OutdatedCorrection;
 }
 
 /** One day. Null is unknown, and never zero. */
@@ -147,7 +163,11 @@ export interface BotDay {
    * known, so a visit is unsorted unless it belongs to a page crawl. */
   basis: 'devices' | 'pages';
   visits: number;
+  /** Notice itself names bots by their device only. */
   bots: number | null;
+  /** The part of `bots` that a person found in the page report, on a day that is
+   * counted by device. Two reports never make one share. */
+  botsFromPages?: number;
   unclear: number | null;
   /** Visits with no sign of automation. */
   people: number | null;
@@ -186,7 +206,7 @@ export interface BotReport {
   crowds: BotCrowd[];
   notes: BotNote[];
   /** Direct visits the device report describes, over its days. */
-  direct: { from: string; to: string; visits: number; engaged: number } | null;
+  direct: { from: string; to: string; visits: number; engaged: number | null } | null;
   missing: string[];
 }
 
@@ -207,21 +227,44 @@ export interface BotCorrection {
   /** The `id` of a group or a crowd. */
   id: string;
   verdict: 'bot' | 'people';
+  /** What it looked like when the person answered. Without it the answer is
+   * always applied. */
+  mark?: BotMark | null;
+}
+
+/** What a group or a crowd looked like on the day of a person's answer. */
+export interface BotMark {
+  from: string;
+  to: string;
+  /** The visits of its busiest day. */
+  busiest: number;
+  engaged: number | null;
+  version: number | null;
+  per100: number | null;
 }
 
 export interface BotSummary {
   from: string;
   to: string;
-  state: 'bots-found' | 'no-bots-found' | 'cannot-tell' | 'not-enough-data' | 'no-data';
+  /** `not-known-yet`: every day by device is still being counted or was cut, and
+   * no bot was found on them so far. */
+  state: 'bots-found' | 'no-bots-found' | 'not-known-yet' | 'cannot-tell' | 'not-enough-data' | 'no-data';
   visits: number;
   bots: number | null;
   unclear: number | null;
   people: number | null;
   notChecked: number;
   /** Bots among the visits of one report. A floor, because some visits could not
-   * be checked and some are unclear. Null when no day can say. */
+   * be checked and some are unclear. Null when no day can say, and never zero
+   * while bots were found on other days. */
   share: { value: number; bots: number; visits: number; days: number; basis: BotDay['basis'] } | null;
+  /** Bots that the share cannot hold, with the reason in words. */
+  outsideShare: { bots: number; dates: string[]; text: string } | null;
   provisionalDates: string[];
+  /** Days that GA4 cut, so they had more visits than they state. */
+  truncatedDates: string[];
+  /** Days of the report's period for which nothing was collected. */
+  missingDates: string[];
   /** Days without device data in the range. */
   pageOnlyDates: string[];
   groups: (BotGroup & { visitsInRange: number })[];
@@ -239,45 +282,77 @@ function knownSum(days: BotDay[], field: 'bots' | 'unclear' | 'people'): number 
   return known.length === 0 ? null : sum(known);
 }
 
+const nextDay = (date: string): string => new Date(Date.parse(`${date}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+const dayName = (date: string): string => new Date(`${date}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+
+/** The share of one report's days, and the bots that it cannot hold. */
+function shareOf(days: BotDay[]): Pick<BotSummary, 'share' | 'outsideShare'> {
+  // Days by device and days by page come from different reports, so a share never
+  // mixes them. A day that GA4 cut had more visits than it states, so its share
+  // would be too high.
+  const byDevice = days.filter((day) => day.basis === 'devices');
+  const basis = byDevice.length > 0 ? 'devices' : 'pages';
+  const inside = (byDevice.length > 0 ? byDevice : days.filter((day) => day.bots !== null)).filter((day) => !day.truncated);
+  const visits = sum(inside.map((day) => day.visits));
+  const bots = sum(inside.map((day) => (day.bots ?? 0) - (day.botsFromPages ?? 0)));
+  const outside = days.map((day) => ({ day, bots: inside.includes(day) ? day.botsFromPages ?? 0 : day.bots ?? 0 })).filter((entry) => entry.bots > 0);
+  const [first] = outside;
+  const last = outside[outside.length - 1];
+  const reasons = [
+    ...(outside.some(({ day }) => day.truncated) ? ['Google Analytics cut its report, so the day had more visits than it states'] : []),
+    ...(outside.some(({ day }) => !day.truncated) ? ['only the page report shows them, and it counts visits differently'] : []),
+  ];
+  return {
+    share: visits < BOT_MIN_VISITS_FOR_SHARE || (bots === 0 && outside.length > 0) ? null
+      : { value: bots / visits, bots, visits, days: inside.length, basis },
+    outsideShare: !first || !last ? null : {
+      bots: sum(outside.map((entry) => entry.bots)),
+      dates: outside.map(({ day }) => day.date),
+      text: `${wholeNumber(sum(outside.map((entry) => entry.bots)))} bot visits ${first === last ? `on ${dayName(first.day.date)}` : `on ${outside.length} days from ${dayName(first.day.date)} to ${dayName(last.day.date)}`} are not part of a share: ${reasons.join(', or ')}.`,
+    },
+  };
+}
+
 /** One range of days, both ends included. */
 export function summarizeBotReport(report: BotReport, from: string, to: string): BotSummary {
   const inRange = (date: string) => date >= from && date <= to;
   const days = report.days.filter((day) => inRange(day.date));
   const byDevice = days.filter((day) => day.basis === 'devices');
-  const crawled = days.filter((day) => day.basis === 'pages' && day.bots !== null);
-  // The two bases are different reports, so a share never mixes them. A day that
-  // GA4 cut had more visits than it states, so its share would be too high.
-  const shareDays = (byDevice.length > 0 ? byDevice : crawled).filter((day) => !day.truncated);
-  const shareVisits = sum(shareDays.map((day) => day.visits));
-  const shareBots = sum(shareDays.map((day) => day.bots ?? 0));
+  const counted = byDevice.filter((day) => !day.provisional && !day.truncated);
+  const { share, outsideShare } = shareOf(days);
   const bots = knownSum(days, 'bots');
+  const missingDates: string[] = [];
+  if (report.window) {
+    const have = new Set(days.map((day) => day.date));
+    const end = to < report.window.end ? to : report.window.end;
+    for (let date = from > report.window.start ? from : report.window.start; date <= end; date = nextDay(date)) if (!have.has(date)) missingDates.push(date);
+  }
   const groups = report.groups
     .map((group) => ({ ...group, visitsInRange: sum(group.days.filter((day) => inRange(day.date)).map((day) => day.visits)) }))
     .filter((group) => group.visitsInRange > 0)
     .sort((left, right) => right.visitsInRange - left.visitsInRange || left.id.localeCompare(right.id));
-  const visits = sum(days.map((day) => day.visits));
+  const state: BotSummary['state'] =
+    days.length === 0 ? 'no-data'
+      : (bots ?? 0) > 0 ? 'bots-found'
+        : byDevice.length === 0 ? 'cannot-tell'
+          : counted.length === 0 ? 'not-known-yet'
+            : sum(counted.map((day) => day.visits)) < BOT_MIN_VISITS_FOR_SHARE ? 'not-enough-data'
+              : 'no-bots-found';
   return {
     from,
     to,
-    state:
-      days.length === 0 ? 'no-data'
-        : (bots ?? 0) > 0 ? 'bots-found'
-          : byDevice.length === 0 ? 'cannot-tell'
-            : shareVisits < BOT_MIN_VISITS_FOR_SHARE ? 'not-enough-data'
-              : 'no-bots-found',
-    visits,
+    state,
+    visits: sum(days.map((day) => day.visits)),
     bots,
     unclear: knownSum(days, 'unclear'),
     people: knownSum(days, 'people'),
     notChecked: sum(days.map((day) => day.notChecked)),
-    share: shareVisits < BOT_MIN_VISITS_FOR_SHARE ? null : {
-      value: shareBots / shareVisits,
-      bots: shareBots,
-      visits: shareVisits,
-      days: shareDays.length,
-      basis: byDevice.length > 0 ? 'devices' : 'pages',
-    },
+    // Days that are still being counted say nothing about a site without bots.
+    share: state === 'bots-found' || state === 'no-bots-found' ? share : null,
+    outsideShare,
     provisionalDates: days.filter((day) => day.provisional).map((day) => day.date),
+    truncatedDates: days.filter((day) => day.truncated).map((day) => day.date),
+    missingDates,
     pageOnlyDates: days.filter((day) => day.basis === 'pages').map((day) => day.date),
     groups,
     crowds: report.crowds.filter((crowd) => crowd.from <= to && crowd.to >= from),
@@ -285,9 +360,92 @@ export function summarizeBotReport(report: BotReport, from: string, to: string):
 }
 
 const NO_FIX_FOR_PEOPLE: BotFix = {
-  safety: 'none', text: 'There is nothing to fix. A person said these are real people.', conditions: null,
-  catches: 0, othersMatched: 0, affected: 'A rule would leave out these people.', tests: [],
+  text: 'There is nothing to fix. A person said these are real people.', conditions: null,
+  catches: 0, othersMatched: 0, sameScreen: 0, affected: 'A rule would leave out these people.', tests: [],
 };
+
+// ---------------------------------------------------------------------------
+// A person's corrections
+// ---------------------------------------------------------------------------
+
+/** What of a group's look may move before an answer about it no longer fits. A
+ * school that a person cleared and a bot that comes later can have the same
+ * device, and then only this tells them apart. */
+const CHANGED = {
+  /** Its busiest day is three times as large, and by 50 visits. */
+  size: 3, visits: 50,
+  /** So many visits since the answer, to compare rates at all. */
+  since: 20,
+  /** Three visits in ten more, or fewer, were engaged. */
+  engaged: 0.3,
+  /** Browsers are updated and never go back by more than a version or two. */
+  versions: 3,
+  /** It opens far more, or far fewer, pages of their own. */
+  per100: 40,
+};
+
+interface Look { days: { date: string; visits: number; engaged: number | null; version: number | null }[]; per100: number | null }
+
+const lookOf = (item: BotGroup | BotCrowd): Look => ('pages' in item
+  ? { days: item.days, per100: item.pages.per100 }
+  : { days: item.days.map((day) => ({ date: day.date, visits: day.extra, engaged: null, version: null })), per100: null });
+
+function rate(days: Look['days']): number | null {
+  const visits = sum(days.map((day) => day.visits));
+  const engaged = days.map((day) => day.engaged);
+  return visits === 0 || engaged.includes(null) ? null : sum(engaged.map((value) => value ?? 0)) / visits;
+}
+
+/** The version of the day with the most visits. */
+const versionOf = (days: Look['days']): number | null =>
+  days.reduce((left: Look['days'][number] | null, right) => (left && left.visits >= right.visits ? left : right), null)?.version ?? null;
+
+/** What to keep with a person's answer about a group or a crowd, or null when
+ * the report does not have it. */
+export function botMark(report: BotReport, id: string): BotMark | null {
+  const item = report.groups.find((group) => group.id === id) ?? report.crowds.find((crowd) => crowd.id === id);
+  if (!item) return null;
+  const { days, per100 } = lookOf(item);
+  const [first] = days;
+  const last = days[days.length - 1];
+  return !first || !last ? null
+    : { from: first.date, to: last.date, busiest: Math.max(...days.map((day) => day.visits)), engaged: rate(days), version: versionOf(days), per100 };
+}
+
+const isFar = (left: number | null, right: number | null, by: number): boolean => left !== null && right !== null && Math.abs(left - right) >= by;
+
+/** Whether what came after the answer looks like something else. */
+function hasChanged(item: BotGroup | BotCrowd, mark: BotMark): boolean {
+  const { days, per100 } = lookOf(item);
+  const since = days.filter((day) => day.date > mark.to);
+  // Visits that nothing but their pages describe can belong to anybody. An answer
+  // about them covers the days it was given for, and the ones that follow on.
+  if ('kind' in item && item.kind === 'page-crawl' && since.length > 0 && !followsOn(days, mark.to)) return true;
+  if (sum(since.map((day) => day.visits)) < CHANGED.since) return false;
+  const busiest = Math.max(...since.map((day) => day.visits));
+  const [now, before] = [versionOf(since), mark.version];
+  return (busiest >= mark.busiest * CHANGED.size && busiest >= mark.busiest + CHANGED.visits) ||
+    isFar(rate(since), mark.engaged, CHANGED.engaged) ||
+    (now !== null && before !== null && now <= before - CHANGED.versions) ||
+    isFar(per100, mark.per100, CHANGED.per100);
+}
+
+function followsOn(days: { date: string }[], from: string): boolean {
+  let last = from;
+  for (const { date } of days.filter((day) => day.date > from)) {
+    if (date !== nextDay(last)) return false;
+    last = date;
+  }
+  return true;
+}
+
+/** A crowd is named after its first day. When that day has left the report, the
+ * days that remain are still the crowd a person answered about. */
+function answerFor(crowd: BotCrowd, corrections: readonly BotCorrection[]): BotCorrection | undefined {
+  const nameOf = (id: string) => id.slice(0, id.lastIndexOf(':'));
+  return corrections.find((correction) => correction.id === crowd.id) ??
+    corrections.find(({ id, mark }) => mark && nameOf(id) === nameOf(crowd.id) && mark.from <= crowd.from && mark.to >= crowd.from);
+}
 
 /** Where a group's visits count on a day. */
 function groupParts(verdict: BotVerdict, day: BotGroupDay) {
@@ -308,12 +466,22 @@ function groupParts(verdict: BotVerdict, day: BotGroupDay) {
  * checked. Two crowds of one day can be the same visits, so the larger counts.
  */
 export function applyBotCorrections(report: BotReport, corrections: readonly BotCorrection[]): BotReport {
-  const wanted = new Map(corrections.map((correction) => [correction.id, correction.verdict]));
-  if (wanted.size === 0) return report;
+  if (corrections.length === 0) return report;
+  const byId = new Map(corrections.map((correction) => [correction.id, correction]));
+  const wanted = new Map<string, 'bot' | 'people'>();
+  /** What a person says of it now, or a note that they said it of something else. */
+  const answer = (item: BotGroup | BotCrowd, correction: BotCorrection): { outdatedCorrection: OutdatedCorrection } | null => {
+    if (correction.mark && hasChanged(item, correction.mark)) return { outdatedCorrection: { verdict: correction.verdict } };
+    wanted.set(correction.id, correction.verdict);
+    return null;
+  };
   const days = new Map(report.days.map((day) => [day.date, { ...day }]));
-  const groups = report.groups.map((group) => {
-    const verdict = wanted.get(group.id);
-    if (verdict === undefined) return group;
+  const groups = report.groups.map((group): BotGroup => {
+    const correction = byId.get(group.id);
+    if (!correction) return group;
+    const outdated = answer(group, correction);
+    if (outdated) return { ...group, ...outdated };
+    const { verdict } = correction;
     const groupDays = group.days.map((before) => {
       const after = { ...before, unclear: verdict === 'bot' ? 0 : before.unclear };
       const day = days.get(before.date);
@@ -324,6 +492,7 @@ export function applyBotCorrections(report: BotReport, corrections: readonly Bot
           const change = now[part] - was[part];
           if (change !== 0) day[part] = Math.max(0, (day[part] ?? 0) + change);
         }
+        if (group.kind === 'page-crawl' && now.bots > 0 && day.basis === 'devices') day.botsFromPages = (day.botsFromPages ?? 0) + now.bots;
       }
       return after;
     });
@@ -331,13 +500,19 @@ export function applyBotCorrections(report: BotReport, corrections: readonly Bot
     return { ...group, verdict, certainty: null, leaning: null, days: groupDays, fix, corrected: { from: group.verdict } };
   });
   const extra = new Map<string, number>();
-  const crowds = report.crowds.map((crowd) => {
-    const verdict = wanted.get(crowd.id);
-    if (verdict === undefined) return crowd;
+  const renamed = new Map<string, string>();
+  const crowds = report.crowds.map((crowd): BotCrowd => {
+    const correction = answerFor(crowd, corrections);
+    if (!correction) return crowd;
+    const outdated = answer(crowd, correction);
+    // It keeps the name it was answered under, so taking the answer back finds it.
+    if (correction.id !== crowd.id) renamed.set(crowd.id, correction.id);
+    if (outdated) return { ...crowd, id: correction.id, ...outdated };
+    const { verdict } = correction;
     if (verdict === 'bot') {
       for (const day of crowd.days) extra.set(day.date, Math.max(extra.get(day.date) ?? 0, day.extra));
     }
-    return { ...crowd, verdict, certainty: null, leaning: null, corrected: { from: crowd.verdict } };
+    return { ...crowd, id: correction.id, verdict, certainty: null, leaning: null, corrected: { from: crowd.verdict } };
   });
   for (const [date, visits] of extra) {
     const day = days.get(date);
@@ -347,14 +522,17 @@ export function applyBotCorrections(report: BotReport, corrections: readonly Bot
     if (people > 0) day.people = (day.people ?? 0) - people;
     day.notChecked -= unchecked;
     day.bots = (day.bots ?? 0) + people + unchecked;
+    if (day.basis === 'devices') day.botsFromPages = (day.botsFromPages ?? 0) + people + unchecked;
   }
   const corrected = { ...report, days: report.days.map((day) => days.get(day.date) ?? day), groups, crowds };
+  if (wanted.size === 0) return corrected;
   // A sentence about a burst counts every bot of its days, so any correction can
   // change it.
   const bursts = burstNotes(corrected);
-  const kept = report.notes.filter((note) => note.kind !== 'bot-burst' &&
-    (note.ref === null || !wanted.has(note.ref) || wanted.get(note.ref) === (note.kind === 'crowd' ? 'people' : 'bot')) &&
-    !(note.kind === 'page-crawl' && bursts.some((burst) => burst.date <= note.date && burst.to >= note.date)));
+  const kept = report.notes.map((note) => (note.ref !== null && renamed.has(note.ref) ? { ...note, ref: renamed.get(note.ref) ?? note.ref } : note))
+    .filter((note) => note.kind !== 'bot-burst' &&
+      (note.ref === null || !wanted.has(note.ref) || wanted.get(note.ref) === (note.kind === 'crowd' ? 'people' : 'bot')) &&
+      !(note.kind === 'page-crawl' && bursts.some((burst) => burst.date <= note.date && burst.to >= note.date)));
   return { ...corrected, notes: [...kept, ...bursts].sort((left, right) => left.date.localeCompare(right.date)) };
 }
 
@@ -402,7 +580,8 @@ export function compareBotFix(report: BotReport, groupId: string, fixedOn: strin
   // From its first visit, so quiet weeks before the bot came do not make it look small.
   const before = side(days.filter((day) => day.date < fixedOn && group !== undefined && day.date >= group.firstSeen));
   const since = days.filter((day) => day.date > fixedOn);
-  const after = side(since.filter((day) => !day.provisional));
+  // A day that GA4 cut could hide it as well as one that is still being counted.
+  const after = side(since.filter((day) => !day.provisional && !day.truncated));
   const provisionalDates = since.filter((day) => day.provisional).map((day) => day.date);
   const result = (state: BotFixResult['state'], text: string): BotFixResult => ({ state, text, before, after, provisionalDates });
   if (!group || !before || before.visits === 0) {
@@ -418,7 +597,7 @@ export function compareBotFix(report: BotReport, groupId: string, fixedOn: strin
     return result('too-early', `Before the fix it made ${usual}. Notice needs ${AFTER_FIX_DAYS} counted days after the fix and has ${counted === 0 ? 'none yet' : counted}.`);
   }
   if (group.status.state === 'unknown') {
-    return result('unknown', `GA4 no longer lists it, but it was always small, so it could still be there. Before the fix it made ${usual}.`);
+    return result('unknown', `Google Analytics no longer lists it, but it was always small, so it could still be there. Before the fix it made ${usual}.`);
   }
   return result('gone', `It made ${usual} before the fix and ${after.visits === 0 ? 'none' : 'almost none'} since.`);
 }
@@ -428,10 +607,14 @@ export interface DirectVisitReading {
   to: string;
   /** Direct visits the device report describes. */
   visits: number;
+  /** Direct visits of every bot and of every unclear group, as Bot Detector counts
+   * them. `fromPages` of them are known from the page report only. */
   bots: number;
+  botsFromPages: number;
   botGroups: number;
   unclear: number;
-  /** Engaged share of those visits, and of the ones that do not look automated. */
+  /** Engaged share of the described visits, and of the ones that do not look
+   * automated. Null when GA4 did not state it. */
   engagedShare: number | null;
   engagedShareWithoutBots: number | null;
 }
@@ -439,22 +622,26 @@ export interface DirectVisitReading {
 /** What the same verdicts say about Direct visits, or null when no device data
  * describes any. */
 export function directVisitReading(report: BotReport): DirectVisitReading | null {
-  const direct = report.direct;
+  const { direct } = report;
   if (!direct || direct.visits === 0) return null;
-  const of = (verdict: BotVerdict) => report.groups.filter((group) => group.verdict === verdict && group.kind === 'device' && group.direct.visits > 0);
-  const bots = of('bot');
-  const botVisits = sum(bots.map((group) => group.direct.visits));
-  const botEngaged = sum(bots.map((group) => group.direct.engaged));
+  const items = [...report.groups, ...report.crowds].filter((item) => item.direct.visits > 0);
+  const isDevice = (item: BotGroup | BotCrowd) => item.kind === 'device';
+  const bots = items.filter((item) => item.verdict === 'bot');
+  const total = (list: typeof items) => sum(list.map((item) => item.direct.visits));
+  const botVisits = total(bots.filter(isDevice));
+  const botEngaged = bots.filter(isDevice).reduce((all: number | null, item) => (all === null || item.direct.engaged === null ? null : all + item.direct.engaged), 0);
   const rest = direct.visits - botVisits;
   return {
     from: direct.from,
     to: direct.to,
     visits: direct.visits,
-    bots: botVisits,
+    bots: total(bots),
+    botsFromPages: total(bots) - botVisits,
     botGroups: bots.length,
-    unclear: sum(of('unclear').map((group) => group.direct.visits)),
-    engagedShare: direct.engaged / direct.visits,
-    engagedShareWithoutBots: rest > 0 ? (direct.engaged - botEngaged) / rest : null,
+    // A crowd that Notice cannot name is in no count of unclear visits.
+    unclear: total(items.filter((item) => item.verdict === 'unclear' && (isDevice(item) || item.kind === 'page-crawl'))),
+    engagedShare: direct.engaged === null ? null : direct.engaged / direct.visits,
+    engagedShareWithoutBots: rest > 0 && direct.engaged !== null && botEngaged !== null ? (direct.engaged - botEngaged) / rest : null,
   };
 }
 
@@ -475,7 +662,7 @@ const CAUSES_ROW = 'Possible causes';
 export function directVisitWords(reading: DirectVisitReading | null): DirectVisitWords {
   const unknown = { summary: ' The reports measure this gap and do not show its cause.', causes: 'None confirmed' };
   if (!reading) return { ...unknown, evidence: [] };
-  const described = `${wholeNumber(reading.visits)} direct visits that GA4 describes by device, ${reading.from} to ${reading.to}`;
+  const described = `${wholeNumber(reading.visits)} direct visits that Google Analytics describes by device, ${reading.from} to ${reading.to}`;
   if (reading.bots === 0) {
     return {
       ...unknown,
@@ -483,13 +670,15 @@ export function directVisitWords(reading: DirectVisitReading | null): DirectVisi
         detail: `Bot Detector looked at ${described}.${reading.unclear > 0 ? ` It cannot tell for ${wholeNumber(reading.unclear)} of them.` : ''}` }],
     };
   }
-  const change = reading.engagedShareWithoutBots === null ? ''
+  const change = reading.engagedShareWithoutBots === null || reading.botsFromPages === reading.bots ? ''
     : ` Without them ${percent(reading.engagedShareWithoutBots)} of the described visits were engaged instead of ${percent(reading.engagedShare)}.`;
   return {
     summary: ` At least ${wholeNumber(reading.bots)} direct visits look automated.`,
     causes: 'Partly automated visits',
     evidence: [{ label: AUTOMATED_ROW, value: `At least ${wholeNumber(reading.bots)}`,
-      detail: `Bot Detector finds them among ${described}.${change}${reading.unclear > 0 ? ` It cannot tell for ${wholeNumber(reading.unclear)} more.` : ''}` }],
+      detail: `Bot Detector ${reading.botsFromPages === 0 ? `finds them among ${described}.`
+        : reading.botsFromPages === reading.bots ? 'finds them in the report of landing pages.'
+          : `finds ${wholeNumber(reading.bots - reading.botsFromPages)} of them among ${described}, and ${wholeNumber(reading.botsFromPages)} in the report of landing pages.`}${change}${reading.unclear > 0 ? ` It cannot tell for ${wholeNumber(reading.unclear)} more.` : ''}` }],
   };
 }
 

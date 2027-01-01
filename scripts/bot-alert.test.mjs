@@ -1,24 +1,26 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { botAlertWords, planBotAlerts, readBotAlertFacts } from '../packages/contract/src/bot-alert.mts';
-import { applyBotCorrections, correctDirectVisitFinding, directVisitReading, directVisitWords } from '../packages/contract/src/bot-detector.mts';
+import { applyBotCorrections, botMark, correctDirectVisitFinding, directVisitReading, directVisitWords } from '../packages/contract/src/bot-detector.mts';
 import { botCorrections, botDecisionKey, isBotDecisionKey } from '../packages/contract/src/bot-corrections.mts';
 import { detectBots } from './bot-detector.mts';
 import {
-  LAST, SEARCH, classVisit, crawl, day, device, everyDay, landing, ordinaryDevices, ordinarySources, pagesOnly, range, report, source, squareBot, unread,
+  LAST, SEARCH, classVisit, crawl, day, device, everyDay, ordinaryDevices, ordinarySources, pagesOnly, range, report, squareBot, unread, walker, walkedPages,
 } from './test-fixtures/bot-visits.mjs';
 
 // The alert is read one morning after another, each with the days Google had
 // counted by then, as it is on a live site.
 
-const SQUARE_BOT = 'device:chrome:1366x1366';
+const SQUARE_BOT = report(walker([20], 300)).groups[0].id;
+const SECOND = { operatingSystem: 'Windows', screenResolution: '1600x1600' };
 const people = (id) => ({ id, verdict: 'people' });
 const words = (alert) => botAlertWords(alert.facts);
 /** Text without the spaces that keep a month and its day together. */
 const plain = (value) => value.replaceAll('\u00a0', ' ');
 
-/** The newest three days are still being counted. */
-const morning = (index, { devices = [], landings = [], sources = [], posthog = [], first = 0, usual = ordinaryDevices } = {}) => {
+/** The newest three days are still being counted. An odd device opens every page
+ * once, which is what makes it a bot here. */
+const morning = (index, { devices = [], landings = walkedPages(devices), sources = [], posthog = [], first = 0, usual = ordinaryDevices } = {}) => {
   const seen = (rows) => rows.filter((row) => row.report_date <= day(index) && row.report_date >= day(first))
     .map((row) => ({ ...row, provisional: row.provisional || row.report_date > day(index - 3) }));
   const days = range(first, index);
@@ -69,8 +71,10 @@ test('a burst on one day raises one alert the next morning, and it closes when t
   const first = inbox();
   const [alert] = first.read(morning(12, { devices: [squareBot(12, 160)] }), 12);
   assert.equal(plain(words(alert).headline), 'A bot made 44% of the visits on Sep 13 — 160 of 360');
-  assert.match(plain(words(alert).hint), /^Notice is very sure\. Visits and rates for this day include it\. Google is still counting Sep 13/);
+  // How much was read can change until Google has counted the day.
+  assert.match(plain(words(alert).hint), /^Notice is fairly sure\. Visits and rates for this day include it\. Google is still counting Sep 13/);
   assert.match(words(box.alerts[0]).hint, /not been back for 5 days/);
+  assert.equal(box.alerts[0].facts.certainty, 'high');
 });
 
 test('a bot that stays raises one alert, not one a day', () => {
@@ -102,33 +106,29 @@ test('a bot below a fifth of the day, or below 50 visits, raises nothing', () =>
   assert.equal(alert.facts.bots, 50);
 });
 
-test('a class, an unclear group and a page crawl without a second report raise nothing', () => {
+test('a class, an unclear group and a page crawl raise nothing', () => {
   const unclear = { devices: [device(20, 900, unread(900))] };
   assert.deepEqual(morning(LAST, unclear).groups.map((group) => group.verdict), ['unclear']);
   for (const site of [classVisit(600), classVisit(6000), unclear]) assert.deepEqual(mornings(site).events, []);
 
   const rows = crawl(LAST, 900, ['es', 'de', 'recipes', 'foods']);
-  const pages = pagesOnly(rows);
-  assert.deepEqual(pages.groups.map((group) => [group.verdict, group.certainty]), [['bot', 'low']]);
-  assert.deepEqual(inbox().read(pages, LAST), []);
-  // With PostHog agreeing, Notice is fairly sure.
   const quiet = everyDay.map((index) => ({ report_date: day(LAST), date: day(index), sessions: 1, estimated_sessions: 180 }));
-  const [alert] = inbox().read(pagesOnly(rows, [['posthog-web-daily', quiet]]), LAST);
-  assert.equal(plain(words(alert).headline), 'A bot made 81% of the visits on Sep 28 — 900 of 1,100');
-  assert.match(words(alert).hint, /^Notice is fairly sure/);
+  for (const pages of [pagesOnly(rows), pagesOnly(rows, [['posthog-web-daily', quiet]])]) {
+    assert.deepEqual(pages.groups.map((group) => group.verdict), ['unclear']);
+    assert.deepEqual(inbox().read(pages, LAST), []);
+  }
 });
 
 test('bots that come together are one burst, also when each is small', () => {
-  const second = { operatingSystem: 'Windows', screenResolution: '390x844' };
-  const two = mornings({ devices: [squareBot(12, 300), squareBot(12, 200, second)] }, { to: 13 });
+  const two = mornings({ devices: [squareBot(12, 300), squareBot(12, 200, SECOND)] }, { to: 13 });
   assert.deepEqual(two.events, ['raise 12']);
   assert.match(words(two.alerts[0]).headline, /^2 bots made 71% .* 500 of 700$/);
 
   // One bot that changes its screen looks like ten.
-  const screens = range(1, 10).map((step) => squareBot(12, 30, { screenResolution: `13${step + 10}x13${step + 10}` }));
+  const screens = range(1, 10).map((step) => squareBot(12, 50, { screenResolution: `13${step + 10}x13${step + 10}` }));
   const many = mornings({ devices: screens }, { to: 13 });
   assert.deepEqual(many.events, ['raise 12']);
-  assert.match(words(many.alerts[0]).headline, /^10 bots made 60% .* 300 of 500$/);
+  assert.match(words(many.alerts[0]).headline, /^10 bots made 71% .* 500 of 700$/);
 });
 
 test('a site that connects late is not told about old bursts, nor about a bot it always had', () => {
@@ -201,6 +201,19 @@ test('"real people" closes the alert for good, and taking it back opens the same
   assert.match(words(box.alerts[0]).headline, /^A bot made 60%/);
 });
 
+test('"real people" about a class does not silence a bot that comes later with the same device', () => {
+  const first = { devices: [squareBot(12, 160)] };
+  const answer = { ...people(SQUARE_BOT), mark: botMark(morning(13, first), SQUARE_BOT) };
+  const site = { devices: [...first.devices, squareBot(22, 700)] };
+  const box = mornings(site, { to: 23, corrections: (index) => (index >= 13 ? [answer] : []) });
+  assert.deepEqual(box.events, ['raise 12', 'close 13', 'raise 22']);
+  assert.match(words(box.alerts[1]).headline, /^A bot made 77%/);
+  assert.match(words(box.alerts[0]).hint, /answer is no longer in use/);
+  // As many as before is what the person answered about.
+  const same = { devices: [...first.devices, squareBot(22, 170)] };
+  assert.deepEqual(mornings(same, { to: 23, corrections: (index) => (index >= 13 ? [answer] : []) }).events, ['raise 12', 'close 13']);
+});
+
 test('a correction that comes after the alert closed changes what it says, both ways', () => {
   const site = { devices: [squareBot(12, 160)] };
   const box = mornings(site);
@@ -213,8 +226,7 @@ test('a correction that comes after the alert closed changes what it says, both 
 });
 
 test('a correction of one bot leaves the alert about the other', () => {
-  const phone = { operatingSystem: 'Windows', screenResolution: '390x844' };
-  const site = { devices: [squareBot(12, 300), squareBot(12, 200, phone)] };
+  const site = { devices: [squareBot(12, 300), squareBot(12, 200, SECOND)] };
   const box = mornings(site, { to: 13, corrections: (index) => (index === 13 ? [people(SQUARE_BOT)] : []) });
   assert.deepEqual(box.events, ['raise 12']);
   assert.equal(box.alerts[0].facts.bots, 200);
@@ -232,12 +244,12 @@ test('a bot that a person named raises nothing, and one that a person confirmed 
 });
 
 test('the notes about bursts follow a correction, with every number in them', () => {
-  const small = { operatingSystem: 'Windows', screenResolution: '390x844' };
-  const found = report({ devices: [squareBot(20, 300), squareBot(20, 30, small)], landings: range(1, 30).map((page) => landing(20, `/p-${page}`, 1, { ...small, ...unread(1) })) });
+  const odd = (devices) => report({ devices, landings: walkedPages(devices) });
+  const found = odd([squareBot(20, 300), squareBot(20, 60, SECOND)]);
   const bursts = (of) => of.notes.filter((note) => note.kind === 'bot-burst').map((note) => [note.date, note.alert, note.text]);
-  assert.deepEqual(bursts(found), [[day(20), true, 'One bot made 300 of 530 visits. Other bots made 30.']]);
+  assert.deepEqual(bursts(found), [[day(20), true, 'One bot made 300 of 560 visits, mostly to pages under /items. Other bots made 60.']]);
   const other = found.groups.find((group) => group.id !== SQUARE_BOT);
-  assert.deepEqual(bursts(applyBotCorrections(found, [people(other.id)])), [[day(20), true, 'One bot made 300 of 530 visits.']]);
+  assert.deepEqual(bursts(applyBotCorrections(found, [people(other.id)])), [[day(20), true, 'One bot made 300 of 560 visits, mostly to pages under /items.']]);
   assert.deepEqual(bursts(applyBotCorrections(found, [people(SQUARE_BOT)])), []);
 
   // A group that a person calls a bot explains its day like any other.
@@ -246,14 +258,13 @@ test('the notes about bursts follow a correction, with every number in them', ()
   assert.deepEqual(bursts(applyBotCorrections(unclear, [{ id: unclear.groups[0].id, verdict: 'bot' }])).map((note) => note[2]), ['One bot made 930 of 1,100 visits.']);
 
   // Bots that are always there are told, and marked as no burst.
-  const daily = bursts(report({ devices: everyDay.map((index) => squareBot(index, 150)) }));
+  const daily = bursts(odd(everyDay.map((index) => squareBot(index, 150))));
   assert.deepEqual(daily.map(([date, alert]) => [date, alert]), [[day(0), false]]);
-  const low = pagesOnly(crawl(20, 900, ['es', 'de', 'recipes', 'foods']));
-  assert.deepEqual(bursts(low).map(([date, alert]) => [date, alert]), [[day(20), false]]);
+  assert.deepEqual(bursts(pagesOnly(crawl(20, 900, ['es', 'de', 'recipes', 'foods']))), []);
 });
 
 test('the finding about direct visits says what the corrected report says', () => {
-  const found = report({ devices: [squareBot(20, 300)] });
+  const found = report(walker([20], 300));
   const finding = (reading) => {
     const said = directVisitWords(reading);
     return {
@@ -279,7 +290,7 @@ test('a decision about a bot is told from every other decision', () => {
   assert.deepEqual(botCorrections([
     { kind: 'finding', key, status: 'dismissed' }, { kind: 'finding', key: botDecisionKey('page:/a:2026-09-01'), status: 'marked' },
     { kind: 'finding', key: 'gsc-decline-1', status: 'dismissed' }, { kind: 'query', key, status: 'dismissed' },
-  ]), [people(SQUARE_BOT), { id: 'page:/a:2026-09-01', verdict: 'bot' }]);
+  ]), [{ ...people(SQUARE_BOT), mark: null }, { id: 'page:/a:2026-09-01', verdict: 'bot', mark: null }]);
 });
 
 test('words for a small day, and stored facts that cannot be read', () => {

@@ -152,6 +152,9 @@ export interface AssetDecision {
   status: DecisionStatus;
   decidedAt: string;
   updatedAt: string;
+  /** Only on an answer about a bot or a crowd: what it looked like then. The
+   * Worker writes it, and `botCorrections` reads it. */
+  note?: string | null;
 }
 
 /**

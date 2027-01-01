@@ -1686,7 +1686,13 @@ test('without a bot the direct finding offers causes as unconfirmed and passes n
 test('the direct finding repeats what Bot Detector says about direct visits', () => {
   const snapshot = buildExecutiveSnapshot({
     asset: 'meadow.example', archives: [{}],
-    families: new Map([['ga4-landing-page-acquisition', manyPages()], ['ga4-visitor-devices', directDevices(300)]]),
+    families: new Map([
+      ['ga4-landing-page-acquisition', [...manyPages(), visits('/', 'Organic Search', 200, 150)]], ['ga4-visitor-devices', directDevices(300)],
+      ['ga4-visitor-landings', Array.from({ length: 300 }, (_, page) => ({
+        report_date: '2026-10-04', provisional: 0, row_grain: 'detail', combinations: 1, landingPage: `/codes/${page}`, screenResolution: '1366x1366',
+        sessionDefaultChannelGroup: 'Direct', sessions: 1, engagedSessions: 0, screenPageViews: 1, userEngagementDuration: 0,
+      }))],
+    ]),
   });
   const group = snapshot.botDetector.groups.find((entry) => entry.verdict === 'bot');
   assert.equal(group.direct.visits, 300);

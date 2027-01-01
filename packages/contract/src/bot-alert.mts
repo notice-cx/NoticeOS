@@ -3,9 +3,9 @@
 //
 // One burst has one alert, for as long as the burst lasts and however often its
 // numbers change. Only bots that Notice itself is at least fairly sure of can
-// raise it. It is raised while Google still counts the day: the signs that make
-// a bot do not depend on the count, and three days later the numbers have
-// already been read.
+// raise it. It is raised while Google still counts the day, because three days
+// later the numbers have already been read. It names those days, and it closes
+// when the finished numbers no longer support it.
 
 import { GONE_DAYS, botBursts, formatCount, isLikelyBot, listed, type BotBurst } from './bot-bursts.mts';
 import { applyBotCorrections, BOT_MIN_VISITS_FOR_SHARE, type BotCertainty, type BotCorrection, type BotReport } from './bot-detector.mts';
@@ -54,10 +54,7 @@ export type BotAlertChange<Id> =
 const dayAfter = (date: string, days: number): string =>
   new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 
-const isPages = (id: string): boolean => id.startsWith('pages:');
-/** Page crawls have no device to know them by, so any two can be one bot. */
-const sharesBot = (facts: BotAlertFacts, ids: readonly string[]): boolean =>
-  facts.groups.some((group) => ids.some((id) => id === group.id || (isPages(id) && isPages(group.id))));
+const sharesBot = (facts: BotAlertFacts, ids: readonly string[]): boolean => facts.groups.some((group) => ids.includes(group.id));
 
 const idsOf = (burst: BotBurst): string[] => burst.groups.map((entry) => entry.group.id);
 
@@ -77,7 +74,7 @@ const factsOf = (burst: BotBurst): BotAlertFacts => ({
 /** Whether the report can still show the last day the alert is about. */
 function canSee(report: BotReport, facts: BotAlertFacts): boolean {
   const day = report.days.find((entry) => entry.date === facts.to);
-  return day !== undefined && !day.truncated && (day.basis === 'devices' || facts.groups.some((group) => isPages(group.id)));
+  return day !== undefined && !day.truncated && day.basis === 'devices';
 }
 
 /**
@@ -91,13 +88,15 @@ export function planBotAlerts<Id>(
   today: string,
 ): BotAlertChange<Id>[] {
   if (!report.window) return [];
-  const people = new Set(corrections.filter((correction) => correction.verdict === 'people').map((correction) => correction.id));
+  const corrected = applyBotCorrections(report, corrections);
+  const outdated = new Set(corrected.groups.filter((group) => group.outdatedCorrection).map((group) => group.id));
+  const people = new Set(corrections.filter((correction) => correction.verdict === 'people' && !outdated.has(correction.id)).map((correction) => correction.id));
   // Notice's own verdict decides who can raise an alert: a person who has just
   // called a group a bot need not be told that it is one.
   const own = new Set(report.groups.filter(isLikelyBot).map((group) => group.id));
   const open = stored.filter((alert) => alert.open);
   const bursts = botBursts(
-    applyBotCorrections(report, corrections),
+    corrected,
     (group) => group.verdict === 'bot' && own.has(group.id),
     (groups, date) => open.some(({ facts }) => sharesBot(facts, groups.map((group) => group.id)) && isNear(facts, { from: date, to: date })),
   );
@@ -143,7 +142,7 @@ function shortDay(date: string): string {
     : at.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }).replace(' ', '\u00a0');
 }
 
-const SURE: Record<BotCertainty, string> = { high: 'very sure', medium: 'fairly sure', low: 'less sure' };
+const SURE: Record<BotCertainty, string> = { high: 'very sure', medium: 'fairly sure' };
 
 export interface BotAlertWords {
   /** What happened, and how much of the visits it was. */
@@ -170,7 +169,7 @@ export function botAlertWords(facts: BotAlertFacts): BotAlertWords {
     : facts.ended === 'ended' ? `It has not been back for ${GONE_DAYS} days.`
       : facts.ended === 'withdrawn' ? 'With newer numbers this is no longer a burst.'
         : facts.ended === 'joined' ? 'Another alert tells about the same visits.'
-          : facts.ended === 'people' ? 'A correction closed this alert and was taken back.'
+          : facts.ended === 'people' ? 'A person had said that these were real people. That answer is no longer in use.'
             : `${sure} Visits and rates for ${isOneDay ? 'this day' : 'these days'} include ${facts.groups.length === 1 ? 'it' : 'them'}.` +
               (counting ? ` Google is still counting ${counting}, so the numbers can change.` : '');
   return {

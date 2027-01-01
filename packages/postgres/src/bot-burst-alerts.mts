@@ -6,8 +6,8 @@
 // writes. `workers/ingest/src/alert-store.ts` describes the tables.
 
 import { BOT_BURST_RULE_ID, botAlertWords, planBotAlerts, readBotAlertFacts, type BotAlertFacts, type StoredBotAlert } from '@noticeos/contract/bot-alert';
-import { botCorrections } from '@noticeos/contract/bot-corrections';
-import { readBotReport, type BotCorrection, type BotReport } from '@noticeos/contract/bot-detector';
+import { botCorrections, botDecisionId, botMarkNote } from '@noticeos/contract/bot-corrections';
+import { applyBotCorrections, botMark, readBotReport, type BotCorrection, type BotReport } from '@noticeos/contract/bot-detector';
 import type { Transaction } from './store.mts';
 
 /** Alerts read back, the open ones first. More than a site gets in a year. */
@@ -26,9 +26,21 @@ async function newestReport(tx: Transaction, asset: string): Promise<BotReport |
 }
 
 async function corrections(tx: Transaction, asset: string): Promise<BotCorrection[]> {
-  return botCorrections(await tx.query<{ kind: string; key: string; status: string }>(
-    `SELECT kind, item_key AS key, status FROM noticeos.item_dispositions
+  return botCorrections(await tx.query<{ kind: string; key: string; status: string; note: string | null }>(
+    `SELECT kind, item_key AS key, status, note FROM noticeos.item_dispositions
       WHERE asset_id = $1 AND kind = 'finding' AND status IN ('marked', 'dismissed')`, [asset]));
+}
+
+/**
+ * What to keep with an answer that a person gives now: how the group or crowd
+ * looks in the site's newest report. Later reports are compared with it, so the
+ * answer is not used for other visitors. Null when that report does not have it.
+ */
+export async function botDecisionNote(tx: Transaction, asset: string, key: string): Promise<string | null> {
+  const report = await newestReport(tx, asset);
+  // With the earlier answers, because a crowd keeps the name it was answered under.
+  const mark = report && botMark(applyBotCorrections(report, await corrections(tx, asset)), botDecisionId(key));
+  return mark ? botMarkNote(mark) : null;
 }
 
 async function storedAlerts(tx: Transaction, asset: string): Promise<Kept[]> {
