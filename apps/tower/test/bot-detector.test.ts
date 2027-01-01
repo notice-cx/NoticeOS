@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { applyBotCorrections, type BotDay, type BotGroup, type BotReport } from "@noticeos/contract/bot-detector";
+import { applyBotCorrections, likelyBotPercent, type BotDay, type BotGroup, type BotReport } from "@noticeos/contract/bot-detector";
 import { botCorrections, botDecisionKey, botMarkNote } from "@noticeos/contract/bot-corrections";
 import { planBotAlerts } from "@noticeos/contract/bot-alert";
 import { botAnswer, botsApart, isAway, partsSince, readBotAnswer, readBotDays, readBotReport, type BotAnswer, type BotShareDay } from "../shared/bot-detector";
@@ -12,7 +12,7 @@ import { botFixHandoff, botFixText, coversPart, isFixable, mayGetRule, noRuleRea
 import { ruleTests, rulesInCode } from "@/lib/bot-fix-rule";
 import { taskHandoffPrefill } from "@/lib/task-handoff";
 import {
-  answerDays, answerSentence, answerShares, botHeadline, comingLine, dayList, floorPercent, gapSentence, knownByDay, oddIn, oddIsLarge, partPercents,
+  answerDays, answerSentence, answerShares, botHeadline, comingLine, dayList, dayShare, gapSentence, knownByDay, oddIn, oddIsLarge, partPercents,
   peopleOnlyPath, shareSentence, storyNote, storySentence, whenItCame, wholeStory, withoutBots,
 } from "@/routes/asset-detail/bot-figures";
 import { botFixes } from "@/routes/asset-detail/bot-fixes";
@@ -337,8 +337,16 @@ describe("a person's corrections", () => {
 });
 
 describe("rounding and words", () => {
-  it("never rounds a floor up", () => {
-    expect([floorPercent(89, 1000), floorPercent(9, 1000), floorPercent(4, 10_000), floorPercent(0, 10)]).toEqual(["8%", "0.9%", null, null]);
+  it("rounds the share of likely bots down, with one decimal under 10%", () => {
+    const of = ([bots, visits]: readonly [number, number]) => likelyBotPercent(bots, visits);
+    expect(([[899, 10_000], [5, 100], [1, 1000], [9999, 100_000], [1, 10], [1199, 10_000], [7, 7]] as const).map(of)).toEqual(["8.9%", "5.0%", "0.1%", "9.9%", "10%", "11%", "100%"]);
+    expect(([[9, 10_000], [0, 10], [0, 0]] as const).map(of)).toEqual([null, null, null]);
+  });
+
+  it("says the same for a day's share as for the two numbers it came from", () => {
+    // The small chart draws percentages, so a share is a fraction that was multiplied and divided.
+    for (let bots = 1; bots <= 1000; bots += 1) expect(dayShare(((bots / 1000) * 100) / 100)).toBe(`at least ${likelyBotPercent(bots, 1000)}`);
+    expect([0.0599, 0.42, 0.0004, 0].map(dayShare)).toEqual(["at least 5.9%", "at least 42%", "under 0.1%", "none found"]);
   });
 
   it("rounds each share by itself, and only likely bots down, as in the headline", () => {
@@ -349,7 +357,7 @@ describe("rounding and words", () => {
     for (const [people, notChecked, unclear, found] of [[1, 1, 1, 1], [333, 333, 333, 1999], [7, 11, 13, 17], [25_033, 15_026, 500, 3_590], [4000, 3000, 2000, 60]] as const) {
       const visits = people + notChecked + unclear + found;
       const share = (part: number) => `${Math.round((part * 100) / visits)}%`;
-      expect(of(people, notChecked, unclear, found)).toEqual({ people: share(people), notChecked: share(notChecked), unclear: share(unclear), bots: floorPercent(found, visits) });
+      expect(of(people, notChecked, unclear, found)).toEqual({ people: share(people), notChecked: share(notChecked), unclear: share(unclear), bots: likelyBotPercent(found, visits) });
     }
     // A part too small for a whole percent is there, and the largest is not everything.
     expect(of(99_986, 0, 10, 4)).toEqual({ people: "over 99%", notChecked: null, unclear: "under 1%", bots: "under 0.1%" });
@@ -361,8 +369,8 @@ describe("rounding and words", () => {
       ...botAnswer(site), state: found > 0 ? "bots" : "none", bots: found,
       parts: { from: "2026-06-07", to: END, days: 28, visits: people + notChecked + unclear + found, people, notChecked, unclear, bots: found }, ...over,
     });
-    expect(botHeadline(of(440, 480, 50, 30))).toBe("At least 3% of visits look automated, but Notice cannot tell for over half");
-    expect(botHeadline(of(450, 450, 50, 50))).toBe("At least 5% of visits look automated");
+    expect(botHeadline(of(440, 480, 50, 30))).toBe("At least 3.0% of visits look automated, but Notice cannot tell for over half");
+    expect(botHeadline(of(450, 450, 50, 50))).toBe("At least 5.0% of visits look automated");
     expect(botHeadline(of(30, 45, 0, 5))).toBe("At least 5 of 80 visits look automated, but Notice cannot tell for over half");
     expect(botHeadline(of(400, 600, 0, 0, { unsure: false }))).toBe("No bots found, but Notice cannot tell for over half of the visits");
     expect(botHeadline(of(400, 500, 100, 0))).toBe("No clear bots found, but Notice cannot tell for over half of the visits");
@@ -386,13 +394,14 @@ describe("rounding and words", () => {
       ({ date: `2026-07-0${index + 1}`, share, visits: 100, unclear: 0, provisional: false })));
 
     it("names a day only when it stands out", () => {
-      expect(says(0.42, 0.004, 0.079, null)).toEqual({ day: "2026-07-01", main: "42% on Jul 1.", rest: "Under 1% to 7% on the other days." });
-      expect(says(0.42, 0, 0.004)!.rest).toBe("Under 1% on the other days.");
+      expect(says(0.42, 0.004, 0.079, null)).toEqual({ day: "2026-07-01", main: "42% on Jul 1.", rest: "0.4% to 7.9% on the other days." });
+      expect(says(0.42, 0, 0.004)!.rest).toBe("0% to 0.4% on the other days.");
+      expect(says(0.42, 0, 0.0004)!.rest).toBe("Under 0.1% on the other days.");
       expect(says(0.42, 0)).toEqual({ day: "2026-07-01", main: "42% on Jul 1.", rest: "None found on the other days." });
       // The highest of many like it, and a small one that is only twice another.
       expect(says(0.66, 0.48, 0.63)).toEqual({ day: null, main: "About the same every day:", rest: "48% to 66%." });
-      expect(says(0.03, 0.005, 0.014)).toEqual({ day: null, main: "About the same every day:", rest: "under 1% to 3%." });
-      expect(says(0.49, 0.01, 0.45)).toEqual({ day: null, main: "1% to 49% a day.", rest: null });
+      expect(says(0.03, 0.005, 0.014)).toEqual({ day: null, main: "About the same every day:", rest: "0.5% to 3.0%." });
+      expect(says(0.49, 0.01, 0.45)).toEqual({ day: null, main: "1.0% to 49% a day.", rest: null });
     });
 
     it("says on how many days bots were found, and since when none", () => {
@@ -454,7 +463,7 @@ describe("rounding and words", () => {
     expect(botHeadline(of(500, 0))).toBe("50% of visits look odd, and Notice cannot tell who made them");
     expect(botHeadline(of(700, 0))).toBe("Most visits look odd, and Notice cannot tell who made them");
     expect(answerSentence(of(700, 0))).toBe("700 of 1,000 visits look odd: people or bots could have made them. 300 look like people.");
-    expect(botHeadline(of(320, 15))).toBe("At least 1% of visits look automated, and 32% look odd");
+    expect(botHeadline(of(320, 15))).toBe("At least 1.5% of visits look automated, and 32% look odd");
     expect(answerSentence(of(320, 15))).toBe("At least 15 of 1,000 visits look automated. 320 look odd: people or bots could have made them. 665 look like people.");
     expect(botHeadline(of(300, 400))).toBe("At least 40% of visits look automated");
     // One visit would move the part of so few by a whole point.
@@ -499,7 +508,7 @@ describe("rounding and words", () => {
       expect(readBotAnswer(part, [readers])!.large).toEqual({ visits: 4100, apart: 0 });
       expect(oddIn(applyBotCorrections(part, botCorrections([readers])).groups[0]!, date, date)).toBe(50);
       expect(botHeadline({ ...answer, state: "bots", bots: 500, parts: { ...answer.parts!, bots: 500, people: answer.parts!.people - 500 } }))
-        .toMatch(/^At least 1% of visits look automated, and 4,200 visits look odd$/);
+        .toMatch(/^At least 1\.\d% of visits look automated, and 4,200 visits look odd$/);
     });
 
     it("says so before too few finished days do", () => {

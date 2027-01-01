@@ -5,7 +5,7 @@ import { HeroChart, type HeroSeries } from "@/components/surface/HeroChart";
 import { pillChoiceClass, pillChoiceStateClass, pillPickerStateClass } from "@/components/ui/pill";
 import { formatInt } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { VISITS_PARAM, countVisits, countingFrom, dayRange, gapSentence, withoutBots } from "./bot-figures";
+import { VISITS_CHOICE, VISITS_PARAM, countVisits, countingFrom, dayRange, gapSentence, withoutBots } from "./bot-figures";
 import { PART, type Part } from "./BotMarks";
 import { TrendPanel } from "./trend-panels";
 
@@ -31,7 +31,7 @@ export function SessionsPanel({ botDays, ...panel }: ComponentProps<typeof Trend
       {[false, true].map((people) => (
         <button key={String(people)} type="button" aria-pressed={on === people} onClick={() => setOn(people)}
           className={cn(pillChoiceClass, people && on ? pillPickerStateClass(true) : pillChoiceStateClass(on === people), "motion-reduce:transition-none")}>
-          {people ? "People only" : "All visits"}
+          {people ? VISITS_CHOICE.people : VISITS_CHOICE.all}
         </button>
       ))}
     </span>
@@ -42,7 +42,7 @@ export function SessionsPanel({ botDays, ...panel }: ComponentProps<typeof Trend
     ...STAYS_IN.map((part) => ({
       name: PART[part].name, colorClass: PART[part].ink, points: days.map((day) => ({ t: day.date, v: day[part] ?? 0 })),
     })),
-    { name: "All visits", colorClass: "text-foreground", reference: true, points: days.map((day) => ({ t: day.date, v: day.visits })) },
+    { name: VISITS_CHOICE.all, colorClass: "text-foreground", reference: true, points: days.map((day) => ({ t: day.date, v: day.visits })) },
   ];
   const stay = [
     notChecked > 0 ? `${countVisits(notChecked)} without device details` : null,
@@ -59,7 +59,7 @@ export function SessionsPanel({ botDays, ...panel }: ComponentProps<typeof Trend
       </div>
       <p className="m-0 mt-1 text-xs tabular-nums text-muted-foreground">{dayRange(from, to)}{days.length < left.length ? `, ${days.length} of these ${left.length} days` : ""}</p>
       <p role="status" className="m-0 mt-2.5 rounded-control bg-accent-soft px-3 py-2 text-xs leading-relaxed text-accent-text">
-        <strong className="font-semibold">People only is on.</strong>{" "}
+        <strong className="font-semibold">{VISITS_CHOICE.people} is on.</strong>{" "}
         {bots > 0 ? `${formatInt(bots)} likely bot ${bots === 1 ? "visit is" : "visits are"} left out of ${formatInt(visits)}.` : `No likely bots among ${countVisits(visits)}, so nothing is left out.`}
         {stay ? ` ${stay} stay in.` : ""}{about ? ` ${about}` : ""}
       </p>
@@ -84,7 +84,7 @@ export function SessionsPanel({ botDays, ...panel }: ComponentProps<typeof Trend
         ariaLabel={`${panel.asset} visits a day without likely bots, beside all visits`}
       />
       <p className="m-0 mt-2 text-xs leading-relaxed text-muted-foreground">
-        Both numbers come from Google Analytics' report about devices. It counts more visits than the daily total under All visits, so the two do not have to match.
+        Both numbers come from Google Analytics' report about devices. It counts more visits than the daily total under {VISITS_CHOICE.all}, so the two do not have to match.
       </p>
     </article>
   );

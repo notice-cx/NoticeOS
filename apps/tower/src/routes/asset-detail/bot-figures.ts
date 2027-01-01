@@ -1,4 +1,4 @@
-import { BOT_MIN_VISITS_FOR_SHARE, type BotCertainty, type BotCrowd, type BotDay, type BotGroup, type BotGroupPages, type BotLeaning } from "@noticeos/contract/bot-detector";
+import { BOT_MIN_VISITS_FOR_SHARE, likelyBotPercent, type BotCertainty, type BotCrowd, type BotDay, type BotGroup, type BotGroupPages, type BotLeaning } from "@noticeos/contract/bot-detector";
 import { answerRange, botDayGaps, botsApart, peakShare, type BotAnswer, type BotDayGaps, type BotParts, type BotShareDay } from "@shared/bot-detector";
 import type { BotComing, BotStory } from "@shared/bot-story";
 import { shiftLabel } from "@shared/surface";
@@ -10,6 +10,9 @@ import { formatInt, formatSeriesDate } from "@/lib/format";
 /** The switch over the visits on Growth is kept in the address, like the period,
  * so a link can open the chart with the likely bots left out. */
 export const VISITS_PARAM = "visits";
+
+/** The two names on that switch, wherever Notice says them. */
+export const VISITS_CHOICE = { all: "All visits", people: "People only" } as const;
 
 export function peopleOnlyPath(growth: string): string {
   return `${growth}${growth.includes("?") ? "&" : "?"}${VISITS_PARAM}=people#sessions`;
@@ -24,15 +27,9 @@ export const visitsWord = (visits: number): string => (visits === 1 ? "visit" : 
 
 export const countVisits = (visits: number): string => `${formatInt(visits)} ${visitsWord(visits)}`;
 
-/** A floor in percent, with one decimal under 1%. Null when even that is 0:
+/** What the share of likely bots says when there are some, but too few for a number:
  * "at least 0%" would say there are none. */
-export function floorPercent(part: number, whole: number): string | null {
-  if (whole <= 0 || part <= 0) return null;
-  const percent = (part * 100) / whole;
-  if (percent >= 1) return `${Math.floor(percent)}%`;
-  const tenths = Math.floor(percent * 10) / 10;
-  return tenths > 0 ? `${tenths}%` : null;
-}
+const FEW_BOTS = "under 0.1%";
 
 /** A share that is no floor, rounded to the nearest percent. What is there is
  * never 0%, and what is not everything is never 100%. */
@@ -50,7 +47,7 @@ export function partPercents({ visits, people, notChecked, unclear, bots }: BotP
     people: roundPercent(people, visits),
     notChecked: roundPercent(notChecked, visits),
     unclear: roundPercent(unclear, visits),
-    bots: floorPercent(bots, visits) ?? (bots > 0 ? "under 0.1%" : null),
+    bots: likelyBotPercent(bots, visits) ?? (bots > 0 ? FEW_BOTS : null),
   };
 }
 
@@ -139,7 +136,7 @@ function foundHeadline(answer: BotAnswer): string {
   if (answer.state === "cannot-tell" || answer.state === "not-collected") return "Not known yet";
   const { parts } = answer;
   if (!parts || parts.bots === 0) return `At least ${countVisits(answer.bots)} ${answer.bots === 1 ? "looks" : "look"} automated`;
-  const share = parts.visits >= BOT_MIN_VISITS_FOR_SHARE ? floorPercent(parts.bots, parts.visits) : null;
+  const share = parts.visits >= BOT_MIN_VISITS_FOR_SHARE ? likelyBotPercent(parts.bots, parts.visits) : null;
   return share
     ? `At least ${share} of visits look automated`
     : `At least ${formatInt(parts.bots)} of ${countVisits(parts.visits)} ${parts.bots === 1 ? "looks" : "look"} automated`;
@@ -255,11 +252,17 @@ const STANDS_OUT = 0.05;
 /** Days without bots at the end of the strip that are worth a sentence. */
 const DAYS_WITHOUT = 3;
 
-const shareWord = (share: number): string => (share === 0 ? "0%" : share < 0.01 ? "under 1%" : `${Math.floor(share * 100)}%`);
+const shareWord = (share: number): string => (share === 0 ? "0%" : likelyBotPercent(share, 1) ?? FEW_BOTS);
+
+/** One day's share by itself, under the pointer and for a screen reader. */
+export function dayShare(share: number): string {
+  const percent = likelyBotPercent(share, 1);
+  return percent ? `at least ${percent}` : share > 0 ? FEW_BOTS : "none found";
+}
 
 function shareRange(shares: readonly number[]): string {
   const [low, high] = [shareWord(Math.min(...shares)), shareWord(Math.max(...shares))];
-  return low === high || high === shareWord(0.001) ? high : `${low} to ${high}`;
+  return low === high || high === FEW_BOTS ? high : `${low} to ${high}`;
 }
 
 /** The share strip in words. A day is named and marked only when it stands out:

@@ -60,11 +60,11 @@ function NoRule({ bot, answer, obvious }: { bot: BotGroup; answer: BotAnswer; ob
   return <><Strong>{day ? `T${day.slice(1)}` : <>The bot <Name of={bot.name} /></>} has no fix.</Strong> {noRuleReason(bot)}</>;
 }
 
-const ShowPeopleOnly = ({ to }: { to: string }) => (
+const HideLikelyBots = ({ to }: { to: string }) => (
   <>
-    <Button asChild aria-describedby="bot-people-says" className={MAIN_BUTTON}><Link to={to}>Show people only <ArrowRight aria-hidden /></Link></Button>
-    <span id="bot-people-says" className={cn("min-w-0 max-w-md flex-1 basis-60 text-sm leading-relaxed text-muted-foreground", FIRST)}>
-      Opens your visits without the likely bots. Visits that Notice cannot tell stay in. This only changes what you see.
+    <Button asChild aria-describedby="bot-hide-says" className={MAIN_BUTTON}><Link to={to}>Hide likely bots <ArrowRight aria-hidden /></Link></Button>
+    <span id="bot-hide-says" className={cn("min-w-0 max-w-md flex-1 basis-60 text-sm leading-relaxed text-muted-foreground", FIRST)}>
+      Opens your visits without them. Visits that Notice cannot tell stay in. This only changes what you see.
     </span>
   </>
 );
@@ -135,7 +135,7 @@ function Since({ lead, bot, parts, unsure, canAnswer, peopleOnly, more }: {
   return (
     <>
       {lead || clear ? <Advice>{lead}{lead && clear ? " " : null}{clear}</Advice> : null}
-      <ShowPeopleOnly to={peopleOnly} />
+      <HideLikelyBots to={peopleOnly} />
       {more}
     </>
   );
@@ -217,7 +217,7 @@ export function MainAction({ answer, product, next, working, away, finished, bus
           : busyTime ? <><Strong>The busy time <Name of={busyTime} /> has no fix.</Strong> A fix can only keep out one kind of device.</> : null}
         {smallerFix ? <> The smaller bot <Name of={smallerFix.name} /> has one, in the list below.</> : null}
       </Advice>
-      <ShowPeopleOnly to={peopleOnly} />
+      <HideLikelyBots to={peopleOnly} />
       {more}
     </>
   );
