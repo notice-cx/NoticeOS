@@ -430,6 +430,57 @@ test('of two answers about one device the newer one decides the alert, whatever 
   assert.match(words(box.alerts[0]).headline, /^Real people/);
 });
 
+test('an alert whose days have left the report follows the answers about these days, and no later one', () => {
+  const site = { devices: [squareBot(12, 300), squareBot(24, 320)] };
+  const [early, late] = [morning(13, site), morning(LAST, { ...site, first: 20 })];
+  const said = (verdict, found, index) => ({ id: `@${index}:${SQUARE_BOT}`, verdict, mark: botMark(found, SQUARE_BOT, verdict), at: `${day(index)}T08:00:00Z` });
+  for (const [first, second, isPeople] of [['people', 'bot', true], ['bot', 'people', false]]) {
+    const box = inbox();
+    box.read(early, 13);
+    box.read(early, 13, [said(first, early, 13)]);
+    assert.equal(box.alerts[0].facts.people, isPeople);
+    const both = [said(first, early, 13), said(second, late, LAST)];
+    // The row has only its later visits now, or is not in the report at all.
+    for (const found of [late, { ...late, groups: [] }]) {
+      box.read(found, LAST, both);
+      assert.equal(box.alerts[0].facts.people, isPeople, `${first}, ${second}, ${found.groups.length} rows`);
+      assert.match(words(box.alerts[0]).headline, isPeople ? /^Real people/ : /^A bot made 60%/);
+    }
+    // Without the answer about its own days, a later one says nothing about them.
+    box.read({ ...late, groups: [] }, LAST, both.slice(1));
+    assert.equal(box.alerts[0].facts.people, false);
+  }
+  // An answer that shows days before and after the alert, and none of its visits, says
+  // nothing about it. One that was saved without its visits says it for its days.
+  const around = morning(LAST, { devices: [squareBot(5, 90), squareBot(24, 320)] });
+  for (const [mark, isPeople] of [[botMark(around, SQUARE_BOT), false], [{ ...botMark(early, SQUARE_BOT), shown: undefined }, true], [{ ...botMark(late, SQUARE_BOT), shown: undefined }, false]]) {
+    const box = inbox();
+    box.read(early, 13);
+    box.read({ ...late, groups: [] }, LAST, [{ ...people(SQUARE_BOT), mark }]);
+    assert.equal(box.alerts[0].facts.people, isPeople, JSON.stringify(mark));
+  }
+  // "Real people" goes on to the next day, and the alert keeps the word until that
+  // answer is taken back. One about later visits does not keep it.
+  const grown = { devices: [squareBot(11, 20), squareBot(12, 300)] };
+  const before = said('people', morning(11, grown), 11);
+  const box = inbox();
+  for (const corrections of [[], [before]]) box.read(morning(12, grown), 12, corrections);
+  const read = (...corrections) => { box.read({ ...late, groups: [] }, LAST, corrections); return box.alerts[0].facts.people; };
+  assert.deepEqual([box.events, read(before), read(before, said('people', late, LAST)), read(said('people', late, LAST))], [['raise 12', 'close 12'], true, true, false]);
+});
+
+test('an alert does not say that its visits can be real people when a person called only later ones so', () => {
+  const box = inbox();
+  box.read(morning(13, { devices: [squareBot(12, 300)] }), 13);
+  const then = morning(24, { devices: [remainder(24, 400)], sources: [source(24, '/recipes/soup', 400, { engagedSessions: 0 })] });
+  const answer = { ...people(then.crowds[0].id), mark: botMark(then, then.crowds[0].id) };
+  // The report reaches back to the day of the alert, and has no visits of the bot on it.
+  const now = morning(25, { devices: [squareBot(24, 400)] });
+  assert.equal(applyBotCorrections(now, [answer]).groups[0].earlierAnswers[0].verdict, 'people');
+  box.read(now, 25, [answer]);
+  assert.deepEqual([box.alerts[0].facts.canBePeople, box.events], [false, ['raise 13', 'close 25']]);
+});
+
 test('the notes about bursts follow a correction, with every number in them', () => {
   const odd = (devices) => report({ devices, landings: walkedPages(devices) });
   const found = odd([squareBot(20, 300), squareBot(20, 160, SECOND)]);

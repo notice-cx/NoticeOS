@@ -148,7 +148,7 @@ The other rows are ordinary computers and phones, also those with an old or a hi
 
 Visits that your answer does not cover count as unclear. Only those of a busy time stay where they were. The row says how many there are and when the first of them came, and a new answer covers them too. Only when [a saved answer has no room](#what-is-saved-with-an-answer) for so many days, a new answer would not cover more, so the row offers just **Undo**. After **This is a bot** on one of these other rows, fewer than 20 such visits are not mentioned.
 
-When you answer about the same row again, the new answer decides the visits that the row has now. Your earlier answer still decides the visits that have moved to another row since. **Undo** takes back the new answer, and the earlier one holds again for this row too.
+When you answer about the same row again, the new answer decides the visits that the row has now. Your earlier answer still decides the visits that have moved to another row since. **Undo** takes back the new answer, and the earlier one holds again for this row too. When you change your answer before Notice has checked the visits again, the new one takes the place of the earlier one, and **Undo** then leaves the row without an answer.
 
 When you answer about a day that Google Analytics is still counting, more visits can be added to that day later. After **This is a bot** on one of these other rows, your answer does not cover them, so the row can ask you again. After **These are real people**, and after **This is a bot** on a device that people do not use, they count as you said while they are in the same row, and the row does not ask again. So look at the row once more when the day is finished, and press **Undo** if its visits look different by then.
 
