@@ -27,6 +27,7 @@ import { MISSING, applyDocumentOps, configDocumentKey, resolveOps, validateSchem
 import { attachTestCluster, type TestClusterHandle } from "../../../scripts/postgres-test-copies.mts";
 import { openWorkspaceStore, type WorkspaceStore } from "@noticeos/postgres";
 import worker, { type TowerEnv } from "../worker/index";
+import { exampleBotReport, exampleSite } from "../../../scripts/demo-bot-visits.mts";
 import { handoffEntries } from "../../../scripts/task-snapshot-summary.mts";
 import { bingAiExportRequest } from "../../../scripts/workspace-operations.mts";
 import type { BingAiExportRequest } from "@noticeos/contract/bing-ai-export-files";
@@ -1502,6 +1503,24 @@ export function createJourneyHarness(ingestCode: JourneyIngest, postgresHandle: 
           window_end: snapshot.windowEnd, payload: JSON.stringify(snapshot),
         }]);
         response = Response.json({ seeded: true, days: snapshot.product.webDaily.days.length });
+      }
+    } else if (url.pathname === "/__journey/bot-visits" && request.method === "POST") {
+      // The saved analysis of an example site with bots, unclear visitors and a
+      // busy time of people, as the detection itself reads its visits.
+      if (!await siteStored(JOURNEY_ASSET)) {
+        response = Response.json({ error: "Create the fixture asset first." }, { status: 409 });
+      } else {
+        const windowEnd = new Date(Date.parse(JOURNEY_NOW) - 86_400_000).toISOString().slice(0, 10);
+        const botDetector = exampleBotReport(exampleSite(windowEnd));
+        const windowStart = botDetector.window!.start;
+        await writeInsightSnapshots(postgres.current().store, [{
+          id: "journey-bot-visits", asset: JOURNEY_ASSET, generated_at: JOURNEY_NOW, window_start: windowStart, window_end: windowEnd,
+          payload: JSON.stringify({
+            schemaVersion: 1, asset: JOURNEY_ASSET, generatedAt: JOURNEY_NOW, windowStart, windowEnd,
+            sourceArchiveCount: 1, methodology: [], suppressedItems: [], items: [], botDetector,
+          }),
+        }]);
+        response = Response.json({ seeded: true, groups: botDetector.groups.length, crowds: botDetector.crowds.length });
       }
     } else if (url.pathname === "/__journey/fetch-failures" && request.method === "POST") {
       // The fixture site's nightly report fetched by the OS, and failing: the

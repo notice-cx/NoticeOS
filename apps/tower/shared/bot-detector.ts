@@ -173,8 +173,8 @@ function partsOf(report: BotReport, from: string, to: string): BotParts | null {
   };
 }
 
-export function botDayGaps(report: BotReport, from: string, to: string): BotDayGaps {
-  const known = new Map(report.days.map((day) => [day.date, day]));
+export function botDayGaps({ days }: { days: readonly BotDay[] }, from: string, to: string): BotDayGaps {
+  const known = new Map(days.map((day) => [day.date, day]));
   const gaps: BotDayGaps = { missing: [], cut: [], counting: [] };
   for (let date = from; date <= to; date = shiftLabel(date, 1)) {
     const day = known.get(date);

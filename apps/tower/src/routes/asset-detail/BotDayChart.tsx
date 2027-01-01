@@ -16,10 +16,11 @@ const sum = (values: readonly number[]): number => values.reduce((total, value) 
 type Told = BotNote & { story: BotStory | null };
 
 /** A crowd's first sentence stands out, and the rest explains it. */
-function callout({ date, to, text, story }: Told): HeroCallout {
-  if (story) return { from: story.from, to: story.to, ...storyNote(story) };
+function callout({ date, to, text, story, kind, ref }: Told): HeroCallout {
+  const id = [kind, ref, date, to].join(" ");
+  if (story) return { id, from: story.from, to: story.to, ...storyNote(story) };
   const [, title, rest] = /^(.*?\.)\s+(.*)$/s.exec(text) ?? [null, text, ""];
-  return { from: date, to, title: title!, text: rest! };
+  return { id, from: date, to, title: title!, text: rest! };
 }
 
 const CHART_PARTS = ["people", "notChecked", "unclear", "bots"] as const satisfies readonly Part[];

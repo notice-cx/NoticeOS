@@ -85,6 +85,8 @@ export function handoffEntries(rows: unknown, asset: string): BeadsHandoffInput[
       status: closed ? 'closed' : 'open',
       closedAt: closed ? taskInstant(row?.closed_at) : null,
     };
+    const { resolution } = taskResolution(row);
+    if (resolution !== undefined) entry.resolution = resolution;
     const rule = taskMetadataValue(metadata, 'rule');
     const shared = kind === 'query' || kind === 'page';
     if (shared && typeof rule === 'string' && rule.trim() !== '') entry.rule = rule;

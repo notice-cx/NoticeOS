@@ -28,12 +28,13 @@ export interface BotFixes {
 const PREFIX = botDecisionKey("");
 
 /** When a task's change went live: its newest release, or else the day it was
- * closed. An open task without a release has no such day. */
+ * closed as done. An open task without a release has no such day, and neither has
+ * one that was closed because nothing shipped. */
 function liveOn(task: HandoffTask, changes: readonly AnnotationItem[], timeZone: string): Pick<BotFixed, "on" | "source"> | null {
   const releases = changes.filter((change) => deployReferences(change).tasks.includes(task.taskId)).map((change) => change.at);
   const newest = releases.reduce<string | null>((latest, at) => (latest === null || Date.parse(at) > Date.parse(latest) ? at : latest), null);
   if (newest) return { on: chartDay(newest, timeZone), source: "release" };
-  return task.closedAt ? { on: chartDay(task.closedAt, timeZone), source: "task" } : null;
+  return task.closedAt && !task.resolution ? { on: chartDay(task.closedAt, timeZone), source: "task" } : null;
 }
 
 export function botFixes(

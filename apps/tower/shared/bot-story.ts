@@ -75,10 +75,15 @@ export function tellNote(report: BotReport, note: BotNote, start: string, end: s
   const burst = botBursts(report).find((entry) => entry.from === note.date && entry.to === note.to && entry.groups.some(({ group }) => group.id === note.ref));
   const groups = burst?.groups.map(({ group }) => group) ?? named;
   const [first] = groups;
-  const made = sum(groups.map((group) => sum(within(group.days).map(own))));
+  // A day that is in none of the burst's numbers is in none of these either, and
+  // what one of its bots does later is told by that bot's next note.
+  const days = within(report.days).filter((day) => !day.truncated && !burst?.leftOut.includes(day.date));
+  if (note.kind === "bot-burst" && days.length === 0) return null;
+  const counted = new Set(days.map((day) => day.date));
+  const parts = burst?.groups ?? named.map((group) => ({ group, from, to }));
+  const made = sum(parts.map((part) => sum(part.group.days.filter((day) => counted.has(day.date) && day.date >= part.from && day.date <= part.to).map(own))));
   // Without the groups, only the detection's own sentence is left.
   if (note.kind !== "bot-burst" || !first || made <= 0) return { ...story, text: note.text.charAt(0).toLowerCase() + note.text.slice(1) };
-  const days = within(report.days);
   const all = `${of}${formatCount(sum(days.map((day) => day.visits)))} visits`;
   const others = sum(days.map((day) => day.bots ?? 0)) - made;
   // Its pages are known for all its days together, so they say something about
@@ -125,27 +130,37 @@ function seenOf(report: BotReport, group: BotGroup): Seen {
   return { state: state === "active" && lastSeen === report.window?.end ? "coming" : "too-early", lastSeen };
 }
 
+/** The same of a busy time that a person called a bot, or null when no visit of it
+ * is counted as one. */
+function crowdSeenOf(report: BotReport, crowd: BotCrowd): Seen | null {
+  const lastSeen = markedDays(report, crowd).at(-1);
+  if (!lastSeen) return null;
+  return {
+    lastSeen,
+    state: lastSeen < crowd.to ? "unknown" : lastSeen === report.window?.end ? "coming" : stoppedOn(report, lastSeen) ? "stopped" : "too-early",
+  };
+}
+
 /** The state of the bot with this id, or of all these bots together when the page
- * names none. */
+ * names none. A busy time that is a bot and still comes counts with them. */
 export function comingOf(report: BotReport, bots: readonly BotGroup[], ref: string | null): BotComing | null {
-  const seen = bots.map((group) => ({ id: group.id, ...seenOf(report, group) }));
-  const crowd = report.crowds.find((entry) => entry.id === ref);
+  const groups = bots.map((group) => ({ id: group.id, ...seenOf(report, group) }));
+  const crowds = report.crowds.filter((crowd) => crowd.verdict === "bot").flatMap((crowd) => {
+    const found = crowdSeenOf(report, crowd);
+    return found ? [{ id: crowd.id, ...found }] : [];
+  });
   const newest = bots.find((group) => group.id === ref)?.days.findLast((day) => own(day) > 0);
-  const last = crowd && (markedDays(report, crowd).at(-1) ?? crowd.to);
-  const named: Seen | undefined = last ? {
-    lastSeen: last,
-    state: last < crowd.to ? "unknown" : last === report.window?.end ? "coming" : stoppedOn(report, last) ? "stopped" : "too-early",
-  } : seen.find((entry) => entry.id === ref);
-  const still = seen.filter((entry) => entry.state === "coming");
+  const named = [...groups, ...crowds].find((entry) => entry.id === ref);
+  const still = [...groups, ...crowds].filter((entry) => entry.state === "coming");
   if (named) {
     const comes = named.state === "coming";
     return { state: named.state, lastSeen: named.lastSeen, visits: comes && newest ? own(newest) : null, others: comes ? 0 : still.length };
   }
-  const [first] = seen;
-  if (!first) return null;
-  const counted = still.length > 0 ? still : seen;
+  const [first] = groups;
+  const counted = still.length > 0 ? still : groups;
+  if (counted.length === 0) return null;
   return {
-    state: still.length > 0 ? "coming" : seen.every((entry) => entry.state === first.state) ? first.state : "too-early",
+    state: still.length > 0 ? "coming" : groups.every((entry) => entry.state === first?.state) ? first?.state ?? "unknown" : "too-early",
     lastSeen: counted.reduce((day, entry) => (entry.lastSeen > day ? entry.lastSeen : day), ""),
     visits: null,
     others: 0,

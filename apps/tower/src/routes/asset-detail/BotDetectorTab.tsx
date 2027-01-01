@@ -98,7 +98,11 @@ function Reading({ data, reading: { id, report: saved, analyzedAt } }: { data: A
     [report, data.handoffTasks, data.annotations.items, osTimeZone]);
   // The bot whose fix is on screen, and whether the task form took its place.
   const [fixing, setFixing] = useState<{ bot: FixableBot; form: boolean } | null>(null);
+  // A task created here, until the page reads it back. From then on it is open or
+  // closed as the task list says.
   const [filed, setFiled] = useState<Record<string, string>>({});
+  const readBack = Object.keys(filed).filter((id) => data.handoffTasks?.some((task) => task.taskId === filed[id]));
+  if (readBack.length > 0) setFiled((before) => Object.fromEntries(Object.entries(before).filter(([id]) => !readBack.includes(id))));
   // Where an answered row stood. It stays there until the page is opened again,
   // so Undo is where the person looks. Everything else follows the answer.
   const [placed, setPlaced] = useState<Record<string, BotVerdict>>({});
@@ -164,7 +168,10 @@ function Reading({ data, reading: { id, report: saved, analyzedAt } }: { data: A
   const fixedIds = new Set(fixes.fixed.map((fix) => fix.group?.id));
   const stands = (items: readonly Listed[], verdict: BotVerdict) => items.filter((item) => standing(item) === verdict);
   const bots = stands([...current.groups, ...listed.crowds], "bot").sort(bySize);
-  const unsure = [...stands(current.groups, "unclear"), ...stands(listed.crowds, "unclear")].sort(bySize);
+  // An answer can move the first day of the numbers past the visits it is about.
+  // Their row stays, with its Undo.
+  const moved = stands(listed.groups, "unclear").filter((group) => !inCurrent.has(group.id) && rowId(group) in placed);
+  const unsure = [...stands(current.groups, "unclear"), ...moved, ...stands(listed.crowds, "unclear")].sort(bySize);
   const people = stands([...listed.groups, ...listed.crowds], "people").sort(bySize);
   const earlier = stands(listed.groups, "bot").filter((group) => !inCurrent.has(group.id) && !fixedIds.has(group.id));
   // The bot the answer names comes first, so the action beside the sentence never
@@ -248,7 +255,7 @@ function Reading({ data, reading: { id, report: saved, analyzedAt } }: { data: A
 
       {unsure.length > 0 ? (
         <BotSection title={PART.unclear.name} id={UNSURE_ID} caption={unsure.every((item) => item.verdict === "unclear") ? "None of these visits is counted as a bot" : undefined}>
-          <RowList items={unsure} first={2} always={always} row={(item) => row(item)} rest={more("more")} />
+          <RowList items={unsure} first={2} always={(item) => always(item) || moved.some((group) => group.id === item.id)} row={(item) => row(item, window && moved.some((group) => group.id === item.id) ? window : undefined)} rest={more("more")} />
         </BotSection>
       ) : null}
 

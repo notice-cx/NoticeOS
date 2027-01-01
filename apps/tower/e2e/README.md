@@ -247,6 +247,8 @@ Fixture-only HTTP controls are available on **that isolated port**:
   task from. `?about=search` saves a finding about one Google search
   instead (`search-striking-distance`), with eight weeks of that search's daily
   clicks.
+- `POST /__journey/bot-visits`: save one analysis whose Bot Detector report has
+  likely bots, unclear visitors and a busy time of people on the created asset.
 - `POST /__journey/nightly-check?days=`: move the server's clock to 03:30 that
   many days after the fixture's date, collect the search's clicks since, half as
   many again each day, and run the 03:30 scheduled job. It answers with the new

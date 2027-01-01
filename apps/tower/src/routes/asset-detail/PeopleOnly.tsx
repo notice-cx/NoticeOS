@@ -5,7 +5,7 @@ import { HeroChart, type HeroSeries } from "@/components/surface/HeroChart";
 import { pillChoiceClass, pillChoiceStateClass, pillPickerStateClass } from "@/components/ui/pill";
 import { formatInt } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { VISITS_PARAM, countVisits, countingFrom, dayRange, withoutBots } from "./bot-figures";
+import { VISITS_PARAM, countVisits, countingFrom, dayRange, gapSentence, withoutBots } from "./bot-figures";
 import { PART, type Part } from "./BotMarks";
 import { TrendPanel } from "./trend-panels";
 
@@ -37,7 +37,7 @@ export function SessionsPanel({ botDays, ...panel }: ComponentProps<typeof Trend
     </span>
   );
   if (!on) return <TrendPanel {...panel} control={control} />;
-  const { days, from, to, visits, bots, unclear, notChecked } = left;
+  const { days, from, to, visits, bots, unclear, notChecked, gaps } = left;
   const series: HeroSeries[] = [
     ...STAYS_IN.map((part) => ({
       name: PART[part].name, colorClass: PART[part].ink, points: days.map((day) => ({ t: day.date, v: day[part] ?? 0 })),
@@ -48,6 +48,8 @@ export function SessionsPanel({ botDays, ...panel }: ComponentProps<typeof Trend
     notChecked > 0 ? `${countVisits(notChecked)} without device details` : null,
     unclear > 0 ? `${countVisits(unclear)} that ${unclear === 1 ? "is" : "are"} odd, but unclear,` : null,
   ].filter(Boolean).join(" and ");
+  const about = gapSentence(gaps);
+  const notes = (dates: readonly string[], text: string) => dates.map((date) => [date, text]);
   return (
     <article className="min-w-0 border-t border-border/60 pt-3" data-growth-chart={panel.title} data-people-only="">
       <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1">
@@ -55,11 +57,11 @@ export function SessionsPanel({ botDays, ...panel }: ComponentProps<typeof Trend
         {control}
         <span className="ml-auto text-xs tabular-nums text-foreground">{countVisits(visits - bots)}</span>
       </div>
-      <p className="m-0 mt-1 text-xs tabular-nums text-muted-foreground">{dayRange(from, to)}</p>
+      <p className="m-0 mt-1 text-xs tabular-nums text-muted-foreground">{dayRange(from, to)}{days.length < left.length ? `, ${days.length} of these ${left.length} days` : ""}</p>
       <p role="status" className="m-0 mt-2.5 rounded-control bg-accent-soft px-3 py-2 text-xs leading-relaxed text-accent-text">
         <strong className="font-semibold">People only is on.</strong>{" "}
         {bots > 0 ? `${formatInt(bots)} likely bot ${bots === 1 ? "visit is" : "visits are"} left out of ${formatInt(visits)}.` : `No likely bots among ${countVisits(visits)}, so nothing is left out.`}
-        {stay ? ` ${stay} stay in.` : ""}
+        {stay ? ` ${stay} stay in.` : ""}{about ? ` ${about}` : ""}
       </p>
       <HeroChart
         series={series}
@@ -70,6 +72,12 @@ export function SessionsPanel({ botDays, ...panel }: ComponentProps<typeof Trend
         end={to}
         height={180}
         provisionalFrom={countingFrom(days)}
+        partialDates={gaps.counting}
+        notesByDate={Object.fromEntries([
+          ...notes(gaps.missing, "Notice has no report for this day."),
+          ...notes(gaps.cut, "Google Analytics does not list every visit of this day by device."),
+          ...notes(gaps.counting, "Google Analytics was still counting this day when Notice read it."),
+        ])}
         format={formatInt}
         className="mt-2.5"
         missingValue="Not known"

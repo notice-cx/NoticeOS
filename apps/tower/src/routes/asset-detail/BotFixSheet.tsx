@@ -62,7 +62,7 @@ export function BotFixSheet({ group, day, site, evidenceUrl, onClose, onCreate }
       </Part>
       <Part title="Who it could wrongly affect"><p className="m-0">{fix.affected}</p></Part>
       <Part title="How to test it">
-        <p className="m-0">On a copy of {site.name}, before anything is published. None of these visits reaches your numbers.</p>
+        <p className="m-0">On a copy of {site.name}, before anything is published. First block its requests to Google Analytics and to every other counter on the page: a copy reports to the same ones, so each test would add a visit to your numbers.</p>
         <ol className="m-0 flex list-decimal flex-col gap-1.5 ps-5">{ruleTests(fix.conditions).map((test) => <li key={test}>{test}</li>)}</ol>
       </Part>
       <Part title="Afterwards">

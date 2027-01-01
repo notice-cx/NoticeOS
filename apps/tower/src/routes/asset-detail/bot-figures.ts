@@ -1,5 +1,5 @@
 import { BOT_MIN_VISITS_FOR_SHARE, type BotCertainty, type BotCrowd, type BotDay, type BotGroup, type BotGroupPages, type BotLeaning } from "@noticeos/contract/bot-detector";
-import { answerRange, botsApart, peakShare, type BotAnswer, type BotDayGaps, type BotParts, type BotShareDay } from "@shared/bot-detector";
+import { answerRange, botDayGaps, botsApart, peakShare, type BotAnswer, type BotDayGaps, type BotParts, type BotShareDay } from "@shared/bot-detector";
 import type { BotComing, BotStory } from "@shared/bot-story";
 import { shiftLabel } from "@shared/surface";
 import { formatInt, formatSeriesDate } from "@/lib/format";
@@ -330,7 +330,8 @@ export function countingFrom(days: readonly Pick<BotDay, "date" | "provisional">
 }
 
 /** The newest `range` days whose bots are known, and what leaving those out
- * leaves. Null when there is no such day. */
+ * leaves. `gaps` are the days between that are in none of these numbers, and those
+ * that can still change. Null when there is no day to show. */
 export function withoutBots(all: readonly BotDay[], range: number) {
   const end = all.at(-1)?.date;
   if (!end) return null;
@@ -340,8 +341,16 @@ export function withoutBots(all: readonly BotDay[], range: number) {
   const to = days.at(-1)?.date;
   if (!from || !to) return null;
   const total = (part: "visits" | "bots" | "unclear" | "notChecked") => days.reduce((sum, day) => sum + (day[part] ?? 0), 0);
+  const { missing } = botDayGaps({ days: all }, from, to);
+  const tail = countingFrom(days);
+  const gaps: BotDayGaps = {
+    missing,
+    cut: all.filter((day) => day.date > from && day.date < to && !days.includes(day)).map((day) => day.date),
+    // The chart itself marks the newest ones.
+    counting: days.filter((day) => day.provisional && (tail === null || day.date < tail)).map((day) => day.date),
+  };
   return {
-    days, from, to, length: (Date.parse(to) - Date.parse(from)) / 86_400_000 + 1,
+    days, from, to, gaps, length: (Date.parse(to) - Date.parse(from)) / 86_400_000 + 1,
     visits: total("visits"), bots: total("bots"), unclear: total("unclear"), notChecked: total("notChecked"),
   };
 }

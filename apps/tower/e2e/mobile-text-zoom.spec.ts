@@ -21,6 +21,7 @@ function clippedLabels(root: HTMLElement) {
 // Canonical screens in App.tsx. The older properties and work addresses
 // redirect to Portfolio and Tasks. The TV has no desk header.
 const product = `/assets/${JOURNEY_ASSET}`;
+const botDetector = `${product}/bot-detector`;
 const routes = [
   '/', '/assets', '/assets/new', '/alerts', '/alerts/history', '/tasks', '/tasks/signed-in', '/agents',
   '/financials', '/workflows', '/workflows/schedule', '/workflows/notifications',
@@ -60,6 +61,7 @@ async function checkTextZoom(page: Page, request: APIRequestContext, paths: stri
     // Keep standalone Installation coverage before switching to the two
     // screens that only exist for a signed-in workspace owner.
     if (path === '/profile') await mockHostedOwner(page);
+    if (path === botDetector) expect((await request.post('/__journey/bot-visits')).ok()).toBe(true);
     await page.setViewportSize({ width: 820, height: 1070 });
     await page.goto(path);
     const title = page.locator(path === '/wall' ? '[data-wall-screen] h2' : 'main h1').first();
@@ -70,6 +72,13 @@ async function checkTextZoom(page: Page, request: APIRequestContext, paths: stri
     if (path === '/') await expect(page.getByText(displayName, { exact: true }).first()).toBeVisible();
     if (path === '/assets/new') await expect(page.getByRole('dialog')).toBeVisible();
     if (path === '/profile') await expect(page.getByText('sam@example.test')).toBeVisible();
+    // Without a report the page has one sentence, which fits everywhere.
+    if (path === botDetector) {
+      await expect(page.locator('[data-bot-section="Visits a day"] [data-hero-chart]')).toBeVisible();
+      for (const section of ['Likely bots', 'Odd, but unclear', 'Unusual, but people']) {
+        await expect(page.locator(`[data-bot-section="${section}"] [data-bot-row]`).first()).toBeVisible();
+      }
+    }
     let phoneFont = 0;
     for (const [width, scale] of [[820, 1], [390, 1], [390, 2]] as const) {
       if (width === 390 && scale === 1) await page.setViewportSize({ width, height: 844 });

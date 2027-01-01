@@ -2549,6 +2549,8 @@ describe("buildAssetDetailPayload", () => {
               status: "closed",
               closedAt: "2026-07-04T18:00:00.000Z",
             },
+            { kind: "finding", key: "item-openers", beadId: "md-5no", status: "closed", closedAt: "2026-07-04T19:00:00.000Z", resolution: "wont-do" },
+            { kind: "finding", key: "item-openers", beadId: "md-6ew", status: "closed", closedAt: "2026-07-04T20:00:00.000Z", resolution: "from-a-newer-poller" },
             { kind: "query", key: "weekly meal plan", beadId: "md-88x", status: "open", closedAt: null },
             {
               kind: "page",
@@ -2584,6 +2586,8 @@ describe("buildAssetDetailPayload", () => {
           status: "closed",
           closedAt: "2026-07-04T18:00:00.000Z",
         },
+        { kind: "finding", key: "item-openers", taskId: "md-5no", status: "closed", closedAt: "2026-07-04T19:00:00.000Z", resolution: "wont-do" },
+        { kind: "finding", key: "item-openers", taskId: "md-6ew", status: "closed", closedAt: "2026-07-04T20:00:00.000Z" },
         { kind: "query", key: "weekly meal plan", taskId: "md-88x", status: "open", closedAt: null },
         {
           kind: "page",

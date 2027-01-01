@@ -1,5 +1,5 @@
 import { QueryClientProvider, useQuery } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { Toaster, toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -57,7 +57,8 @@ function open(data: AssetDetailFor<"bot-detector">, { role = "owner", status = 2
   next?: AssetDetailFor<"bot-detector">;
 } = {}) {
   const reads: Record<string, unknown> = {
-    "/api/tasks/capabilities": { live: true, reason: null },
+    "/api/tasks/capabilities": { live: true, writable: true, projectSelection: true, operations: ["create"], reason: null },
+    "/api/tasks/projects": { projects: [{ projectId: ID, logicalKey: "meadow.example", displayName: "Meadow Board", prefix: "med", deploys: false, disabled: false, websiteUrl: null, icon: null, darkIcon: null }] },
     "/api/tasks/service": { connected: true, origin: "https://ntasks.example.com", projects: [], required: true },
   };
   const fetch = vi.fn<typeof globalThis.fetch>(async (url, init) => (init?.method ?? "GET") === "GET"
@@ -79,7 +80,12 @@ function open(data: AssetDetailFor<"bot-detector">, { role = "owner", status = 2
   );
   const writes = () => fetch.mock.calls.filter(([, init]) => (init?.method ?? "GET") !== "GET")
     .map(([url, init]) => ({ url: String(url), method: init!.method, body: JSON.parse(String(init!.body)) as unknown }));
-  return { ...view, writes, reading };
+  /** The page reads something newer by itself. */
+  const read = (newer: AssetDetailFor<"bot-detector">) => act(async () => {
+    runtime.queries.setQueryData(["asset-detail", data.asset.id, "bot-detector"], newer);
+    await frame();
+  });
+  return { ...view, writes, reading, read };
 }
 
 const answer = () => document.getElementById("bot-answer")!.textContent!;
@@ -276,6 +282,22 @@ describe("a person's correction", () => {
     ] }));
     expect([sections(burst.name), sections(crowd.title)]).toEqual(["Unusual, but people", "Likely bots"]);
     expect(screen.getByRole("button", { name: `Undo the answer about ${burst.name}` })).toBeInTheDocument();
+  });
+
+  it("keeps the row of a group whose answer moves the first day of the numbers past it", () => {
+    const odd = { ...exampleVisitors(END, 1400)[3]!, visits: (date: string) => (date > "2026-06-10" && date < "2026-06-21" ? 1500 : 0) };
+    const gone = report({ crowds: [], visitors: [odd] });
+    const [group] = gone.groups;
+    expect(group).toMatchObject({ verdict: "unclear", lastSeen: "2026-06-20" });
+    open(detail(gone));
+    const headline = () => document.querySelector("[data-surface-hero]")!.textContent!;
+    expect(headline()).toContain("Jun 7 to Jul 4");
+    press(`This is a bot: ${group!.name}`);
+    expect(headline()).toContain("Jun 21 to Jul 4");
+    expect(row(group!.name)).toHaveTextContent(/15,000.*On 10 of 28 days/);
+    press(`Undo the answer about ${group!.name}`);
+    expect(headline()).toContain("Jun 7 to Jul 4");
+    expect(screen.getByRole("button", { name: `This is a bot: ${group!.name}` })).toBeInTheDocument();
   });
 
   it("never folds an earlier answer away, so it can be taken back", () => {
@@ -713,6 +735,42 @@ describe("Fix this", () => {
   });
 });
 
+describe("a task created on the page", () => {
+  it("is shown as the task list has it once that names the task", async () => {
+    const daily = site.groups.find((group) => group.fix.conditions && group.id.endsWith("many-systems"))!;
+    const { read, writes } = open(detail(site), { refusal: { id: "med-12", project: "meadow.example" } });
+    press(`Fix this: ${daily.name}`);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Create task" })).toBeEnabled());
+    press("Create task");
+    const file = await screen.findByRole("button", { name: "File task" });
+    await screen.findByRole("option", { name: "Meadow Board (med-)" });
+    fireEvent.change(screen.getByLabelText("Project"), { target: { value: "meadow.example" } });
+    fireEvent.click(file);
+    expect(await within(row(daily.name)).findByText("Task med-12 created")).toBeInTheDocument();
+    expect(writes()).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: `Fix this: ${daily.name}` })).toBeNull();
+
+    const handoff = { kind: "finding" as const, key: botDecisionKey(daily.id), rule: botDecisionKey(daily.id), taskId: "med-12", status: "open" as const, closedAt: null };
+    await read(detail(site, { handoffTasks: [handoff] }));
+    expect(screen.queryByText("Task med-12 created")).toBeNull();
+    expect(screen.queryByRole("button", { name: `Fix this: ${daily.name}` })).toBeNull();
+    // Nothing shipped, so the bot can get a fix again.
+    await read(detail(site, { handoffTasks: [{ ...handoff, status: "closed", closedAt: "2026-07-05T13:00:00Z", resolution: "wont-do" }] }));
+    expect(document.querySelector("[data-bot-fixed]")).toBeNull();
+    expect(screen.getByRole("button", { name: `Fix this: ${daily.name}` })).toBeInTheDocument();
+  });
+});
+
+describe("notes above the chart", () => {
+  it("are told apart also when two have the same days and the same first words", () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const note = { date: "2026-06-29", to: "2026-06-29", kind: "bot-burst" as const, alert: true, text: "Many visits came. Nobody stayed." };
+    open(detail({ ...site, crowds: [], notes: [{ ...note, ref: "device:one" }, { ...note, ref: "device:two" }] }));
+    expect(within(screen.getByRole("list", { name: "Notes about these days" })).getAllByRole("listitem")).toHaveLength(2);
+    expect(logged.mock.calls.join()).not.toContain("same key");
+  });
+});
+
 describe("People only on the sessions chart", () => {
   const trend = { series: [], provisionalFrom: null, collectedAt: null, timeZoneChanges: [] };
   const panel = (from: BotReport | null, address = "/assets/med/growth") => render(
@@ -736,6 +794,16 @@ describe("People only on the sessions chart", () => {
     press("All visits", screen.getByRole("group", { name: "Which visits" }));
     expect(screen.queryByRole("status")).toBeNull();
     expect(document.querySelector("[data-people-only]")).toBeNull();
+  });
+
+  it("says which days are not in its total, and which it still counts", () => {
+    const days = site.days.filter((day) => day.date !== "2026-06-20").map((day) => ({
+      ...day, truncated: day.date === "2026-06-24", provisional: day.date === "2026-06-26",
+    }));
+    panel({ ...site, days }, peopleOnlyPath("/assets/med/growth"));
+    expect(document.querySelector("[data-people-only]")).toHaveTextContent("Jun 7 to Jul 4, 26 of these 28 days");
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Notice has no report for Jun 20. Jun 24 is left out: Google Analytics does not list every visit of that day by device. Google Analytics is still counting Jun 26.");
   });
 
   it("offers no switch where the report cannot tell bots from people", () => {

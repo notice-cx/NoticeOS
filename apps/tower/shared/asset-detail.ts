@@ -27,6 +27,7 @@ import type { AssetIntegrations } from "./integrations";
 import type { JsonValue } from "./changeset";
 import type { GoalComparison, WatchSeriesHistory } from "./watch-windows";
 import type { WorkItem } from "./work";
+import type { TaskResolution } from "@noticeos/contract/task-resolution";
 import type { WatchScopeInput } from "@noticeos/contract/create-watch-window";
 import type { SearchMarket } from "@noticeos/contract/dataforseo";
 import type { FindingTraffic } from "@noticeos/contract/finding-traffic";
@@ -190,6 +191,9 @@ export interface HandoffTask {
   /** When it was closed. Null on an open task, and on a closed one whose
    * timestamp the poller could not read. */
   closedAt: string | null;
+  /** How it was closed when nothing shipped, such as `wont-do`. Absent on a done
+   * close and on an open task. */
+  resolution?: Exclude<TaskResolution, "done">;
 }
 
 /** An owner pointer: the repo file or store table where a fact is changed. */

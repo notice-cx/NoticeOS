@@ -34,7 +34,7 @@ export const mayGetRule = (group: BotGroup): boolean =>
 
 /** Whether the rule matches only a part of the bot's visits. The detection says
  * so in the rule's text from one visit in ten. */
-export const coversPart = ({ fix, visits }: BotGroup): boolean => fix.conditions !== null && fix.catches < visits * 0.9;
+export const coversPart = ({ fix, visits }: BotGroup): boolean => fix.conditions !== null && visits - fix.catches >= visits * 0.1;
 
 /** What stays as it is, in the sheet and in the task. */
 export const FIX_LIMITS = [

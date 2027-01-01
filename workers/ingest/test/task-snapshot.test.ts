@@ -933,6 +933,15 @@ describe('POST /api/task-snapshot — handoff tasks', () => {
     ]);
   });
 
+  it('stores how a task was closed when nothing shipped', async () => {
+    const dropped = { ...HANDOFF, status: 'closed', closedAt: '2026-08-02T10:00:00.000Z', resolution: 'wont-do' };
+    const stored = await storedProject({
+      projects: [project({ handoffs: [dropped, { ...HANDOFF, beadId: 'md-3', resolution: 'wont-do' }] })],
+    });
+    // An open task has no close.
+    expect(stored.handoffs).toEqual([dropped, { ...HANDOFF, beadId: 'md-3' }]);
+  });
+
   // `[]` is a MEASUREMENT: the poller asked this property's register and nobody
   // has filed anything. It is the only thing that lets a finding card present
   // itself as untouched work, so it must survive as an empty list.

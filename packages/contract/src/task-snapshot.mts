@@ -251,6 +251,9 @@ export interface BeadsHandoffInput {
    * NOT proven — only a watch-window verdict retires a finding. */
   status: 'open' | 'closed';
   closedAt?: string | null;
+  /** How a closed task's close ended when nothing shipped (task-resolution.mts).
+   * Absent on a done close, an open task, and from an older poller. */
+  resolution?: Exclude<TaskResolution, 'done'> | null;
 }
 
 export interface BeadsSnapshotInput {

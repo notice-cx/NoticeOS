@@ -255,6 +255,20 @@ describe("a person's corrections", () => {
     expect(told([first!.extra], first!.date, second!.date).story).toBeNull();
   });
 
+  it("says that another busy time still comes, beside one that stopped", () => {
+    const quiet = { from: "2026-06-21", to: "2026-06-22", visits: 900, source: "forum.example.net" };
+    const still = { from: "2026-07-01", to: END, visits: 500, source: "news.example.net" };
+    const two = report({ visitors: [], crowds: [quiet, still] });
+    const [ended, goesOn] = [quiet.to, still.to].map((to) => two.crowds.find((crowd) => crowd.to === to)!);
+    const told = (marked: readonly { id: string }[]) => {
+      const after = applyBotCorrections(two, marked.map(({ id }) => ({ id, verdict: "bot" as const })));
+      const ids = new Map(two.crowds.map((crowd, index) => [crowd.id, after.crowds[index]!.id]));
+      return comingOf(after, [], ids.get(ended!.id)!);
+    };
+    expect(told([ended!])).toMatchObject({ state: "stopped", lastSeen: quiet.to, others: 0 });
+    expect(told([ended!, goesOn!])).toMatchObject({ state: "stopped", lastSeen: quiet.to, others: 1 });
+  });
+
   it("counts visits that a later answer does not cover as unclear, and not as the person's answer", () => {
     const daily = byScreen(site, "1280x1200");
     const note = botMarkNote({ from: daily.firstSeen, to: "2026-06-20", busiest: 60, engaged: 0.9, version: null, spread: null });
@@ -437,6 +451,17 @@ describe("People only", () => {
     expect(withoutBots(report({ devicesFrom: "2027-01-01", visitors: [], crowds: [] }).days, 28)).toBeNull();
     expect(withoutBots([], 28)).toBeNull();
   });
+
+  it("names the days between that are in none of its numbers, and those that can still change", () => {
+    const days = site.days.filter((day) => day.date !== "2026-06-20").map((day) => ({
+      ...day, truncated: day.date === "2026-06-24", provisional: day.provisional || day.date === "2026-06-26",
+    }));
+    const left = withoutBots(days, 28)!;
+    // The chart marks the newest days as unfinished itself.
+    expect(left.gaps).toEqual({ missing: ["2026-06-20"], cut: ["2026-06-24"], counting: ["2026-06-26"] });
+    expect([left.days.length, left.length]).toEqual([26, 28]);
+    expect(withoutBots(site.days, 28)!.gaps).toEqual({ missing: [], cut: [], counting: [] });
+  });
 });
 
 describe("the fix task", () => {
@@ -485,6 +510,12 @@ describe("the fix task", () => {
     const prefill = taskHandoffPrefill(handoff)!;
     expect(prefill.description).toContain(fixable.fix.affected);
     expect(prefill.acceptance).toContain("still counted");
+  });
+
+  it("speaks of a part from the same size as the rule's own text", () => {
+    const catching = (catches: number): FixableBot => ({ ...fixable, visits: 7000, fix: { ...fixable.fix, catches } });
+    // The detection names the rest from one visit in ten.
+    expect([6300, 6301].map((catches) => coversPart(catching(catches)))).toEqual([true, false]);
   });
 
   it("offers nothing without a rule, or for a group that a person called people", () => {
@@ -608,11 +639,17 @@ describe("after a fix", () => {
     expect([...open.open.keys()]).toEqual([burst.id]);
     expect(botFixes(site, null, [], "UTC")).toEqual({ fixed: [], open: new Map() });
   });
+
+  it("takes no date from a task that was closed because nothing shipped, unless a release names it", () => {
+    const dropped = task({ resolution: "wont-do" });
+    expect(botFixes(site, [dropped], [], "UTC")).toEqual({ fixed: [], open: new Map() });
+    expect(botFixes(site, [dropped], [release("2026-06-22T15:00:00Z", "Refs: med-12")], "UTC").fixed).toMatchObject([{ on: "2026-06-22", source: "release" }]);
+  });
 });
 
 describe("notes above the chart", () => {
   const domain = exampleDays(END, 28, 1).map((day) => day.date);
-  const note = (from: string, to = from) => ({ from, to, title: from, text: "" });
+  const note = (from: string, to = from) => ({ id: from, from, to, title: from, text: "" });
 
   it("places two notes without overlap, clamps to the days drawn, and lists the one without room", () => {
     const placed = placeCallouts(domain, [note("2026-06-29"), note("2026-06-15", "2026-06-17")]);

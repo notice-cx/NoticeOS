@@ -230,6 +230,8 @@ interface StoredHandoff {
   beadId: string;
   status: 'open' | 'closed';
   closedAt: string | null;
+  /** Present only on a close that is not done. */
+  resolution?: NotDone;
 }
 
 /** Who did the work, normalized: `model` is always a key, null when none was named. */
@@ -637,13 +639,14 @@ function parseHandoff(
   const beadId = requiredString(issues, raw.beadId, `${path}.beadId`, TASK_ID_MAX);
   const status = enumValue(issues, raw.status, `${path}.status`, TASK_HANDOFF_STATUSES);
   const closedAt = optionalInstant(issues, raw.closedAt, `${path}.closedAt`);
+  const resolution = optionalResolution(issues, raw.resolution, `${path}.resolution`);
 
   if (kind === null || key === null || beadId === null || status === null) return null;
   if (status === 'open' && closedAt !== null) {
     issues.add(`${path}.closedAt`, 'custom', `${path}.closedAt must be absent on an open task`);
     return null;
   }
-  return { kind, key, ...(rule === null ? {} : { rule }), beadId, status, closedAt };
+  return { kind, key, ...(rule === null ? {} : { rule }), beadId, status, closedAt, ...(resolution === null || status === 'open' ? {} : { resolution }) };
 }
 
 /** The handoff list, or undefined when this poller does not send one. Absent

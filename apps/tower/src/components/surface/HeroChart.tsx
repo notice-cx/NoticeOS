@@ -159,6 +159,8 @@ export interface HeroChartProps {
 }
 
 export interface HeroCallout {
+  /** Tells it from every other one: two can have the same days and title. */
+  id: string;
   from: string;
   to: string;
   title: string;
@@ -706,7 +708,7 @@ export function HeroChart({
           <div className="col-start-2 row-start-1 grid items-end max-sm:hidden" data-hero-callouts=""
             style={{ gridTemplateColumns: `repeat(${domain.length}, minmax(0, 1fr))` }}>
             {cards.map(({ callout, column, span }) => (
-              <p key={callout.title} data-hero-callout={callout.from}
+              <p key={callout.id} data-hero-callout={callout.from}
                 className="row-start-1 m-0 text-pretty rounded-control border border-border bg-card px-3 py-2 text-xs leading-relaxed text-secondary-foreground shadow-raise"
                 style={{ gridColumn: `${column + 1} / span ${span}` }}>
                 <strong className="font-semibold text-foreground">{callout.title}</strong> {callout.text}
@@ -900,7 +902,7 @@ export function HeroChart({
               const reach = Math.min(...days.map(topOf)) - 5;
               const middle = xOf(first === last ? first : Math.floor((first + last) / 2));
               const edge = VIEW_WIDTH / domain.length * 0.38;
-              return <path key={callout.title} data-hero-callout-line={callout.from}
+              return <path key={callout.id} data-hero-callout-line={callout.from}
                 d={`M${middle} 0 V${reach}${first === last ? "" : ` M${xOf(first) - edge} ${reach + 4} V${reach} H${xOf(last) + edge} V${reach + 4}`}`}
                 className="fill-none stroke-muted-foreground max-sm:hidden" strokeWidth={1} vectorEffect="non-scaling-stroke" />;
             })}
@@ -1005,7 +1007,7 @@ export function HeroChart({
         <ul aria-label="Notes about these days"
           className={cn("m-0 flex list-none flex-col gap-2 border-s-2 border-border p-0 ps-3 text-xs leading-relaxed text-secondary-foreground", cards.length === callouts.length && "sm:hidden")}>
           {callouts.map((callout) => (
-            <li key={callout.title} className={cards.some((card) => card.callout === callout) ? "sm:hidden" : undefined}>
+            <li key={callout.id} className={cards.some((card) => card.callout === callout) ? "sm:hidden" : undefined}>
               <strong className="font-semibold text-foreground">{callout.title}</strong> {callout.text}
             </li>
           ))}

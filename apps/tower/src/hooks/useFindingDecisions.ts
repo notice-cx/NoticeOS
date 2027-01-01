@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { AssetDecision } from "@shared/asset-detail";
 import { isBotDecisionKey } from "@noticeos/contract/bot-corrections";
 import { useDemoReadonly, useOwnerToast } from "@/lib/browser-context";
@@ -13,6 +13,21 @@ export type FindingDecisionWriter = (
   status: FindingDecision | null,
 ) => Promise<void>;
 
+/** A decision of this session, shown until the store's row is read again. */
+interface Taken {
+  status: FindingDecision | null;
+  /** Which write it is. */
+  write: number;
+  settled: boolean;
+  /** When the row it replaces was written. A row that says the same and was written
+   * since is the decision itself, as the store has it. */
+  replaced: string | undefined;
+  /** The row that the page had when the write was done. */
+  row: string;
+}
+
+const versionOf = (row: AssetDecision | undefined): string => (row ? `${row.status} ${row.updatedAt}` : "");
+
 /** One product's decisions: what the OS stored, under what this session has
  * written since. A write shows at once and rolls back if it fails. A page that
  * draws several lists of the same findings calls this once and hands the answer
@@ -25,17 +40,25 @@ export function useFindingDecisions(
 ) {
   const demoReadonly = useDemoReadonly();
   const toast = useOwnerToast();
-  // Decisions this session has taken but the next poll has not returned yet.
-  // A key present with `null` is an explicit clear, so it must beat the server
-  // value rather than fall through to it.
-  const [local, setLocal] = useState<Record<string, FindingDecision | null>>({});
-  // When the row that each of those replaces was written. A row that says the same
-  // and was written since is the decision itself, as the store has it.
-  const [replaced, setReplaced] = useState<Record<string, string | undefined>>({});
-  const rowOf = (key: string) => recorded.find((item) => item.kind === "finding" && item.key === key);
+  // Decisions this session has taken but the store's rows do not show yet. One of
+  // them can be `null`, an explicit clear, so it must beat the row rather than fall
+  // through to it.
+  const [taken, setTaken] = useState<Record<string, Taken>>({});
+  const rowOf = (key: string, rows = recorded) => rows.find((item) => item.kind === "finding" && item.key === key);
+  // A write settles later than the page was drawn that started it.
+  const newest = useRef(recorded);
+  useLayoutEffect(() => { newest.current = recorded; }, [recorded]);
+  const writes = useRef({ count: 0, last: new Map<string, Promise<unknown>>(), saved: new Map<string, Taken>() });
+
+  // Once the row changes after the write, the store speaks for itself again: what
+  // it says then can be somebody else's decision, or that there is none.
+  const answered = Object.keys(taken).filter((key) => taken[key]!.settled && taken[key]!.row !== versionOf(rowOf(key)));
+  if (answered.length > 0) setTaken((current) => Object.fromEntries(Object.entries(current).filter(([key]) => !answered.includes(key))));
+  const local = Object.entries(taken).filter(([key]) => !answered.includes(key));
   const isStored = (key: string, status: FindingDecision): boolean => {
+    const mine = local.find(([taken]) => taken === key)?.[1];
     const row = rowOf(key);
-    return !(key in local) || (row?.status === status && row.updatedAt !== replaced[key]);
+    return !mine || (row?.status === status && row.updatedAt !== mine.replaced);
   };
   const stored = recorded
     .filter(
@@ -44,21 +67,39 @@ export function useFindingDecisions(
         (item.status === "marked" || item.status === "dismissed"),
     )
     .map((item): [string, FindingDecision] => [item.key, item.status as FindingDecision]);
-  const decided = new Map<string, FindingDecision | null>([...stored, ...Object.entries(local)]);
+  const decided = new Map<string, FindingDecision | null>([...stored, ...local.map(([key, { status }]): [string, FindingDecision | null] => [key, status])]);
   const decisionOf = (key: string): FindingDecision | null => decided.get(key) ?? null;
 
-  /** Resolves to whether it was saved. */
-  async function decide(key: string, next: FindingDecision | null, previous = decisionOf(key)): Promise<boolean> {
+  /** Resolves to whether it was saved. Writes about one finding go one after
+   * another: an Undo that overtook the decision would leave the decision in the
+   * store. */
+  async function decide(key: string, next: FindingDecision | null): Promise<boolean> {
     if (demoReadonly) return false;
-    setLocal((current) => ({ ...current, [key]: next }));
-    setReplaced((current) => ({ ...current, [key]: rowOf(key)?.updatedAt }));
-    try {
+    const { last, saved } = writes.current;
+    const write = (writes.current.count += 1);
+    const before = last.get(key);
+    const mine = { status: next, write, replaced: rowOf(key)?.updatedAt };
+    setTaken((current) => ({ ...current, [key]: { ...mine, settled: false, row: "" } }));
+    const sent = (async () => {
+      await before?.catch(() => {});
       await onDecide(key, next);
+    })();
+    last.set(key, sent);
+    const row = () => versionOf(rowOf(key, newest.current));
+    // A later decision about the same finding stays on the page.
+    const settle = (shown: Taken | undefined) => setTaken(({ [key]: current, ...others }) =>
+      current?.write !== write ? { ...others, ...(current ? { [key]: current } : {}) } : { ...others, ...(shown ? { [key]: shown } : {}) });
+    try {
+      await sent;
+      const done = { ...mine, settled: true, row: row() };
+      saved.set(key, done);
+      settle(done);
       return true;
     } catch (error) {
-      // What the store has shows through again, and a newer read of it with it.
-      const before = new Map(stored).get(key) ?? null;
-      setLocal(({ [key]: _refused, ...others }) => (previous === before ? others : { ...others, [key]: previous }));
+      // Back to what was saved last: this session's own decision while the rows do
+      // not show it yet, and the store's row after that.
+      const kept = saved.get(key);
+      settle(kept?.row === row() ? { ...kept, write } : undefined);
       if (onRefused) onRefused(error);
       else toast.error("Not saved — this finding is unchanged");
       return false;
@@ -75,11 +116,15 @@ export function useFindingDecisions(
     // The findings' own: a Bot Detector correction shares the table and says
     // nothing about them.
     anyStored: stored.some(([key]) => !isBotDecisionKey(key)),
-    decide: (key: string, next: FindingDecision | null) => decide(key, next),
+    decide,
     /** Save decisions this browser kept, one after another, then show them. */
     async adopt(entries: Array<[string, FindingDecision]>) {
       for (const [key, status] of entries) await onDecide(key, status);
-      setLocal((current) => ({ ...Object.fromEntries(entries), ...current }));
+      setTaken((current) => ({
+        ...Object.fromEntries(entries.map(([key, status]): [string, Taken] =>
+          [key, { status, write: 0, settled: true, replaced: undefined, row: versionOf(rowOf(key, newest.current)) }])),
+        ...current,
+      }));
     },
     toggleMarked: (key: string) => void decide(key, decisionOf(key) === "marked" ? null : "marked"),
     restore: (key: string) => void decide(key, null),
@@ -89,7 +134,7 @@ export function useFindingDecisions(
       const before = decisionOf(key);
       void decide(key, "dismissed");
       toast.success("Finding dismissed", {
-        action: { label: "Undo", onClick: () => void decide(key, before, "dismissed") },
+        action: { label: "Undo", onClick: () => void decide(key, before) },
       });
     },
   };
