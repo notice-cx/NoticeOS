@@ -3194,7 +3194,7 @@ function directTrafficReading(families, botReport) {
   )[0];
   const engagedOf = ({ engaged, sessions }) => `${formatInt(engaged)} of ${formatInt(sessions)} sessions engaged`;
   const everyRowStatesNewUsers = input.every((row) => reportedCount(row, 'newUsers') !== null);
-  const verdict = directVisitWords(automated);
+  const verdict = directVisitWords(automated, window);
   return {
     reading: { ...check('direct-engagement-gap', label, 'fired', measured), missing, automated },
     card: card({

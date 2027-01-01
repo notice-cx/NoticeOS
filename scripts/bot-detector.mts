@@ -654,9 +654,12 @@ const onMostPages = (days: LandedDay[]): number[] => [
   ...Array<number>(Math.round(sum(days.map((day) => day.unlisted)))).fill(1),
 ];
 
-/** The least and the most different pages, or null when they are not known. */
+/** The least and the most different pages, or null when they are not known. A
+ * smallest listed row without any visit says nothing about the rows that are not
+ * listed, so the pages of its day are not known either. */
 function spreadOf(days: LandedDay[], sample: number): Landed['different'] {
   const visits = visitsOf(days);
+  if (days.some((day) => day.unlisted > 0 && day.cutoff <= 0)) return null;
   if (visits - sum(days.map((day) => day.unlisted)) < visits * PAGES_KNOWN) return null;
   const least = differentPages(onFewestPages(days), sample);
   const most = differentPages(onMostPages(days), sample);
@@ -1433,12 +1436,12 @@ function leanWithCrawls(candidates: Candidate[], crawls: Crawl[], fromCampaigns:
 // ---------------------------------------------------------------------------
 
 /** Visits with a known source count as unclear in a bot group, unless they are
- * enough to show the same behavior themselves: a bot can invent its source. */
+ * enough to show the same behavior themselves and no part of them reads: a bot can
+ * invent its source. */
 function sourcedAreBots(rows: DeviceRow[], usual: Usual): boolean {
   const sourced = rows.filter((row) => row.sourced);
   if (visitsOf(sourced) < MIN_BOT_VISITS) return false;
-  const signs = behavior(sourced, usual, null);
-  return signs.onePage && signs.unread && !signs.stayed;
+  return didNothing(behavior(sourced, usual, null));
 }
 
 function groupDays(rows: Some<DeviceRow>, allBots: boolean, landed: Landed | null): Some<BotGroupDay> {

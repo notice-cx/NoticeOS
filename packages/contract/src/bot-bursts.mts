@@ -36,18 +36,27 @@ export interface BotBurst {
   to: string;
   /** It has been away for `GONE_DAYS` counted days. */
   over: boolean;
-  /** The bots' visits and all visits, from `from` to `to`. */
+  /** The bots' visits and all visits, on the days from `from` to `to` that can
+   * show them. */
   bots: number;
   visits: number;
+  /** Visits of every other bot on the same days. */
+  others: number;
   /** The bots' visits on their busiest day. */
   peak: number;
-  /** Largest first. */
-  groups: { group: BotGroup; visits: number }[];
+  /** Largest first, each with the days on which it was part of the burst: one that
+   * ends before the others can come back as a burst of its own. */
+  groups: BurstGroup[];
   /** The least sure of its groups. Null when a person confirmed each. */
   certainty: BotCertainty | null;
   /** Its days that GA4 was still counting. */
   counting: string[];
+  /** The days between that are in no number, because GA4 cut them or described no
+   * device. */
+  leftOut: string[];
 }
+
+export interface BurstGroup { group: BotGroup; visits: number; from: string; to: string }
 
 const sum = (values: number[]): number => values.reduce((total, value) => total + value, 0);
 
@@ -58,14 +67,14 @@ function middle(values: number[]): number {
   return sorted.length % 2 === 1 ? upper : ((sorted[at - 1] ?? upper) + upper) / 2;
 }
 
-const isLarge = (bots: number, day: BotDay): boolean => bots >= LARGE.visits && bots >= day.visits * LARGE.share;
+export const isLarge = (bots: number, day: BotDay): boolean => bots >= LARGE.visits && bots >= day.visits * LARGE.share;
 
 /** Notice calls a group a bot by its device only. Page crawls are never one,
  * unless a person says so. */
 export const isLikelyBot = (group: BotGroup): boolean => group.verdict === 'bot';
 
 /** The visits of a group's day that share its verdict. */
-const certain = ({ visits, unclear, notChecked = 0 }: BotGroup['days'][number]): number => visits - unclear - notChecked;
+export const certain = ({ visits, unclear, notChecked = 0 }: BotGroup['days'][number]): number => visits - unclear - notChecked;
 
 /** Groups that are followed together, and the days that can show them. */
 interface Track { groups: BotGroup[]; days: BotDay[]; on: Map<string, number> }
@@ -141,22 +150,29 @@ export function botBursts(
   }
   return [...byStart].sort(([left], [right]) => left.localeCompare(right)).map(([from, parts]): BotBurst => {
     const to = parts.reduce((last, part) => (part.to > last ? part.to : last), from);
-    const days = report.days.filter((day) => day.date >= from && day.date <= to);
-    const daily = days.map((day) => sum(parts.map((part) => part.track.on.get(day.date) ?? 0)));
-    const groups = parts.flatMap((part) => part.track.groups).map((group) => ({ group, visits: visitsIn(group, from, to) }))
+    const shows = (part: typeof parts[number], day: BotDay) => day.date >= part.from && day.date <= part.to && part.track.days.includes(day);
+    const between = report.days.filter((day) => day.date >= from && day.date <= to);
+    const days = between.filter((day) => parts.some((part) => shows(part, day)));
+    const daily = days.map((day) => sum(parts.filter((part) => shows(part, day)).map((part) => part.track.on.get(day.date) ?? 0)));
+    const groups = parts.flatMap((part) => part.track.groups.map((group): BurstGroup =>
+      ({ group, visits: visitsOn(group, days.filter((day) => shows(part, day))), from: part.from, to: part.to })))
       .filter((entry) => entry.visits > 0).sort((left, right) => right.visits - left.visits || left.group.id.localeCompare(right.group.id));
     const sure = groups.flatMap(({ group }) => group.certainty ?? []);
+    const bots = sum(daily);
     return {
       from, to, over: parts.every((part) => part.over),
-      bots: sum(daily), visits: sum(days.map((day) => day.visits)), peak: Math.max(0, ...daily),
+      bots, visits: sum(days.map((day) => day.visits)), others: Math.max(0, sum(days.map((day) => day.bots ?? 0)) - bots), peak: Math.max(0, ...daily),
       groups, certainty: ORDER.find((level) => sure.includes(level)) ?? null,
       counting: days.filter((day) => day.provisional).map((day) => day.date),
+      leftOut: between.filter((day) => !days.includes(day)).map((day) => day.date),
     };
   });
 }
 
-const visitsIn = (group: BotGroup, from: string, to: string): number =>
-  sum(group.days.filter((day) => day.date >= from && day.date <= to).map(certain));
+function visitsOn(group: BotGroup, days: readonly BotDay[]): number {
+  const dates = new Set(days.map((day) => day.date));
+  return sum(group.days.filter((day) => dates.has(day.date)).map(certain));
+}
 
 // ---------------------------------------------------------------------------
 // In words
@@ -186,18 +202,17 @@ export function describeSections(sections: { section: string; visits: number }[]
   return listed(main).replace(/(?<=, |and )pages under /g, '');
 }
 
-/** What these groups did in these days, and what the other bots added. */
-function sentence(report: BurstReport, from: string, to: string, groups: BotBurst['groups']): string {
-  const days = report.days.filter((day) => day.date >= from && day.date <= to);
+/** What these groups did, out of all the visits of the same days, and what the
+ * other bots added. */
+function sentence(groups: { group: BotGroup; visits: number }[], all: number, others: number): string {
   const visits = sum(groups.map((entry) => entry.visits));
-  const others = sum(days.map((day) => day.bots ?? 0)) - visits;
   const [first] = groups;
   const { pages } = first?.group ?? {};
   // A group's pages are known for all its days together, so they say something
   // about these days only when most of its visits fell on them.
   const where = groups.length === 1 && first && pages && pages.sections.length > 0 && first.visits >= first.group.visits / 2
     ? `, ${pages.basis === 'concluded' ? 'probably mostly' : 'mostly'} to ${describeSections(pages.sections)}` : '';
-  const total = formatCount(sum(days.map((day) => day.visits)));
+  const total = formatCount(all);
   const what = groups.every((entry) => entry.group.kind === 'page-crawl')
     ? `${formatCount(visits)} of ${total} visits look automated${where}. They went to many rarely visited pages, about one to each.`
     : `${groups.length === 1 ? 'One bot' : `${groups.length} bots`} made ${formatCount(visits)} of ${total} visits${where}.`;
@@ -210,11 +225,12 @@ export function burstNotes(report: BurstReport): BotNote[] {
   const bursts = botBursts(report);
   const notes = bursts.map((burst): BotNote => ({
     date: burst.from, to: burst.to, kind: 'bot-burst', ref: burst.groups[0]?.group.id ?? null, alert: true,
-    text: sentence(report, burst.from, burst.to, burst.groups),
+    text: sentence(burst.groups, burst.visits, burst.others),
   }));
   const runs: { from: string; to: string }[] = [];
   let last: string | null = null;
-  for (const day of report.days) {
+  const shown = report.days.filter((day) => !day.truncated);
+  for (const day of shown) {
     const told = bursts.some((burst) => burst.from <= day.date && burst.to >= day.date);
     if (told || !isLarge(day.bots ?? 0, day)) last = null;
     else {
@@ -225,9 +241,13 @@ export function burstNotes(report: BurstReport): BotNote[] {
     }
   }
   for (const { from, to } of runs) {
-    const [top] = report.groups.filter((group) => group.verdict === 'bot').map((group) => ({ group, visits: visitsIn(group, from, to) }))
+    const days = shown.filter((day) => day.date >= from && day.date <= to);
+    const [top] = report.groups.filter((group) => group.verdict === 'bot').map((group) => ({ group, visits: visitsOn(group, days) }))
       .filter((entry) => entry.visits > 0).sort((left, right) => right.visits - left.visits);
-    if (top) notes.push({ date: from, to, kind: 'bot-burst', ref: top.group.id, alert: false, text: sentence(report, from, to, [top]) });
+    if (top) {
+      const others = sum(days.map((day) => day.bots ?? 0)) - top.visits;
+      notes.push({ date: from, to, kind: 'bot-burst', ref: top.group.id, alert: false, text: sentence([top], sum(days.map((day) => day.visits)), others) });
+    }
   }
   return notes;
 }

@@ -19,11 +19,11 @@ interface StoredRow extends Record<string, unknown> { flag_id: bigint; is_open: 
 /** An alert as stored: its facts, and the figures every rule keeps. */
 interface Kept extends StoredBotAlert<bigint> { inputs: Record<string, unknown> }
 
-async function newestReport(tx: Transaction, asset: string): Promise<{ id: string; report: BotReport | null } | null> {
-  const [row] = await tx.query<{ id: string; report: string | null }>(
-    `SELECT snapshot_id AS id, (payload -> 'botDetector')::text AS report FROM noticeos.asset_insight_snapshots
+async function newestReport(tx: Transaction, asset: string): Promise<{ id: string; at: string; report: BotReport | null } | null> {
+  const [row] = await tx.query<{ id: string; at: string; report: string | null }>(
+    `SELECT snapshot_id AS id, generated_at AS at, (payload -> 'botDetector')::text AS report FROM noticeos.asset_insight_snapshots
       WHERE asset_id = $1 ORDER BY generated_at DESC, created_at DESC, snapshot_id DESC LIMIT 1`, [asset]);
-  return row ? { id: row.id, report: readBotReport(row.report) } : null;
+  return row ? { id: row.id, at: new Date(row.at).toISOString(), report: readBotReport(row.report) } : null;
 }
 
 async function reportById(tx: Transaction, asset: string, id: string): Promise<BotReport | null> {
@@ -74,7 +74,7 @@ async function storedAlerts(tx: Transaction, asset: string): Promise<Kept[]> {
 function isUnchanged(before: BotAlertFacts, after: BotAlertFacts): boolean {
   const inOrder = (facts: BotAlertFacts) => JSON.stringify([
     facts.from, facts.to, facts.bots, facts.visits, facts.peak, facts.others, facts.groups.map((group) => [group.id, group.name]),
-    facts.certainty, facts.why, facts.counting, facts.people, facts.ended,
+    facts.certainty, facts.why, facts.counting, facts.leftOut, facts.people, facts.ended,
   ]);
   return inOrder(before) === inOrder(after);
 }
@@ -86,29 +86,34 @@ function said(facts: BotAlertFacts): string {
 
 /**
  * Raise, update, close or reopen the site's alerts about bots. `analyzed` is
- * true when a new report arrived: only that confirms that a burst is still
- * there. A correction reads the report that was there already.
+ * true when a report was published: only a report that the alert has not been
+ * checked with confirms that a burst is still there, as of the time it was made.
+ * One that is published again, and a correction, read the report that was there
+ * already.
  */
 export async function settleBotBurstAlerts(tx: Transaction, asset: string, at: string, analyzed: boolean): Promise<void> {
   await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`noticeos.alert:${tx.workspaceId}:${asset}:${BOT_BURST_RULE_ID}`]);
   const [site] = await tx.query<{ status: string }>('SELECT status FROM noticeos.assets WHERE asset_id = $1 FOR SHARE', [asset]);
   if (!site || site.status === 'retired') return;
-  const report = (await newestReport(tx, asset))?.report;
-  if (!report) return;
+  const newest = await newestReport(tx, asset);
+  if (!newest?.report) return;
+  const { id: analysis, report } = newest;
   const stored = await storedAlerts(tx, asset);
   for (const change of planBotAlerts(report, await corrections(tx, asset), stored, at.slice(0, 10))) {
-    const now = { lastObservedAt: at, evaluatedAt: at };
     if (change.change === 'raise') {
       await tx.execute(
         `INSERT INTO noticeos.flags (workspace_id, asset_id, fired_at, severity, kind, message, rule_id, rule_inputs)
          VALUES ($1::uuid, $2, $3::timestamptz, 'warn', 'anomaly', $4, $5, $6::jsonb)`,
-        [tx.workspaceId, asset, at, said(change.facts), BOT_BURST_RULE_ID, JSON.stringify({ ...now, ...change.facts })]);
+        [tx.workspaceId, asset, at, said(change.facts), BOT_BURST_RULE_ID, JSON.stringify({ lastObservedAt: at, evaluatedAt: at, analysis, ...change.facts })]);
       continue;
     }
     const before = stored.find((alert) => alert.id === change.id);
-    const confirms = analyzed && before?.open === true && change.change === 'update';
+    const last = before?.inputs ?? {};
+    const confirms = analyzed && before?.open === true && change.change === 'update' && last.analysis !== analysis;
     if (before && !confirms && change.change === 'update' && isUnchanged(before.facts, change.facts)) continue;
-    const checked = confirms ? now : { lastObservedAt: before?.inputs.lastObservedAt ?? null, evaluatedAt: before?.inputs.evaluatedAt ?? null };
+    const checked = confirms
+      ? { lastObservedAt: typeof last.lastObservedAt === 'string' && last.lastObservedAt > newest.at ? last.lastObservedAt : newest.at, evaluatedAt: at, analysis }
+      : { lastObservedAt: last.lastObservedAt ?? null, evaluatedAt: last.evaluatedAt ?? null, analysis: last.analysis ?? null };
     // The newest reading is the one that shows, so none may be older than the last.
     await tx.execute(
       `INSERT INTO noticeos.flag_evidence (workspace_id, flag_id, observed_at, severity, message, rule_inputs)

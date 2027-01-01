@@ -19,6 +19,9 @@ beforeEach(async () => {
   await pgExecute(`DELETE FROM noticeos.item_dispositions WHERE asset_id = $1`, [ASSET]);
 });
 
+/** When the analysis was made, a minute before it was published. */
+const madeAt = (index: number): string => new Date(morningAfter(index) - 60_000).toISOString();
+
 /** 200 visits by people each day, and a bot's on top. */
 function report(newest: number, bots: Record<number, number>, over: Partial<BotGroup> = {}): BotReport {
   const days = Array.from({ length: newest + 1 }, (_, index) => ({
@@ -42,12 +45,12 @@ function report(newest: number, bots: Record<number, number>, over: Partial<BotG
   };
 }
 
-async function publish(newest: number, botDetector: unknown): Promise<void> {
+async function publish(newest: number, botDetector: unknown, later = 0): Promise<void> {
   const nowMs = morningAfter(newest);
   const result = await writeInsightSnapshot(env, JSON.stringify({
-    schemaVersion: 1, asset: ASSET, generatedAt: new Date(nowMs - 60_000).toISOString(), windowStart: date(0), windowEnd: date(newest),
+    schemaVersion: 1, asset: ASSET, generatedAt: madeAt(newest), windowStart: date(0), windowEnd: date(newest),
     sourceArchiveCount: 1, items: [], methodology: [], botDetector,
-  }), nowMs);
+  }), nowMs + later);
   expect(result).toMatchObject({ ok: true });
 }
 
@@ -82,7 +85,7 @@ describe('a report with a burst of bot visits', () => {
 
     // The first day is counted again, and a second one follows.
     await publish(13, report(13, { 12: 190, 13: 300 }));
-    expect(await alerts()).toMatchObject([{ open: true, inputs: { from: date(12), to: date(13), bots: 490, lastObservedAt: new Date(morningAfter(13)).toISOString() } }]);
+    expect(await alerts()).toMatchObject([{ open: true, inputs: { from: date(12), to: date(13), bots: 490, lastObservedAt: madeAt(13), evaluatedAt: new Date(morningAfter(13)).toISOString() } }]);
 
     await publish(21, report(21, { 12: 190, 13: 300 }));
     const closed = await alerts();
@@ -94,8 +97,17 @@ describe('a report with a burst of bot visits', () => {
   it('says nothing twice when the same report is published again', async () => {
     const found = report(12, { 12: 160 });
     await publish(12, found);
-    await publish(12, found);
-    expect(await alerts()).toHaveLength(1);
+    const raised = await alerts();
+    expect(raised).toHaveLength(1);
+    // A day later it is still the same look at Google's numbers.
+    await publish(12, found, DAY);
+    expect(await alerts()).toEqual(raised);
+    expect(await pgCount(`SELECT count(*) AS n FROM noticeos.flag_evidence`)).toBe(0);
+    await publish(13, report(13, { 12: 160 }));
+    const confirmed = await alerts();
+    expect(confirmed).toMatchObject([{ open: true, inputs: { bots: 160, lastObservedAt: madeAt(13) } }]);
+    await publish(13, report(13, { 12: 160 }), DAY);
+    expect(await alerts()).toEqual(confirmed);
   });
 
   it('leaves alerts alone without a report it can read, and on an archived site', async () => {

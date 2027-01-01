@@ -5,7 +5,7 @@
 // here judges a visit. A page, an alert or another finding that needs a bot
 // count calls these functions, so no two places can count differently.
 
-import { GONE_DAYS, absenceOf, burstNotes } from './bot-bursts.mts';
+import { GONE_DAYS, absenceOf, burstNotes, certain } from './bot-bursts.mts';
 import { ANY_ROW, type BotAnswerOutdated } from './bot-corrections.mts';
 
 export type BotCertainty = 'high' | 'medium';
@@ -874,6 +874,8 @@ export interface DirectVisitReading {
   bots: number;
   botsFromPages: number;
   botGroups: number;
+  /** The days on which those bots came, oldest first. */
+  botDays: string[];
   unclear: number;
   /** Engaged share of the described visits, and of the ones that do not look
    * automated. Null when GA4 did not state it. */
@@ -908,6 +910,7 @@ export function directVisitReading(report: BotReport): DirectVisitReading | null
     bots: botVisits + fromPages,
     botsFromPages: fromPages,
     botGroups: bots.length,
+    botDays: [...new Set(bots.flatMap((item) => item.days.filter((day) => ('extra' in day ? day.extra : certain(day)) > 0).map((day) => day.date)))].sort(),
     unclear: total(items.filter((item) => item.verdict === 'unclear')) + unclearInCrowds(report.crowds),
     engagedShare: direct.engaged === null ? null : direct.engaged / direct.visits,
     engagedShareWithoutBots: rest > 0 && direct.engaged !== null && botEngaged !== null ? (direct.engaged - botEngaged) / rest : null,
@@ -928,7 +931,10 @@ export interface DirectVisitWords {
 const AUTOMATED_ROW = 'Automated visits';
 const CAUSES_ROW = 'Possible causes';
 
-export function directVisitWords(reading: DirectVisitReading | null): DirectVisitWords {
+/** `compared`: the days on which the finding compares Direct visits with others. The
+ * device report can reach further back, and a bot of other days explains nothing
+ * about these. */
+export function directVisitWords(reading: DirectVisitReading | null, compared?: { start: string; end: string } | null): DirectVisitWords {
   const unknown = { summary: ' The reports measure this gap and do not show its cause.', causes: 'None confirmed' };
   if (!reading) return { ...unknown, evidence: [] };
   const described = `${wholeNumber(reading.visits)} direct visits that Google Analytics describes by device, ${reading.from} to ${reading.to}`;
@@ -939,13 +945,16 @@ export function directVisitWords(reading: DirectVisitReading | null): DirectVisi
         detail: `Bot Detector looked at ${described}.${reading.unclear > 0 ? ` It cannot tell for ${wholeNumber(reading.unclear)} of them.` : ''}` }],
     };
   }
+  const isCompared = (date: string) => !compared || (date >= compared.start && date <= compared.end);
+  const isPart = reading.botDays.some(isCompared);
+  const isWhole = reading.botDays.every(isCompared);
   const change = reading.engagedShareWithoutBots === null || reading.botsFromPages === reading.bots ? ''
     : ` Without them ${percent(reading.engagedShareWithoutBots)} of the described visits were engaged instead of ${percent(reading.engagedShare)}.`;
   return {
-    summary: ` At least ${wholeNumber(reading.bots)} direct visits look automated.`,
-    causes: 'Partly automated visits',
-    evidence: [{ label: AUTOMATED_ROW, value: `At least ${wholeNumber(reading.bots)}`,
-      detail: `Bot Detector ${reading.botsFromPages === 0 ? `finds them among ${described}.`
+    summary: isPart ? ` At least ${wholeNumber(reading.bots)} direct visits${isWhole ? '' : ` from ${reading.from} to ${reading.to}`} look automated.` : unknown.summary,
+    causes: isPart ? 'Partly automated visits' : unknown.causes,
+    evidence: [{ label: AUTOMATED_ROW, value: isPart ? `At least ${wholeNumber(reading.bots)}` : 'None on the compared days',
+      detail: `${isPart ? '' : `At least ${wholeNumber(reading.bots)} came on other days. `}Bot Detector ${reading.botsFromPages === 0 ? `finds them among ${described}.`
         : reading.botsFromPages === reading.bots ? 'finds them in the report of landing pages.'
           : `finds ${wholeNumber(reading.bots - reading.botsFromPages)} of them among ${described}, and ${wholeNumber(reading.botsFromPages)} in the report of landing pages.`}${change}${reading.unclear > 0 ? ` It cannot tell for ${wholeNumber(reading.unclear)} more.` : ''}` }],
   };
@@ -956,18 +965,22 @@ export function directVisitWords(reading: DirectVisitReading | null): DirectVisi
  * person's corrections. The analysis is stored with Notice's own verdicts, so
  * that leaving a correction out stays the undo.
  */
-export function correctDirectVisitFinding<Evidence extends { label: string; value: string; detail?: string }, Item extends { key: string; summary: string; evidence: Evidence[] }>(
+export function correctDirectVisitFinding<Evidence extends { label: string; value: string; detail?: string }, Item extends { key: string; summary: string; evidence: Evidence[]; window?: { start: string; end: string } | null }>(
   items: Item[], report: BotReport, corrections: readonly BotCorrection[],
 ): Item[] {
   if (corrections.length === 0) return items;
-  const before = directVisitWords(directVisitReading(report));
-  const after = directVisitWords(directVisitReading(applyBotCorrections(report, corrections)));
-  return items.map((item) => (item.key !== 'direct-engagement-gap' ? item : {
-    ...item,
-    summary: item.summary.endsWith(before.summary) ? item.summary.slice(0, -before.summary.length) + after.summary : item.summary,
-    evidence: item.evidence.map((row) => ({
-      ...row,
-      ...(row.label === AUTOMATED_ROW ? after.evidence[0] : row.label === CAUSES_ROW ? { value: after.causes } : {}),
-    })),
-  }));
+  const corrected = applyBotCorrections(report, corrections);
+  return items.map((item) => {
+    if (item.key !== 'direct-engagement-gap') return item;
+    const before = directVisitWords(directVisitReading(report), item.window);
+    const after = directVisitWords(directVisitReading(corrected), item.window);
+    return {
+      ...item,
+      summary: item.summary.endsWith(before.summary) ? item.summary.slice(0, -before.summary.length) + after.summary : item.summary,
+      evidence: item.evidence.map((row) => ({
+        ...row,
+        ...(row.label === AUTOMATED_ROW ? after.evidence[0] : row.label === CAUSES_ROW ? { value: after.causes } : {}),
+      })),
+    };
+  });
 }

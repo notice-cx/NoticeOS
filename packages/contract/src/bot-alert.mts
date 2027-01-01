@@ -7,7 +7,7 @@
 // later the numbers have already been read. It names those days, and it closes
 // when the finished numbers no longer support it.
 
-import { GONE_DAYS, botBursts, formatCount, isLikelyBot, listed, type BotBurst } from './bot-bursts.mts';
+import { GONE_DAYS, botBursts, certain, formatCount, isLarge, isLikelyBot, listed, type BotBurst } from './bot-bursts.mts';
 import { applyBotCorrections, BOT_MIN_VISITS_FOR_SHARE, type BotCertainty, type BotCorrection, type BotReport } from './bot-detector.mts';
 
 export const BOT_BURST_RULE_ID = 'bot-burst';
@@ -15,8 +15,6 @@ export const BOT_BURST_RULE_ID = 'bot-burst';
 /** A bot that is back within four weeks, and not twice as large, is known. */
 const KNOWN_DAYS = 28;
 const LARGER = 2;
-/** Named in an alert, largest first. */
-const GROUPS_KEPT = 20;
 
 /** Why Notice closed an alert itself. `joined`: another alert tells of the same
  * burst. */
@@ -32,12 +30,15 @@ export interface BotAlertFacts {
   /** Visits of every other bot on these days, also of those a person named. With
    * `bots` they are the number that the page shows for these days. */
   others: number;
+  /** All of them, largest first: what a person says about one is looked up here. */
   groups: { id: string; name: string }[];
   /** Null when a person confirmed the bot. */
   certainty: BotCertainty | null;
   why: string;
   /** Days that GA4 was still counting. */
   counting: string[];
+  /** Days in between that are in none of these numbers. */
+  leftOut: string[];
   /** A person said of every group that they are real people. */
   people: boolean;
   ended: BotAlertEnd | null;
@@ -67,18 +68,25 @@ const isNear = (left: { from: string; to: string }, right: { from: string; to: s
 
 const isSame = (facts: BotAlertFacts, burst: BotBurst): boolean => isNear(facts, burst) && sharesBot(facts, idsOf(burst));
 
-const factsOf = (burst: BotBurst, report: BotReport): BotAlertFacts => ({
+const factsOf = (burst: BotBurst): BotAlertFacts => ({
   from: burst.from, to: burst.to, bots: burst.bots, visits: burst.visits, peak: burst.peak,
-  others: Math.max(0, report.days.filter((day) => day.date >= burst.from && day.date <= burst.to).reduce((total, day) => total + (day.bots ?? 0), 0) - burst.bots),
-  groups: burst.groups.slice(0, GROUPS_KEPT).map(({ group }) => ({ id: group.id, name: group.name })),
+  others: burst.others,
+  groups: burst.groups.map(({ group }) => ({ id: group.id, name: group.name })),
   certainty: burst.certainty, why: burst.groups[0]?.group.why ?? '',
-  counting: burst.counting, people: false, ended: null,
+  counting: burst.counting, leftOut: burst.leftOut, people: false, ended: null,
 });
 
-/** Whether the report can still show the last day the alert is about. */
+/** Whether the report can still show the last day the alert is about, and its bots
+ * on it. A report names only its largest groups and counts the others in its days,
+ * so a bot that it does not name is not gone while such a day is full of bots. */
 function canSee(report: BotReport, facts: BotAlertFacts): boolean {
   const day = report.days.find((entry) => entry.date === facts.to);
-  return day !== undefined && !day.truncated && day.basis === 'devices';
+  if (day === undefined || day.truncated || day.basis !== 'devices') return false;
+  if (facts.groups.every(({ id }) => report.groups.some((group) => group.id === id))) return true;
+  const bots = day.bots ?? 0;
+  const named = report.groups.filter(isLikelyBot).flatMap((group) => group.days).filter((entry) => entry.date === day.date)
+    .reduce((total, entry) => total + certain(entry), 0);
+  return !(isLarge(bots, day) && bots > named);
 }
 
 /**
@@ -119,12 +127,12 @@ export function planBotAlerts<Id>(
     if (isOpen) {
       if (said) end('people');
       else if (burst && told.has(burst)) end('joined');
-      else if (burst?.over) end('ended', factsOf(burst, corrected));
-      else if (burst) changes.push({ change: 'update', id, facts: factsOf(burst, corrected) });
+      else if (burst?.over) end('ended', factsOf(burst));
+      else if (burst) changes.push({ change: 'update', id, facts: factsOf(burst) });
       else if (facts.to < report.window.start) end('ended');
       else if (canSee(report, facts)) end('withdrawn');
     } else if (burst && !told.has(burst) && isCurrent(burst) && (facts.ended === 'people' || facts.ended === 'withdrawn')) {
-      changes.push({ change: 'reopen', id, facts: factsOf(burst, corrected) });
+      changes.push({ change: 'reopen', id, facts: factsOf(burst) });
     } else if (said !== facts.people) {
       changes.push({ change: 'update', id, facts: { ...facts, people: said } });
     }
@@ -134,7 +142,7 @@ export function planBotAlerts<Id>(
   for (const burst of bursts) {
     const isKnown = stored.some(({ facts }) => (facts.ended === null || facts.ended === 'ended') && !facts.people &&
       sharesBot(facts, idsOf(burst)) && dayAfter(facts.to, KNOWN_DAYS) >= burst.from && burst.peak < facts.peak * LARGER);
-    if (!told.has(burst) && !isKnown && isCurrent(burst)) changes.push({ change: 'raise', facts: factsOf(burst, corrected) });
+    if (!told.has(burst) && !isKnown && isCurrent(burst)) changes.push({ change: 'raise', facts: factsOf(burst) });
   }
   return changes;
 }
@@ -174,7 +182,7 @@ export function botAlertWords(facts: BotAlertFacts): BotAlertWords {
   const sure = facts.certainty === null ? 'A person confirmed it.' : `Notice is ${SURE[facts.certainty]}.`;
   const counting = listed(facts.counting.map(shortDay));
   const hint = facts.people ? 'A person said so on the Bot Detector page.'
-    : facts.ended === 'ended' ? `It has not been back for ${GONE_DAYS} days.`
+    : facts.ended === 'ended' ? `For ${GONE_DAYS} finished days it made too few visits to change the numbers, or none.`
       : facts.ended === 'withdrawn' ? 'With newer numbers this is no longer a burst.'
         : facts.ended === 'joined' ? 'Another alert tells about the same visits.'
           : facts.ended === 'people' ? 'A person had said that these were real people. That answer is no longer in use.'
@@ -186,6 +194,7 @@ export function botAlertWords(facts: BotAlertFacts): BotAlertWords {
       { label: facts.groups.length === 1 ? 'Who' : 'Largest', text: [facts.groups[0]?.name, facts.why].filter(Boolean).join('. ') },
       ...(facts.groups.length > 1 ? [{ label: 'Also', text: listed(facts.groups.slice(1).map((group) => group.name)) }] : []),
       ...(facts.others > 0 ? [{ label: 'Other bots', text: `${formatCount(facts.others)} more visits ${isOneDay ? 'on this day' : 'on these days'}` }] : []),
+      ...(facts.leftOut.length > 0 ? [{ label: 'Left out', text: `${listed(facts.leftOut.map(shortDay))}. Google Analytics has no complete numbers for ${facts.leftOut.length === 1 ? 'this day' : 'these days'}` }] : []),
       ...(isOneDay ? [] : [{ label: 'Busiest day', text: `${formatCount(facts.peak)} visits by ${facts.groups.length === 1 ? 'the bot' : 'the bots'}` }]),
     ],
   };
@@ -201,6 +210,6 @@ export function readBotAlertFacts(value: unknown): BotAlertFacts | null {
   if (!isRead) return null;
   return {
     ...facts as BotAlertFacts,
-    others: facts.others ?? 0, certainty: facts.certainty ?? null, why: facts.why ?? '', people: facts.people === true, ended: facts.ended ?? null,
+    others: facts.others ?? 0, leftOut: facts.leftOut ?? [], certainty: facts.certainty ?? null, why: facts.why ?? '', people: facts.people === true, ended: facts.ended ?? null,
   };
 }

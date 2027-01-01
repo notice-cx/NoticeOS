@@ -168,7 +168,8 @@ export async function writeInsightSnapshot(
     return false;
   });
   // On its own, so that a fault in it never costs the site its analysis. A
-  // report published again is read again, which makes up for a failed read.
+  // report published again is read again, which makes up for a failed read and
+  // confirms nothing that it confirmed before.
   try {
     await env.STORE.write((tx) => settleBotBurstAlerts(tx, asset, new Date(nowMs).toISOString(), true));
   } catch (error) {

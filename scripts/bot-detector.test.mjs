@@ -522,6 +522,15 @@ test('where Google Analytics does not list most pages of a group, nothing is sai
   assert.deepEqual([kiosk.verdict, signs(kiosk).includes('few-pages')], ['unclear', true]);
 });
 
+test('a smallest listed row without a visit says nothing about the pages that are not listed', () => {
+  const days = range(18, 21);
+  const phone = (listed, empty) => report({ devices: days.flatMap((index) => changing(index)), landings: days.flatMap((index) => [
+    ...partly(index, '375x812', listed, 0), ...range(1, empty).map((page) => landing(index, `/empty/${page}`, 0, { screenResolution: '375x812', ...unread(0) })),
+  ]) });
+  assert.deepEqual([phone(200, 0), phone(200, 20), phone(160, 0), phone(160, 20)].map((found) => found.groups[0].verdict), ['bot', 'bot', 'bot', 'unclear']);
+  assert.deepEqual([0, 20].map((empty) => phone(160, empty).groups[0].pages.per100 === null), [false, true]);
+});
+
 test('a bot that comes back to some pages over weeks stays a bot', () => {
   // Each day 180 different pages of 300, so most come again on later days.
   const pages = (index) => range(1, 180).map((page) => landing(index, `/items/${(index * 61 + page * 7) % 300}`, 1, { screenResolution: '1366x1366', ...unread(1) }));
@@ -1176,6 +1185,23 @@ test('a small bot that could hide below the list is not called gone', () => {
 test('a bot with a rhythm is not gone during its usual pause', () => {
   const weekly = [0, 7, 14, 21].map((index) => squareBot(index, 60));
   assert.equal(report({ devices: weekly }).groups[0].status.state, 'active');
+});
+
+test('visits from a known source are part of the bot only if no part of them reads', () => {
+  const searched = (version, sessions, over = {}) => squareBot(20, sessions, { ...SEARCH, browserVersion: version, ...over });
+  const split = (...devices) => {
+    const found = report(together(walker([20], 12_000), { devices }));
+    assertAddsUp(found);
+    const [group] = found.groups;
+    assert.deepEqual([found.groups.length, group.verdict, group.certainty, group.visits], [1, 'bot', 'high', 12_120]);
+    // A rule is for the visits without a source, and says how many others it would leave out.
+    assert.deepEqual([group.fix.catches, group.fix.othersMatched], [12_000, 120]);
+    assert.equal(group.days[0].unclear, on(found, 20).unclear);
+    return [on(found, 20).bots, on(found, 20).unclear];
+  };
+  assert.deepEqual(split(searched('145.0.0.0', 120)), [12_120, 0]);
+  // Of 20 visits with another version 6 stayed, and together they opened 26 pages.
+  assert.deepEqual(split(searched('145.0.0.0', 100), searched('146.0.0.0', 20, { engagedSessions: 6, screenPageViews: 26 })), [12_000, 120]);
 });
 
 // ---------------------------------------------------------------------------
