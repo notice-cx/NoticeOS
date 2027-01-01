@@ -1418,7 +1418,8 @@ endpoint writes only the operator's own decisions —
 `POST/DELETE /api/assets/:id/decisions`, one current row per asset + query
 or finding (`noticeos.decisions`), same-origin only. An answer about a group of
 visits in Bot Detector also names the report that the person saw, and is refused
-when that report is out of date ([doc 20](20-signal-panels.md)). It stores
+when that report is out of date or the newest check failed
+([doc 20](20-signal-panels.md)). It stores
 what the operator *decided*, never what a provider *observed*: an absent row
 means untouched, a cleared decision is deleted rather than tombstoned, and no
 evidence table is touched. Repeating a decision is idempotent, so the record

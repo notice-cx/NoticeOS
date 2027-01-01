@@ -521,12 +521,27 @@ Windows and not on a Mac.
 - **A very large empty group** stays `unclear`, and `couldBeBot` starts with its
   size. It does so when nobody stays, `leaning` is `bot`, and the groups with its
   browser, system and screen made more visits than all visitors from known
-  sources in the whole report.
+  sources that GA4 describes by device, in the whole report. Every such
+  comparison counts those visitors only, and its sentence says so.
 - **A visit with a source** is not a person because of it: programs can send
   made-up visits to Google Analytics that
   [name a source](https://www.metricswatch.com/blog/ga4-ghost-referral-spam). At
   least 100 visits on one device and from one channel in which nobody stays are
-  an unclear group.
+  unclear.
+- **Every visit is in one place only.** No report names a device, a page and a
+  source together, so the same visits can show up in several ways. Notice puts
+  each in the first of these that fits, and in no other:
+  1. The group of its device, when it has no known source or an odd device.
+  2. The campaign of its source, when it has one and nobody stayed. This is one
+     group of the kind `campaign` for each source, such as **Visits from
+     example.net that read nothing**, whatever devices it used. Sources with fewer
+     than 100 such visits are one group for their channel.
+  3. The crowd of its page or source, and else of its busy day, when it came on
+     top of the usual number.
+  A day adds up because of this, and an answer about one group or crowd cannot
+  change another. What a page crawl or a crowd has is worked out from the page
+  report. Visits that the device report does not have are taken off it, and never
+  off the other people of the day.
 - **`notChecked`** counts the visits that GA4 adds up without describing the
   device. They belong to no other number, so a bot count is a minimum.
 - **A day without device data** has `basis: "pages"`. `people` is null there,
@@ -559,24 +574,33 @@ Windows and not on a Mac.
 - **A person's answer** replaces the verdict in every number: the days, the
   share, the alert and the finding about direct visits. It is stored with what
   the group looked like in the report that the person saw, and it always holds for
-  the days it was given for. It is not stored when the newest report no longer has
+  the days it was given for. It decides exactly the visits that the group or crowd
+  showed, and no other person's: `visits` of a crowd, and `extra` of its days, are
+  the visits above the usual number that the answer moves. It is not stored when the newest report no longer has
   the group, or shows it with another verdict, size, version, engagement or other
   pages. So `POST /api/assets/:id/decisions` needs the id of the report on the page,
   the `snapshot_id` of the stored analysis, in `report`. The replies are:
-  - `409 bot_answer_outdated` with the `reason` (`gone`, `changed` or
-    `report-not-found`) and a `message` for the person. Nothing was stored.
+  - `409 bot_answer_outdated` with the `reason` and a `message` for the person.
+    Nothing was stored. The reasons are `gone`, `changed`, `report-not-found`, and
+    `check-failed` when Bot Detector could not read the newest visits, so that
+    nobody knows whether these are gone.
   - `422 invalid_decision` with `field: "report"` when no report is named, and with
     `field: "key"` when that report has no such group or crowd.
   - Taking an answer back needs no report.
   Later days are treated differently for the two answers:
   - "People" goes on when more come, when their browser is updated, and when the
     same browser, system and screen get another id within five days
-    (`answeredAs` has the id of the answer). It ends on days on which nobody
+    (`answeredAs` has the id of the answer). It never goes on for a group that the
+    person saw beside the first one, or that has a day in common with it: those are
+    other visitors. It ends on days on which nobody
     stays any more, or on which each visit opens its own page, if that was
     different before.
   - "Bot" goes on only without a pause of more than five days and while its size,
     version, engagement and pages stay about the same. It never moves to another
-    id. For a page crawl or a busy time it covers only the days it was given for.
+    device. For a page crawl or a busy time it covers only the days it was given
+    for.
+  - An answer about the busy days of a source goes on, for the same days, when by
+    newer numbers nobody stayed and those visits are a campaign.
   - Days that the answer does not cover are `unclear`. `outdatedCorrection` has
     the first of them and their visits.
 - **Page addresses, browser names and sources** are written by visitors.
@@ -592,8 +616,10 @@ Windows and not on a Mac.
   when Google Analytics names no device for half of them, or when it does not
   state whether they stayed. Its `why` then says that Notice cannot tell who they
   were. Where nobody stayed, the day counts these visits as `unclear`, and
-  `days[].unclear` of the crowd has the number. Visits that the day already counts
-  in a group or as `notChecked` are not counted again.
+  `days[].unclear` of the crowd has the number. `days[].notChecked` has those for
+  which GA4 names no device, and the rest of `extra` is in `people`. A crowd
+  whose visits are all in groups is not listed. Its sentence stays in `notes`, and
+  `ref` names the group that has most of them.
 - **On a small site** a group under 20 visits is always `unclear`, and a period
   under 100 visits has no share.
 - **The alert** has the rule `bot-burst`. Its days come from
