@@ -2040,7 +2040,11 @@ test('"real people" about a device stays with it when a larger busy time begins 
     assert.deepEqual(corrected.crowds, now.crowds);
   }
   const alone = report({ days: range(0, 21), ...together(mail(20, 200), mail(21, 1100)) });
-  assert.deepEqual(applyBotCorrections(alone, [saidOn(then, withWindows(then), 'people')]), alone);
+  const people = saidOn(then, withWindows(then), 'people', 2);
+  assert.deepEqual(applyBotCorrections(alone, [people]), alone);
+  // Unless somebody had called them a bot. Then the newer answer decides its visits.
+  const bot = saidOn(alone, alone.crowds[0].id, 'bot', 1);
+  assert.deepEqual([[bot], [bot, people]].map((words) => [20, 21].map((index) => split(applyBotCorrections(alone, words), index)[0])), [[200, 1100], [0, 1100]]);
 });
 
 test('people of a busy time stay people when Google Analytics describes their device later', () => {
