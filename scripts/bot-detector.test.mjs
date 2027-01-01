@@ -2103,6 +2103,30 @@ test('an answer that moves into other rows never counts a visit twice, and peopl
   const { crowds: [day20] } = applyBotCorrections(fair, [people]);
   assert.deepEqual([day20.kind, day20.verdict, day20.corrected, day20.earlierAnswers], ['busy-days', 'unclear', undefined, [{ id: people.id, verdict: 'people', visits: 200 }]]);
 
+  // A newer answer about the same busy time decides the visits that it showed. The
+  // other one has none left that could come into another row.
+  const wider = report(together(soup(400), busyPage(19, '/recipes/soup', 300, 0, {}, 1900)));
+  const twice = (...verdicts) => [busy('/recipes/soup', 400, verdicts[0], 1), saidOn(wider, wider.crowds[0].id, verdicts[1], 2)];
+  const grown = report(walker([20], 600));
+  assert.notEqual(wider.crowds[0].id, people.id);
+  assert.deepEqual([['people', 'bot'], ['people', 'people'], ['bot', 'people']].map((verdicts) => read(grown, ...twice(...verdicts))), [
+    [[600, 0, 200], ['bot', 'high', 600, ['bot', 400]]], [[200, 0, 600], ['bot', 'medium', 200, ['people', 400]]], [[200, 0, 600], ['bot', 'medium', 200, ['people', 400]]]]);
+
+  // The same holds for a device that got another id, unless both had a row.
+  const first = own(usual(200), 'people', 1);
+  const second = { ...own(usual(200), 'bot', 2), id: `${first.id}:old-version` };
+  assert.deepEqual([[], [first.id]].map((beside) => read(report(soup(600)), first, { ...second, mark: { ...second.mark, beside } })[0]), [[0, 600, 200], [0, 400, 400]]);
+
+  // Two answers about 400 visits, and a newer one about 300 of the 400 in this row.
+  const before = report(walker([20], 300));
+  const since = [people, busy('/recipes/stew', 200, 'people', 2), saidOn(before, before.groups[0].id, 'bot', 3)];
+  assert.deepEqual([since.slice(1), since].map((words) => split(applyBotCorrections(report(walker([20], 400)), words), 20)), [[300, 0, 300], [300, 0, 300]]);
+
+  // Of 600 visits to a page 300 were called a bot, and 200 real people in another row.
+  const late = busy('/recipes/soup', 300, 'bot', 1);
+  const some = own(usual(200), 'people', 2);
+  assert.deepEqual(split(applyBotCorrections(report(soup(600)), [late, some]), 20), [300, 100, 400]);
+
   // A row with an answer of its own asks only about visits that have none.
   const open = [report(usual(600)), own(usual(300), 'bot', 1), people];
   assert.deepEqual([read(...open)[0], applyBotCorrections(open[0], open.slice(1)).groups[0].outdatedCorrection], [[300, 100, 400], { verdict: 'bot', from: day(20), visits: 100 }]);

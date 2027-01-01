@@ -785,6 +785,14 @@ function canMoveTo(id: string, row: BotGroup | BotCrowd): boolean {
   return one === null || other === null || one === other;
 }
 
+/** Whether two answers are about the same visitors: one busy time with two first
+ * days, or one device that got another id. Neither row stood beside the other. */
+function isAboutSame(one: BotCorrection, other: BotCorrection): boolean {
+  const isCrowd = [one, other].every(({ id }) => /:\d{4}-\d{2}-\d{2}$/.test(id));
+  return (isCrowd ? crowdName(one.id) === crowdName(other.id) : canBeSame(one.id, other.id)) &&
+    !(one.mark && stoodBeside(one.mark, other.id)) && !(other.mark && stoodBeside(other.mark, one.id));
+}
+
 /** What names a row: a device, a page, a source, or the days or pages alone. */
 const namedBy = (id: string): string => (sourceOf(id) === null ? id.slice(0, id.indexOf(':')) : 'source');
 
@@ -819,6 +827,8 @@ function movedInto(report: BotReport, corrections: readonly BotCorrection[], giv
     const lost = new Map(report.days.map(({ date }) => [date, shownOn(mark, date)]));
     const take = (from: Map<string, number> | undefined, date: string, visits: number) => from?.set(date, (from.get(date) ?? 0) - visits);
     for (const row of rows.filter(isOwn)) for (const { date, visits } of lookOf(row)) take(lost, date, visits);
+    // A newer answer about the same visitors decides those that it showed.
+    for (const newer of corrections) if (newer.mark && timeOf(newer) > timeOf(answer) && isAboutSame(newer, answer)) for (const date of lost.keys()) take(lost, date, shownOn(newer.mark, date));
     const others = rows.filter((row) => !isOwn(row) && canMoveTo(id, row) && !stoodBeside(mark, row.id));
     const isNamesake = (row: BotGroup | BotCrowd) => namedBy(row.id) === namedBy(id);
     const isBot = (row: BotGroup | BotCrowd) => row.verdict === 'bot' || (given.get(row.id)?.some((one) => one.verdict === 'bot') ?? false);
@@ -856,13 +866,16 @@ function laterOf(item: BotGroup | BotCrowd, own: BotCorrection | undefined, corr
  * that is newer has seen them, except for those that a day got since then. */
 function saidEarlier(item: BotGroup | BotCrowd, own: BotCorrection | undefined, moved: readonly Moved[]): { people: Map<string, number>; earlier: BotEarlierAnswer[] } {
   const people = new Map<string, number>();
+  const since = new Map(lookOf(item).map(({ date, visits }) => [date, own?.mark ? Math.max(0, visits - shownOn(own.mark, date)) : visits]));
   const earlier = [...moved].sort((a, b) => timeOf(b.answer) - timeOf(a.answer)).flatMap(({ answer, visits }): BotEarlierAnswer[] => {
     const { id, verdict } = answer;
     const isSeen = own !== undefined && timeOf(own) >= timeOf(answer);
     if (isSeen && (verdict === 'bot' || own.mark === undefined)) return [];
-    const here = lookOf(item).map((day): [string, number] => {
-      const since = isSeen && own.mark ? Math.max(0, day.visits - shownOn(own.mark, day.date)) : day.visits;
-      return [day.date, Math.min(visits.get(day.date) ?? 0, since)];
+    const here = lookOf(item).map(({ date }): [string, number] => {
+      const left = since.get(date) ?? 0;
+      const count = isSeen ? Math.min(visits.get(date) ?? 0, left) : visits.get(date) ?? 0;
+      if (isSeen) since.set(date, left - count);
+      return [date, count];
     });
     if (verdict === 'people') for (const [date, count] of here) if (count > 0) people.set(date, (people.get(date) ?? 0) + count);
     const all = sum(here.map(([, count]) => count));
@@ -1009,8 +1022,12 @@ export function applyBotCorrections(report: BotReport, corrections: readonly Bot
       const was = partsOf('people', { visits: extra, unclear, notChecked });
       const now = answered(verdict, extra);
       const called = people.get(date) ?? 0;
+      if (verdict === 'bot') {
+        now.bots -= called;
+        now.people += called;
+      }
       // What is left stays where it was, those who count as people before others.
-      let left = answer ? (open.get(date) ?? 0) + called : extra - called;
+      let left = answer ? open.get(date) ?? 0 : extra - called;
       for (const part of ['people', 'notChecked', 'unclear'] as const) {
         const kept = Math.min(left, was[part]);
         left -= kept;

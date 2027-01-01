@@ -215,7 +215,8 @@ function largeOdd(report: BotReport, { groups, from, to }: BotSummary): BotAnswe
   const shared = new Set(report.days.filter(hasShare).map((day) => day.date));
   const days = large.flatMap((group) => group.days).filter((day) => day.date >= from && day.date <= to);
   const sum = (part: typeof days) => part.reduce((total, day) => total + day.visits - (day.calledPeople ?? 0), 0);
-  return large.length > 0 ? { visits: sum(days), apart: sum(days.filter((day) => !shared.has(day.date))) } : null;
+  const visits = sum(days);
+  return visits > 0 ? { visits, apart: sum(days.filter((day) => !shared.has(day.date))) } : null;
 }
 
 const STATES: Record<BotSummary["state"], BotAnswer["state"]> = {
