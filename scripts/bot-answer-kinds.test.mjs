@@ -334,6 +334,25 @@ test('confirmed readers hold back no more of a bot than can be theirs', () => {
     [[[426, 4, 0], 'bot'], [[426, 4, 0], 'bot'], [[422, 8, 0], 'bot']]);
 });
 
+test('visits that stood in the row of a bot when the person answered stay there, also when their kind is not listed any more', () => {
+  const phone = 'device:chrome:android:375x812:en-us';
+  // Four visits of the bot are of the same kind of device as the readers.
+  const seen = reportOf({ [phone]: { [phone]: [0, 100], verdict: 'unclear' }, [MANY]: { l: [300, 300], [phone]: [2, 2], verdict: 'bot' } }, [20, 21]);
+  const readers = said(seen, phone, 'people');
+  const after = (few, days) => { const { days: now, row } = decide(reportOf({ [MANY]: { l: few.map(() => 300), few, verdict: 'bot' } }, days), readers); return [now.map(([bots, unclear]) => [bots, unclear]), row(MANY).certainty]; };
+  // The readers left the report, and the bot's row is as it was, or goes on.
+  assert.deepEqual(after([2, 2], [20, 21]), [[[302, 0], [302, 0]], 'high']);
+  assert.deepEqual(after([2, 2, 3], [20, 21, 22]), [[[302, 0], [302, 0], [303, 0]], 'high']);
+  // Of more than stood there, two can be theirs: no kind without a name has five.
+  assert.deepEqual(after([2, 9], [20, 21]), [[[302, 0], [307, 2]], 'medium']);
+  // Another row has them the day after, and then only that one can have these readers.
+  const other = 'device:android:375x812:no-pages';
+  const both = (few, days) => decide(reportOf({ [MANY]: { l: days.map(() => 300), few: days.map(() => 2), verdict: 'bot' }, [other]: { m: days.map(() => 50), few, verdict: 'bot' } }, days), readers).days.map(([, unclear]) => unclear);
+  assert.deepEqual(both([0, 3], [21, 22]), [0, 3]);
+  // The row that stood there does not say that they still come. So ten days later they hold back nothing.
+  assert.deepEqual(both([0, 0, 0, 0, 3], [21, 24, 27, 30, 31]), [0, 0, 0, 0, 0]);
+});
+
 test('visits of kinds that the report does not list go to no answer where a newer or another one can be about them', () => {
   const [old, busy] = ['device:k:old-version', `busy:${day(20)}`];
   const people = (kinds, id, at = 1) => said(reportOf({ [id]: kinds }), id, 'people', at);

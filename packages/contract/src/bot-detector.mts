@@ -841,8 +841,8 @@ interface Place {
   /** What the answers decided, and what they only keep from being a bot. */
   taken: Share[];
   held: Share[];
-  /** Which kinds of real people can be among a day's visits of no listed kind. */
-  hidden: Map<string, Set<string>>;
+  /** How many of a day's visits of no listed kind can be real people's, for each kind. */
+  hidden: Map<string, Map<string, number>>;
   /** How many of a day's visits without a decision can be real people's. */
   heldOn: (date: string) => number;
 }
@@ -1032,9 +1032,12 @@ function lay({ answer, mark, newer, own, others, before, older, begins, named }:
   // A kind is not listed any more once no row has enough of it. So the visits of no
   // listed kind can be of these people, and must not count as a bot. Had the answer
   // decided one of them in its own row, the others there would be unclear too. Of each
-  // kind a row has fewer than it takes to be listed.
+  // kind a row has fewer than it takes to be listed, and those that stood beside the
+  // answered row are not meant.
   const hidden = [...own, ...others].filter((place) => canHide(answer, place));
-  const until = lastOf(UNLISTED, hidden);
+  const until = lastOf(UNLISTED, hidden.filter(({ name: place }) => unlistedOf(answer).some((code) => !besideOf(answer, place, code))));
+  const mostHidden = (place: string, code: string, date: string, few: number): number => (date > mark.to && besideOf(answer, place, code) ? 0
+    : Math.max(0, Math.min(few, LEAST_KIND_VISITS - 1) - stoodOn(answer, mark, place, code, date)));
   for (const place of [...own, ...others]) {
     const isMine = own.includes(place);
     const isLost = isMine && !place.taken.some((share) => share.answer === answer);
@@ -1042,10 +1045,11 @@ function lay({ answer, mark, newer, own, others, before, older, begins, named }:
       // In their own row these people hold also after a break.
       const isHidden = hidden.includes(place) && (isMine || date <= until);
       const isOpen = isHidden || (isLost && isContested(place, date));
-      const known = place.hidden.get(date) ?? new Set();
-      const all = isHidden ? new Set([...known, ...unlistedOf(answer)]) : known;
-      const few = freeIn(cells.filter(({ code }) => code === UNLISTED));
-      const most = (kinds: ReadonlySet<string>) => Math.min(few, kinds.size * (LEAST_KIND_VISITS - 1));
+      const known = place.hidden.get(date) ?? new Map<string, number>();
+      const all = new Map(known);
+      const few = cells.filter(({ code }) => code === UNLISTED);
+      if (isHidden) for (const code of unlistedOf(answer)) all.set(code, Math.max(known.get(code) ?? 0, mostHidden(place.name, code, date, visitsIn(few))));
+      const most = (kinds: ReadonlyMap<string, number>) => Math.min(freeIn(few), sum([...kinds.values()]));
       const visits = isLost && isOpen ? freeIn(cells) : most(all) - most(known);
       if (visits > 0) place.held.push({ answer, date, visits });
       place.hidden.set(date, all);

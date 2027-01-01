@@ -608,7 +608,8 @@ Windows and not on a Mac.
   four a day for each such kind are `unclear` in the row of a bot, because a row has no
   more of a kind that is not listed. In other rows than its own this ends when none came
   for more than five days. They cannot be of a kind when the ids of both rows name
-  another browser, system, screen or language. The codes of an answer are looked up in
+  another browser, system, screen or language, and those that stood beside the answered
+  row (`beside`, see below) are not meant. The codes of an answer are looked up in
   every row of a later report, so it does not matter which row has the visits by then.
   Of several answers about one kind and day the newest decides, by `updatedAt` of the
   decision.
