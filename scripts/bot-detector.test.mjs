@@ -1409,25 +1409,35 @@ test('a few visits more on a busy day are not decided, and nobody is asked about
   assert.deepEqual(applyBotCorrections(same, [answered(same, word.id, 'bot')]).crowds[0].direct, direct);
 });
 
-test('a saved answer without the visits it was given for decides nothing of a row without a device', () => {
-  const found = report(together(campaign(20, 480), { devices: [unreadClass(5)] }));
+test('"a bot" whose note is missing or damaged decides nothing, whatever it is about', () => {
+  const found = report(together(campaign(20, 480), { devices: [unreadClass(5), ...range(8, 12).map((index) => squareBot(index, 100, { browserVersion: FULL }))] }));
   const read = (id, note) => botCorrections([{ kind: 'finding', key: botDecisionKey(id), status: 'marked', ...(note === undefined ? {} : { note }) }]);
-  const [ad, pupils] = ['campaign', 'device'].map((kind) => found.groups.find((group) => group.kind === kind));
-  const whole = botMarkNote(botAnswer(found, found, ad.id, []).mark);
-  const without = (shown) => `seen as ${JSON.stringify({ ...JSON.parse(whole.slice('seen as '.length)), shown })}`;
-  assert.deepEqual(split(applyBotCorrections(found, read(ad.id, whole)), 20), [480, 0, 200]);
-  for (const note of [null, 'my own words', without(undefined), without(null), without([480]), without(480), without(''), without('dc,-1'), without('dc.5'), without('DC'), without('zzzzzzzzz'), without('a,'.repeat(1000)),
-    whole.replaceAll(day(20), 'yesterday'), whole.replaceAll(day(20), '2026-13-45')]) {
-    const now = applyBotCorrections(found, read(ad.id, note));
-    assert.deepEqual(split(now, 20), [0, 480, 200], note);
+  const rowsToTry = [['campaign:network.example.org', 480], ...found.groups.filter((group) => group.kind === 'device').map((group) => [group.id, group.visits])];
+  assert.equal(rowsToTry.length, 3);
+  for (const [id, visits] of rowsToTry) {
+    const { mark } = botAnswer(found, found, id, []);
+    const whole = botMarkNote(mark);
+    const counted = (note) => { const now = applyBotCorrections(found, read(id, note)); return [summarizeBotReport(now, day(0), day(LAST)).bots, now.groups.find((group) => group.id === id).outdatedCorrection?.visits]; };
+    assert.deepEqual(counted(whole), [visits, undefined], id);
+    // An answer that is not saved yet is about the report on the page.
+    assert.deepEqual(counted(undefined), [visits, undefined], id);
+    const { check, ...kept } = JSON.parse(whole.slice('seen as '.length));
+    assert.equal(typeof check, 'string');
+    const damaged = [
+      null, '', 'my own words', `seen as ${JSON.stringify(kept)}`, `seen as ${JSON.stringify({ ...kept, from: day(0), check })}`, 'seen as null', 'seen as 7',
+      // Cut anywhere, or with one other character or two in the wrong order anywhere.
+      ...range(0, whole.length - 2).filter((at) => whole[at] !== whole[at + 1]).map((at) => `${whole.slice(0, at)}${whole[at + 1]}${whole[at]}${whole.slice(at + 2)}`),
+      ...range(0, whole.length - 1).flatMap((at) => [whole.slice(0, at), ...['7', 'z'].filter((sign) => sign !== whole[at]).map((sign) => `${whole.slice(0, at)}${sign}${whole.slice(at + 1)}`)]),
+      // Whole notes with numbers that no row has, or without a day to count them from.
+      ...(mark.shown ? [[-1], [0.5], [1e13], [Number.NaN]].map((shown) => botMarkNote({ ...mark, shown })) : []),
+      ...(mark.shown ? ['yesterday', '2026-13-45'].map((to) => botMarkNote({ ...mark, to })) : []),
+    ];
     // The person is asked again.
-    assert.deepEqual(now.groups.find((group) => group.id === ad.id).outdatedCorrection, { verdict: 'bot', from: day(20), visits: 480 }, note);
+    for (const note of damaged) assert.deepEqual(counted(note), [0, visits], `${id}: ${note}`);
+    // "Real people" calls nobody a bot, so it holds without a note.
+    const people = applyBotCorrections(found, [{ id, verdict: 'people', mark: null }]).groups.find((group) => group.id === id);
+    assert.deepEqual([people.verdict, people.outdatedCorrection], ['people', undefined], id);
   }
-  // A device says who it was, and "real people" calls nobody a bot.
-  assert.equal(applyBotCorrections(found, read(pupils.id, null)).groups.find((group) => group.id === pupils.id).verdict, 'bot');
-  assert.deepEqual(split(applyBotCorrections(found, [{ id: ad.id, verdict: 'people', mark: null }]), 20), [0, 0, 680]);
-  // An answer that is not saved yet is about the report on the page.
-  assert.deepEqual(split(applyBotCorrections(found, read(ad.id)), 20), [480, 0, 200]);
 });
 
 test('the longest row that a report can have fits into the note, and a larger one covers fewer days and never more', () => {
@@ -1559,19 +1569,21 @@ test('"These are real people" ends where the visits do what those people did not
   assert.equal(applyBotCorrections(changed, [answered(changed, word.id, 'people')]).groups[0].outdatedCorrection, undefined);
 });
 
-test('"This is a bot" goes on only without a break and while nothing about it changes', () => {
-  const first = range(5, 9).map((index) => oldBrowser(index, 60));
+test('"This is a bot" about an odd device goes on only without a break and while nothing about it changes', () => {
+  const square = (index, sessions, over = {}) => squareBot(index, sessions, { browserVersion: FULL, ...over });
+  const first = range(5, 9).map((index) => square(index, 60));
   const then = report({ devices: first });
   const word = answered(then, then.groups[0].id, 'bot');
   const now = (later) => applyBotCorrections(report({ devices: [...first, ...later] }), [word]);
-  const goesOn = now(range(10, 16).map((index) => oldBrowser(index, 60)));
+  const goesOn = now(range(10, 16).map((index) => square(index, 60)));
   assert.deepEqual([goesOn.groups[0].verdict, goesOn.groups[0].outdatedCorrection, on(goesOn, 16).bots], ['bot', undefined, 60]);
   const others = {
-    'after a break': range(16, 18).map((index) => oldBrowser(index, 60)),
-    'a few after a break': [oldBrowser(16, 10)],
-    'three times as many': range(10, 12).map((index) => oldBrowser(index, 200)),
-    'some of them stay': range(10, 12).map((index) => oldBrowser(index, 60, { engagedSessions: 11 })),
-    'an older browser': range(10, 12).map((index) => oldBrowser(index, 60, { browserVersion: '119.0.6045.212' })),
+    'after a break': range(16, 18).map((index) => square(index, 60)),
+    'a few after a break': [square(16, 10)],
+    'days before those that the person saw': range(1, 3).map((index) => square(index, 60)),
+    'three times as many': range(10, 12).map((index) => square(index, 200)),
+    'some of them stay': range(10, 12).map((index) => square(index, 60, { engagedSessions: 11 })),
+    'an older browser': range(10, 12).map((index) => square(index, 60, { browserVersion: '119.0.6045.212' })),
   };
   for (const [name, later] of Object.entries(others)) {
     const found = now(later);
@@ -1580,6 +1592,75 @@ test('"This is a bot" goes on only without a break and while nothing about it ch
     assert.deepEqual([on(found, 9).bots, found.days.find((entry) => entry.date === later[0].report_date).bots], [60, 0], name);
     assertAddsUp(found);
   }
+});
+
+/** Visits of one kind of device, 300 on a day, in which almost nobody stays. */
+const COMMON = { screenResolution: '1600x900' };
+const noPages = { ...COMMON, ...unread(300), screenPageViews: 10 };
+const CAREFUL = {
+  'a usual computer': [COMMON, 'unread'],
+  'a browser that is months old, as on laptops that get no updates': [{ ...COMMON, browserVersion: '109.0.5414.120' }, 'old-version'],
+  'a browser that hides its version': [{ ...COMMON, browserVersion: '148.0.0.0' }, 'short-version'],
+  'a browser that hides its version, and then one that does not': [{ ...COMMON, browserVersion: '148.0.0.0' }, 'short-version', COMMON],
+  'visits that Google counts without a page': [noPages, 'no-pages'],
+};
+
+test('"This is a bot" about an ordinary device never reaches a school that comes later with the same one', () => {
+  for (const [name, [look, ending, later = look]] of Object.entries(CAREFUL)) {
+    const visits = (index, over = look) => device(index, 300, { ...unread(300), ...over });
+    const then = report({ devices: [visits(20)] });
+    const [row] = then.groups;
+    assert.ok(row.id.endsWith(`:${ending}`), `${name}: ${row.id}`);
+    const word = answered(then, row.id, 'bot');
+    // The day before, the next one, and the school from two days later on.
+    const now = report({ devices: [visits(19), visits(20), visits(21), ...range(22, 26).map((index) => visits(index, later))] });
+    const found = applyBotCorrections(now, [word]);
+    assertAddsUp(found);
+    assert.deepEqual(range(19, 26).map((index) => on(found, index).bots), [0, 300, 0, 0, 0, 0, 0, 0], name);
+    assert.deepEqual(range(19, 26).map((index) => on(found, index).unclear), [300, 0, 300, 300, 300, 300, 300, 300], name);
+    const shown = found.groups.find((group) => group.id === row.id);
+    assert.deepEqual([shown.verdict, shown.outdatedCorrection], ['bot', { verdict: 'bot', from: day(19), visits: 2100 }], name);
+    // "Real people" still covers all of it.
+    const cleared = applyBotCorrections(now, [answered(then, row.id, 'people')]).groups.find((group) => group.id === row.id);
+    assert.deepEqual([cleared.verdict, cleared.outdatedCorrection], ['people', undefined], name);
+    // The bot did go on, and the person says so.
+    const again = applyBotCorrections(now, [answered(now, row.id, 'bot')]);
+    assert.deepEqual([again.groups.find((group) => group.id === row.id).outdatedCorrection, on(again, 26).bots], [undefined, 300], name);
+  }
+});
+
+test('the devices with a sign that ordinary readers do not have, and no others, go on', () => {
+  const odd = {
+    'square-screen': (index) => [squareBot(index, 200, { browserVersion: FULL })],
+    'phone-screen': (index) => [device(index, 200, { ...unread(200), screenResolution: '390x844' })],
+    'page-long-screen': (index) => [device(index, 200, { ...unread(200), screenResolution: '1280x9000' })],
+    'changes-system': (index) => changing(index),
+  };
+  for (const [sign, visits] of Object.entries(odd)) {
+    const then = report({ devices: range(14, 20).flatMap(visits) });
+    const [row] = then.groups;
+    assert.deepEqual([row.verdict, row.evidence.some((item) => item.sign === sign)], ['unclear', true], sign);
+    const word = answered(then, row.id, 'bot');
+    assert.equal(word.mark.shown, undefined, sign);
+    const found = applyBotCorrections(report({ devices: range(14, 23).flatMap(visits) }), [word]);
+    assert.deepEqual([14, 20, 21, 22, 23].map((index) => on(found, index).bots), [200, 200, 200, 200, 200], sign);
+    // Without its sign the same row is careful, and so is another kind of row with it.
+    for (const over of [{ evidence: row.evidence.filter((item) => item.sign !== sign) }, { evidence: undefined }, { kind: 'new-kind' }]) {
+      const careful = { ...then, groups: [{ ...row, ...over }] };
+      assert.deepEqual(botAnswer(careful, careful, row.id, []).mark.shown, range(14, 20).map(() => 200), sign);
+    }
+  }
+});
+
+test('people who begin to use an odd device and read are not the bot that a person named', () => {
+  const then = report({ devices: [squareBot(18, 500, { browserVersion: FULL })] });
+  const word = answered(then, then.groups[0].id, 'bot');
+  const readers = (index, visits) => squareBot(index, visits, { browserVersion: FULL, ...reading(visits), engagedSessions: Math.round(visits * 0.6) });
+  const alone = applyBotCorrections(report({ devices: [squareBot(18, 500, { browserVersion: FULL }), ...range(20, 26).map((index) => readers(index, 60))] }), [word]);
+  assert.deepEqual(range(18, 26).map((index) => on(alone, index).bots), [500, ...range(19, 26).map(() => 0)]);
+  // While the bot goes on beside them, the day is left out once one in seven stays.
+  const beside = (visits) => applyBotCorrections(report({ devices: range(18, 26).flatMap((index) => [squareBot(index, 500, { browserVersion: FULL }), ...(index >= 20 ? [readers(index, visits)] : [])]) }), [word]);
+  assert.deepEqual([on(beside(200), 19).bots, on(beside(200), 26).bots, on(beside(100), 26).bots], [500, 0, 600]);
 });
 
 test('"This is a bot" about one device does not reach pupils with the same browser and screen', () => {
@@ -1625,7 +1706,9 @@ test('the note with an answer keeps its mark, and words of a person are no mark'
   const key = botDecisionKey(found.groups[0].id);
   const read = (note) => botCorrections([{ kind: 'finding', key, status: 'dismissed', note }])[0];
   assert.deepEqual(read(botMarkNote(mark)), { id: found.groups[0].id, verdict: 'people', mark });
-  assert.equal('shown' in mark, false);
+  assert.equal('shown' in mark, false, 'an odd device goes on by its looks');
+  const usual = report({ devices: [device(20, 300, { ...COMMON, ...unread(300) }), device(22, 200, { ...COMMON, ...unread(200) })] });
+  assert.deepEqual(botMark(usual, usual.groups[0].id).shown, [300, 0, 200]);
   assert.equal('shown' in read(botMarkNote({ ...mark, to: '2026-13-45', shown: [300] })).mark, false);
   assert.ok(botMarkNote(mark).length < 2000);
   const beside = { ...mark, beside: ['device:chrome:windows:1366x1366:en-us'] };

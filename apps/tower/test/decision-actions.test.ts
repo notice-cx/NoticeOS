@@ -299,7 +299,8 @@ describe("a correction in Bot Detector", () => {
     const group = {
       id: BOT.slice("bot-detector:".length), kind: "device", name: "Chrome on a Mac", verdict: "bot", certainty: "high", leaning: null, why: "Nobody read.",
       visits: seen.reduce((total, entry) => total + entry.visits, 0), firstSeen: own[0]?.date, lastSeen: own.at(-1)?.date, days: own,
-      pages: { basis: "unknown", per100: null, text: "", sections: [], examples: [] }, ...over,
+      pages: { basis: "unknown", per100: null, text: "", sections: [], examples: [] },
+      evidence: [{ sign: "square-screen", weight: "strong", text: "Its screen is exactly square.", detail: null, reports: [], concluded: false }], ...over,
     };
     return { version: 1, state: "ready", detail: "", window: { start: day(0), end: day(last) }, days, groups: seen.length > 0 ? [group] : [], crowds: [], notes: [], missing: [], direct: null, ...top };
   }
