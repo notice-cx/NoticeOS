@@ -364,8 +364,9 @@ describe("a correction in Bot Detector", () => {
     expect(await marks()).toEqual([[on("insight:one"), "bot", MARK]]);
   });
 
-  it("keeps an answer about a row beside a newer one while it says something about visits that have left the row", async () => {
+  describe("when a row is answered again", () => {
     const SMALL = "campaign-of-channel:referral";
+    const ALONE = "campaign:one.example.net";
     /** Rows with the visits of each of their sources, from July 29 on. */
     const sources = (rows: Record<string, Record<string, number[]>>) => {
       const found = botReport([{ index: 20, visits: 0 }], { verdict: "unclear" });
@@ -378,53 +379,44 @@ describe("a correction in Bot Detector", () => {
       });
       return { ...found, groups };
     };
-    const now = sources({ "campaign:one.example.net": { one: [105] }, [SMALL]: { two: [40, 0], three: [0, 60] } });
-    await publish("insight:one", 0, sources({ [SMALL]: { one: [95], two: [40] } }));
-    expect((await answer("dismissed", { row: SMALL, at: at(1) })).status).toBe(200);
-    await publish("insight:two", 5, now);
-    /** People beside the 200 who always come, on both days. */
-    const counted = async () => applyBotCorrections(now as unknown as BotReport, botCorrections(await loadDecisions(await store(), ASSET))).days.slice(19).map(({ people }) => people! - 200);
-    expect(await counted()).toEqual([145, 0]);
-    expect((await answer("dismissed", { row: SMALL, report: "insight:two", at: at(6) })).status).toBe(200);
-    expect(await counted()).toEqual([145, 60]);
-    expect((await marks()).map(([id]) => id)).toEqual([on("insight:two", SMALL), on("insight:one", SMALL)]);
-    expect(await undo("insight:two", SMALL)).toBe(200);
-    expect(await counted()).toEqual([145, 0]);
-  });
+    /** Bots, unclear visits and people on each of the two days, with the stored answers and without the 200 people who always come. */
+    const counted = async (found: unknown) => applyBotCorrections(found as BotReport, botCorrections(await loadDecisions(await store(), ASSET))).days.slice(19).map(({ bots, unclear, people }) => [bots, unclear, people! - 200]);
 
-  it("removes an earlier answer that another one has replaced, once a third one is given, so Undo always leads back to what was there", async () => {
-    await publishBurst();
-    const ids = async () => (await marks()).map(([id, verdict]) => [id, verdict]);
-    await answer("marked", { at: at(1) });
-    await publish("insight:two", 5, botReport([...BURST, { index: 20, visits: 170 }]));
-    await answer("dismissed", { report: "insight:two", at: at(6) });
-    expect(await ids()).toEqual([[on("insight:two"), "people"], [on("insight:one"), "bot"]]);
-    // The same report again: the answer before it was about the very same visits.
-    await answer("marked", { report: "insight:two", at: at(7) });
-    expect(await ids()).toEqual([[on("insight:two"), "bot"], [on("insight:one"), "bot"]]);
-    await publish("insight:three", 10, botReport([...BURST, { index: 20, visits: 170 }, { index: 21, visits: 180 }]));
-    await answer("marked", { report: "insight:three", at: at(11) });
-    expect(await ids()).toEqual([[on("insight:three"), "bot"], [on("insight:two"), "bot"]]);
-    await undo("insight:three");
-    expect(await ids()).toEqual([[on("insight:two"), "bot"]]);
-  });
+    it("keeps what the first answer says about visits that have left the row", async () => {
+      const now = sources({ [ALONE]: { one: [105] }, [SMALL]: { two: [40, 0], three: [0, 60] } });
+      await publish("insight:one", 0, sources({ [SMALL]: { one: [95], two: [40] } }));
+      expect((await answer("dismissed", { row: SMALL, at: at(1) })).status).toBe(200);
+      await publish("insight:two", 5, now);
+      expect(await counted(now)).toEqual([[0, 0, 145], [0, 60, 0]]);
+      expect((await answer("dismissed", { row: SMALL, report: "insight:two", at: at(6) })).status).toBe(200);
+      expect(await counted(now)).toEqual([[0, 0, 145], [0, 0, 60]]);
+      expect((await marks()).map(([id]) => id)).toEqual([on("insight:two", SMALL), on("insight:one", SMALL)]);
+      expect(await undo("insight:two", SMALL)).toBe(200);
+      expect(await counted(now)).toEqual([[0, 0, 145], [0, 60, 0]]);
+    });
 
-  it("finishes one answer before another one about the same site, which can remove it", async () => {
-    await publishBurst();
-    await answer("marked", { at: at(1) });
-    await publish("insight:two", 5, botReport(BURST));
-    const call = await store();
-    const write = call.write.bind(call);
-    let undone: Promise<number> | undefined;
-    vi.spyOn(call, "write").mockImplementationOnce((work) => write(async (tx) => {
-      const result = await work(tx);
-      undone = undo("insight:one");
-      await vi.waitFor(async () => expect(await tx.query("SELECT pid FROM pg_locks WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid))")).toHaveLength(1), { timeout: 5_000 });
-      return result;
-    }));
-    expect((await answer("dismissed", { report: "insight:two", at: at(6) })).status).toBe(200);
-    expect(await undone).toBe(200);
-    expect((await marks()).map(([id]) => id)).toEqual([on("insight:two")]);
+    it.each(["dismissed", "marked"])("brings the first answer back when the second one is taken back, also after an answer about another row (%s)", async (status) => {
+      const said = (visits: number) => (status === "marked" ? [visits, 0, 0] : [0, 0, visits]);
+      const other = { [ALONE]: { four: [0, 110] } };
+      const now = sources({ [SMALL]: { one: [95], two: [40], three: [0, 60] }, ...other });
+      await publish("insight:one", 0, sources({ [SMALL]: { one: [95], two: [40] } }));
+      await answer(status, { row: SMALL, at: at(1) });
+      await publish("insight:two", 5, now);
+      await answer(status, { row: SMALL, report: "insight:two", at: at(6) });
+      await answer("dismissed", { row: ALONE, report: "insight:two", at: at(7) });
+      const beside = (first: number[], people: number) => [first[0]!, first[1]!, first[2]! + people];
+      expect(await counted(now)).toEqual([said(135), beside(said(60), 110)]);
+      expect(await undo("insight:two", SMALL)).toBe(200);
+      expect(await counted(now)).toEqual([said(135), [0, 60, 110]]);
+      expect((await marks()).map(([id]) => id)).toEqual([on("insight:two", ALONE), on("insight:one", SMALL)]);
+    });
+
+    it("replaces an answer on the same report, which was about the very same visits", async () => {
+      await publishBurst();
+      await answer("marked", { at: at(1) });
+      await answer("dismissed", { at: at(2) });
+      expect((await marks()).map(([id, verdict]) => [id, verdict])).toEqual([[on("insight:one"), "people"]]);
+    });
   });
 
   it("stores nothing when the newest report shows something else, and says why", async () => {

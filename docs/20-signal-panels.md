@@ -622,11 +622,8 @@ Windows and not on a Mac.
 - **A second answer about the same row** is stored beside the first one when it is
   given on a later report. It decides what the row has on that report. The first one
   goes on deciding the visits that are in other rows by then, and it holds for the row
-  again when the second one is taken back. An answer on the same report replaces the
-  one before it. `replacedBotAnswers` names the answers that say nothing any more
-  beside a newer one about the same row, and that keep no older one, which says the
-  other thing, from going on to later days. They are removed when the person answers
-  again.
+  again when the second one is taken back. So no answer removes another one, except
+  an answer on the same report.
 - **No report says which device opened which page.** So when visits that a person
   called people are in no row of their kind any more, they can be in the row of a bot
   that is new or has more visits than on the page that the person saw (`near` in the

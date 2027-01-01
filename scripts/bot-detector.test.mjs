@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { planBotAlerts } from '../packages/contract/src/bot-alert.mts';
 import { botAnswerKey, botCode, botCorrections, botDecisionId, botDecisionKey, botMarkNote, writeBotSeries } from '../packages/contract/src/bot-corrections.mts';
 import {
-  applyBotCorrections, botAnswer, compareBotFix, directVisitReading, directVisitWords, replacedBotAnswers, summarizeBotReport,
+  applyBotCorrections, botAnswer, compareBotFix, directVisitReading, directVisitWords, summarizeBotReport,
 } from '../packages/contract/src/bot-detector.mts';
 import { botReportFor, detectBots } from './bot-detector.mts';
 import {
@@ -2283,40 +2283,24 @@ test('an answer that is given again about small sites keeps what the earlier one
     const before = applyBotCorrections(now, [earlier]);
     assert.deepEqual([before.groups[1].answeredAs, before.groups[1].outdatedCorrection], [earlier.id, { verdict: first, from: day(21), visits: 60 }]);
     assert.deepEqual(before.groups[0], alone);
-    assert.deepEqual(replacedBotAnswers(now, [earlier, newer]), []);
   }
 });
 
-test('an earlier answer goes when a newer one about the same row says all of it', () => {
-  const site = (...visits) => report(together(...visits.map((count, step) => campaign(20 + step, count))));
-  const mornings = [[800], [800, 300], [800, 320, 200]].map((visits) => site(...visits));
-  const [{ id }] = mornings[0].groups;
-  const last = mornings[2];
-  for (const verdict of ['people', 'bot']) {
-    const words = mornings.map((found, step) => savedOn(step + 1, found, id, step === 1 ? verdict : 'bot'));
-    assert.deepEqual(replacedBotAnswers(last, words).sort(), words.slice(0, 2).map((word) => word.id).sort());
-    assert.deepEqual(applyBotCorrections(last, words), applyBotCorrections(last, words.slice(2)));
-    assert.deepEqual(replacedBotAnswers(last, words.slice(0, 2)), [words[0].id]);
-    assert.deepEqual(replacedBotAnswers(last, words.slice(2)), []);
+test('an answer that repeats all of an earlier one and more can be taken back, and the earlier one holds as before', () => {
+  const site = (third) => report(together(onePhone(20, 95, link('Referral', 'site-1')), onePhone(20, 40, link('Referral', 'site-2')), ...(third ? [onePhone(21, third, link('Referral', 'site-3'))] : [])));
+  const bot = (...visits) => report(together(...visits.map((count, step) => campaign(20 + step, count))));
+  // "These are real people" about one source goes on to the days that follow.
+  for (const [verdict, then, now, before, after] of [['people', site(), site(60), 135, 60], ['bot', site(), site(60), 135, 60], ['bot', bot(800), bot(800, 300), 800, 300], ['people', bot(800), bot(800, 300), 1100, 0]]) {
+    const [{ id }] = then.groups;
+    const [earlier, newer] = [savedOn(1, then, id, verdict), savedOn(2, now, id, verdict)];
+    const read = (...words) => {
+      const corrected = applyBotCorrections(now, words);
+      assertAddsUp(corrected);
+      const [bots, unclear, people] = [20, 21].map((index) => split(corrected, index)).reduce((total, part) => total.map((visits, at) => visits + part[at]));
+      return [verdict === 'bot' ? bots : people - 400, unclear];
+    };
+    assert.deepEqual([read(earlier, newer), read(earlier)], [[before + after, 0], [before, after]], `${id}, ${verdict}`);
   }
-  const [earlier, newer] = [1, 2].map((date) => savedOn(date, mornings[date - 1], id, 'people'));
-  const [kind] = earlier.mark.kinds;
-  const other = { code: 'other', kind: kind.code, shown: [0] };
-  const isReplaced = (marks, found = mornings[1]) => replacedBotAnswers(found, [earlier, newer].map((word, step) => ({ ...word, mark: marks[step] && { ...word.mark, ...marks[step] } }))).length > 0;
-  assert.equal(isReplaced([{}, {}]), true);
-  // The report is the same without each of these, and a later one may not be: a source
-  // that is in no row now, more visits than the newer one showed, of all or of one kind
-  // or without a name, and a row that stood beside the newer one only.
-  for (const marks of [
-    [{ kinds: [kind, { code: 'gone' }] }, {}], [{ shown: [801] }, {}],
-    [{ shown: [800], kinds: [{ ...kind, shown: [800] }] }, { kinds: [{ ...kind, shown: [799, 300] }], rest: [1, 0] }],
-    [{ shown: [800], kinds: [{ ...kind, shown: [799] }], rest: [1] }, {}], [{}, { beside: [{ ...other, shown: [0, 0] }] }],
-    [null, {}], [{}, null],
-  ]) assert.equal(isReplaced(marks), false, JSON.stringify(marks));
-  assert.equal(isReplaced([{ beside: [other] }, { beside: [{ ...other, shown: [0, 0] }] }]), true);
-  // Days that have left the report are in no later one.
-  const without = { ...mornings[1], days: mornings[1].days.filter((entry) => entry.date > day(20)), groups: [{ ...mornings[1].groups[0], days: mornings[1].groups[0].days.slice(1) }] };
-  assert.equal(isReplaced([{ shown: [801] }, {}], without), true);
 });
 
 test('an answer about small sites never reaches another row that is new on the same day', () => {

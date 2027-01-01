@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { botCode, botCorrections, botDecisionKey, botMarkNote, readBotSeries, writeBotSeries } from '../packages/contract/src/bot-corrections.mts';
 import { certain } from '../packages/contract/src/bot-bursts.mts';
-import { applyBotCorrections, botAnswer, directVisitReading, replacedBotAnswers } from '../packages/contract/src/bot-detector.mts';
+import { applyBotCorrections, botAnswer, directVisitReading } from '../packages/contract/src/bot-detector.mts';
 import { campaign, day, device, eachItsPage, report, unread } from './test-fixtures/bot-visits.mjs';
 
 const sum = (values) => values.reduce((total, value) => total + value, 0);
@@ -287,7 +287,6 @@ test('an earlier answer about the same row stays while it decides visits that ca
   const [earlier, newer] = [then, now].map((found, step) => ({ ...said(found, 'campaign:site.example', 'people', step + 1), id: `@${step}:campaign:site.example` }));
   // The second one was given beside these sixty, and the first one before they came.
   assert.deepEqual([[earlier, newer], [newer]].map((words) => decide(now, ...words).days), [[[0, 20, 10], [0, 0, 160]], [[0, 20, 10], [0, 60, 100]]]);
-  assert.deepEqual([now, then].map((found) => replacedBotAnswers(found, [earlier, newer])), [[], [earlier.id]]);
 });
 
 test('two answers that say the same about a row decide no more than one of them showed, and nothing that stood in another row', () => {
@@ -310,30 +309,4 @@ test('two answers that say the same about a row decide no more than one of them 
   // An answer about the other row itself has those that stood there.
   const [moved, own] = [said(reportOf({ 'campaign:a': { a: 100 }, [SMALL]: { a: 20, b: 60 } }), 'campaign:a', 'bot', 1), said(reportOf({ [SMALL]: { a: 30, b: 60 } }), SMALL, 'bot', 2)];
   assert.deepEqual(decide(reportOf({ [SMALL]: { a: 80, b: 60 } }), moved, own).days, [[140, 0, 0]]);
-});
-
-test('an earlier answer stays while it says anything that the newer one does not, also about visits that are in no row now', () => {
-  const on = (kinds, index = 20) => reportOf({ [MANY]: kinds }, [index]);
-  const answers = (first, second) => [{ ...first, id: `@1:${MANY}`, at: `${day(20)}T01:00:00Z` }, { ...second, id: `@2:${MANY}`, at: `${day(20)}T02:00:00Z` }];
-  const both = said(on({ k: 100, l: 50 }), MANY, 'people');
-  const now = on({ k: 100, l: 50 });
-  assert.deepEqual(replacedBotAnswers(now, answers(both, both)), [`@1:${MANY}`]);
-  // A kind that the newer one does not know, when the report has none of its days.
-  assert.deepEqual(replacedBotAnswers(on({ k: 100 }), answers(said(on({ k: 100, l: 50 }, 2), MANY, 'people'), said(on({ k: 100 }), MANY, 'people'))), []);
-  // A number that had no room in the newer one.
-  const whole = said(on({ k: 100, l: 50, m: 5 }), MANY, 'people');
-  assert.deepEqual(replacedBotAnswers(on({ k: 100, l: 50, m: 5 }), answers(whole, without(whole, 'l', 'm'))), []);
-  // More visits, where neither names a kind.
-  const [many, few] = [100, 60].map((visits) => ({ ...both, mark: { ...both.mark, shown: [visits], kinds: undefined, rest: undefined } }));
-  assert.deepEqual([[many, few], [few, many]].map((pair) => replacedBotAnswers(now, answers(...pair))), [[], [`@1:${MANY}`]]);
-  // One that keeps an older answer from going on, which says the other thing.
-  const pairOf = (verdict) => answers(said(on({ k: 100 }, 3), MANY, verdict), said(on({ k: 100 }), MANY, 'people'));
-  const older = [[on({ l: 50 }, 2), MANY], [reportOf({ 'device:k': { k: 50 } }, [2]), 'device:k']].map(([found, id]) => ({ ...said(found, id, 'people', 1), id: `@0:${id}` }));
-  for (const words of [[], ...older.map((one) => [one])]) {
-    const replaced = ['bot', 'people'].map((verdict) => replacedBotAnswers(on({ k: 100 }), [...words, ...pairOf(verdict)]));
-    assert.deepEqual(replaced, [words.length > 0 ? [] : [`@1:${MANY}`], [`@1:${MANY}`]]);
-  }
-  // An answer about another row is not replaced.
-  const [alone, shared] = [said(reportOf({ 'campaign:a': { a: 100 } }), 'campaign:a', 'people', 1), said(reportOf({ [SMALL]: { a: 100, b: 40 } }), SMALL, 'people', 2)];
-  assert.deepEqual(replacedBotAnswers(reportOf({ [SMALL]: { a: 100, b: 40 } }), [alone, shared]), []);
 });

@@ -1178,44 +1178,6 @@ export function applyBotCorrections(report: BotReport, corrections: readonly Bot
   return { ...corrected, notes: [...kept, ...bursts].sort((left, right) => left.date.localeCompare(right.date)) };
 }
 
-/** Whether a newer answer about the same row says all that this one does, in this report
- * and in later ones: it showed as many visits, of each kind and day that the report
- * still has, and no more rows beside them. */
-function saysAll({ mark: newer }: Answer, { mark }: Answer, { days: [first] }: BotReport): boolean {
-  if (!mark?.shown || !newer?.shown) return false;
-  const { shown, kinds = [], beside = [] } = mark;
-  const unnumbered = unnumberedIn(mark);
-  return kinds.every(({ code }) => newer.kinds?.some((kind) => kind.code === code) && (unnumbered.includes(code) || !unnumberedIn(newer).includes(code)) &&
-    (newer.beside ?? []).every((row) => row.kind !== code || beside.some((known) => known.kind === code && known.code === row.code))) &&
-    shown.every((visits, index) => {
-      const date = dayBefore(mark.to, shown.length - 1 - index);
-      return (first && date < first.date) || (visits <= shownOn(newer, date) && onDay(mark.rest, mark, date) <= onDay(newer.rest, newer, date) &&
-        kinds.every(({ code }) => kindOn(mark, code, date) <= kindOn(newer, code, date)));
-    });
-}
-
-/**
- * The ids of the answers that a newer one about the same row has replaced: it shows all
- * that they show, and the report is the same without them. The others say something
- * about visits that have left the row, so they are kept.
- */
-export function replacedBotAnswers(report: BotReport, corrections: readonly BotCorrection[]): string[] {
-  const answers = answersOf(report, corrections);
-  const replaced = new Set<string>();
-  const read = () => JSON.stringify(applyBotCorrections(report, corrections.filter(({ id }) => !replaced.has(id))));
-  const now = read();
-  /** Whether an older answer that stays says the other thing about the same row or kind.
-   * It could go on to later days without this one. */
-  const holdsBack = (answer: Answer, index: number) => answers.slice(index + 1).some((older) => older.verdict !== answer.verdict && !replaced.has(older.id) &&
-    (older.name === answer.name || codesOf(older).some((code) => codesOf(answer).includes(code))));
-  for (const [index, answer] of [...answers.entries()].reverse()) {
-    if (holdsBack(answer, index) || !answers.slice(0, index).some((newer) => newer.name === answer.name && saysAll(newer, answer, report))) continue;
-    replaced.add(answer.id);
-    if (read() !== now) replaced.delete(answer.id);
-  }
-  return [...replaced];
-}
-
 /** One side of a fix: the counted days, and the group's visits on them. */
 export interface BotFixSide { from: string; to: string; days: number; visits: number }
 

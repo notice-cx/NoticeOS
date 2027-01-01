@@ -657,6 +657,13 @@ describe("after a fix", () => {
     expect(botFixes(site, null, [], "UTC")).toEqual({ fixed: [], open: new Map() });
   });
 
+  it("still compares the fix that went live while another task for the bot is open, or was given up", () => {
+    const again = [task({ taskId: "med-13", status: "open", closedAt: null }), task({ taskId: "med-14", closedAt: "2026-07-02T18:00:00Z", resolution: "wont-do" })];
+    const both = botFixes(site, [...again, task()], [], "UTC");
+    expect(both.fixed).toMatchObject([{ on: "2026-06-30", task: { taskId: "med-12" } }]);
+    expect(both.open.get(burst.id)?.taskId).toBe("med-13");
+  });
+
   it("takes no date from a task that was closed because nothing shipped, unless a release names it", () => {
     const dropped = task({ resolution: "wont-do" });
     expect(botFixes(site, [dropped], [], "UTC")).toEqual({ fixed: [], open: new Map() });

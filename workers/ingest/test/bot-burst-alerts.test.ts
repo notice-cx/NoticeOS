@@ -225,7 +225,7 @@ describe('a person says what the bot is', () => {
     await publish(12, found);
     const stored = await pgFirst<{ id: string }>(`SELECT snapshot_id AS id FROM noticeos.asset_insight_snapshots WHERE asset_id = $1`, [ASSET]);
     const answer = (first: number) => env.STORE.write((tx) => botDecisionNote(tx, ASSET, botAnswerKey(PAGE + date(first), stored!.id), 'people', stored!.id));
-    expect(await answer(10)).toMatchObject({ note: expect.stringContaining(`"from":"${date(10)}","to":"${date(12)}"`), replaced: [] });
+    expect(await answer(10)).toMatchObject({ note: expect.stringContaining(`"from":"${date(10)}","to":"${date(12)}"`) });
     expect(await answer(12)).toEqual({ refused: 'unknown' });
   });
 
