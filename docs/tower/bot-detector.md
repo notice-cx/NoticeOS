@@ -39,7 +39,7 @@ Google Analytics needs a few days to finish counting. The page names the days th
 
 ### The four numbers
 
-Every visit is in one of four numbers, and the four add up to all visits. Each percentage is rounded by itself, and the one of **Likely bots** is rounded down, because it is a minimum. Under 10%, it has one decimal. So the four percentages can add up to a little less or more than 100%.
+Every visit is in one of four numbers, and the four add up to all visits. Each percentage is rounded by itself, so the four can add up to a little less or more than 100%. The one of **Likely bots** is rounded down, because it is a minimum. Under 10%, it has one decimal. When fewer than one visit in a thousand is a likely bot, it says **under 0.1%**, and when none is, it shows no percentage.
 
 | Number | What it holds |
 |---|---|
