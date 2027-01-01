@@ -20,8 +20,10 @@ export const botDecisionId = (key: string): string => key.slice(PREFIX.length);
  *   - `gone`: the newest report does not have the group or crowd any more.
  *   - `changed`: it has, and the visits look different now.
  *   - `report-not-found`: the site has no such report, or does not keep it any more.
+ *   - `check-failed`: Bot Detector could not read the newest visits, so nothing is
+ *     known about the group or crowd.
  */
-export type BotAnswerOutdated = 'gone' | 'changed' | 'report-not-found';
+export type BotAnswerOutdated = 'gone' | 'changed' | 'report-not-found' | 'check-failed';
 
 /** The error code of such an answer, sent with status 409 and the reason. */
 export const BOT_ANSWER_OUTDATED = 'bot_answer_outdated';
@@ -31,6 +33,7 @@ export const BOT_ANSWER_OUTDATED_TEXT: Record<BotAnswerOutdated, string> = {
   gone: 'Your answer was not saved. The newest report does not have these visits any more. Reload the page to see it.',
   changed: 'Your answer was not saved. These visits look different in the newest report. Reload the page, look at them again, and then answer.',
   'report-not-found': 'Your answer was not saved. This page shows a report that Notice does not keep any more. Reload the page and look again.',
+  'check-failed': 'Your answer was not saved. The newest check for bots failed, so Notice cannot tell whether these visits still look the same. Answer again after the next check.',
 };
 
 const MARK = 'seen as ';
@@ -44,8 +47,8 @@ function readMark(note: string | null | undefined): BotMark | null {
   try {
     const mark = JSON.parse(note.slice(MARK.length)) as Partial<BotMark> | null;
     if (typeof mark?.from !== 'string' || typeof mark.to !== 'string' || typeof mark.busiest !== 'number') return null;
-    const { from, to, busiest, engaged = null, version = null, spread = null } = mark;
-    return { from, to, busiest, engaged, version, spread };
+    const { from, to, busiest, engaged = null, version = null, spread = null, beside } = mark;
+    return { from, to, busiest, engaged, version, spread, ...(Array.isArray(beside) ? { beside } : {}) };
   } catch {
     return null;
   }

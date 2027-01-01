@@ -10,7 +10,8 @@
 //
 // `bot` needs evidence that people are not known to produce together. Nobody
 // stays, no visit opens a second page, on some day the group makes more visits
-// than all visitors from known sources together, and its device is one of these:
+// than all visitors from known sources that GA4 describes by device, and its device
+// is one of these:
 //   1. One phone-size screen that names three systems or more, each with a mix of
 //      shortened versions that were old at the time. Every visit must open
 //      another page, on a site whose visitors keep coming to the same pages.
@@ -31,13 +32,17 @@
 // so the pages of a group can be unknown, and then nothing is said about them.
 // GA4's remainder row is `notChecked`, which is neither bot nor people.
 //
+// Every visit is shown in one place at most, so a person's answer about one row
+// decides nothing about another: a group of devices, a campaign, or a busy page,
+// source or day (`giveEachOnePlace`).
+//
 // Every other finding that says something about bots reads this report.
 
 import type {
   BotCertainty, BotCrowd, BotDay, BotEvidence, BotFix, BotGroup, BotGroupDay, BotGroupPages, BotGroupState,
   BotLeaning, BotNote, BotReport,
 } from '../packages/contract/src/bot-detector.mts';
-import { BOT_MIN_VISITS_FOR_SHARE } from '../packages/contract/src/bot-detector.mts';
+import { BOT_MIN_VISITS_FOR_SHARE, botCampaignId, botSourceId } from '../packages/contract/src/bot-detector.mts';
 import { GONE_DAYS, absenceOf, burstNotes, describeSections, formatCount, listed } from '../packages/contract/src/bot-bursts.mts';
 import {
   VisitorPages, cleanBrowser, cleanChannel, cleanLanguage, cleanSource, cleanSystem, cleanVersion, codeOf, nameId,
@@ -987,9 +992,10 @@ function nobodyKnownHas(rows: Some<DeviceRow>, usual: Usual): { visits: number; 
   return known.visits >= RARE_SCREEN.minKnown && known.withScreen <= visitsOf(rows) * KNOWN_WITH_SCREEN ? known : null;
 }
 
+/** The page report can know more of them, so a sentence says which ones it counts. */
+const KNOWN_BY_DEVICE = 'all visitors from known sources that Google Analytics describes by device';
 const outnumberEvidence = ({ date, visits, known }: Outnumbered): BotEvidence => evidence('outnumbers-known-visitors', 'strong',
-  `On ${formatDay(date)} it made more visits than all visitors from known sources together.`,
-  `${formatCount(visits)} visits, against ${formatCount(known)} from known sources that Google Analytics describes by device.`);
+  `On ${formatDay(date)} it made more visits than ${KNOWN_BY_DEVICE}.`, `${formatCount(visits)} visits, against ${formatCount(known)}.`);
 
 const channelsOf = (rows: DeviceRow[]): string =>
   ranked(rows, (row) => row.channel).slice(0, 3).map(([channel, visits]) => `${channel || '(not set)'} ${formatCount(visits)}`).join(', ');
@@ -1192,7 +1198,7 @@ function judgeContradiction(rows: Some<DeviceRow>, usual: Usual, landed: Landed 
       ...signs.found, ...context(rows, totals),
     ],
     ...(isBot
-      ? { why: `${sentence(words.short(rows[0]))} On ${formatDay(outnumbered.date)} it made more visits than all visitors from known sources together, and almost nobody stayed to read.` }
+      ? { why: `${sentence(words.short(rows[0]))} On ${formatDay(outnumbered.date)} it made more visits than ${KNOWN_BY_DEVICE}. Almost nobody stayed to read.` }
       : both(`${sentence(words.short(rows[0]))}${signs.unread ? ' Almost nobody stayed to read.' : ''}`, signs.reads || signs.stayed ? didLikePeople(signs)
         : few ? 'There are too few visits to say more, and people have such screens too.'
           : staysOnFewPages(landed) ? 'It kept coming to the same pages, as a kiosk or an office does.'
@@ -1279,8 +1285,12 @@ const lastDay = (rows: DeviceRow[]): string => rows.reduce((last, row) => (row.d
  * A group is one kind of visitor: one browser, system, screen and language, and
  * one kind of evidence, because pupils and a bot can share a common device. Its
  * id is made of these and of nothing that moves from day to day.
+ *
+ * `fromCampaigns` are the rows with a source in which nobody stayed. One campaign
+ * comes on many devices, so these make no groups here: `giveEachOnePlace` puts
+ * them under the name of their source.
  */
-function groupDevices(all: DeviceRow[], usual: Usual, landings: LandingRow[], landingMarks: Map<string, DayMarks>, isWhole: (date: string) => boolean): Candidate[] {
+function groupDevices(all: DeviceRow[], usual: Usual, landings: LandingRow[], landingMarks: Map<string, DayMarks>, isWhole: (date: string) => boolean): { candidates: Candidate[]; fromCampaigns: DeviceRow[] } {
   const landingIndex = groupBy(landings.filter((row) => !row.sourced), (row) => `${row.date}|${row.screen}`);
   const candidates: Candidate[] = [];
   const taken = new Set<DeviceRow>();
@@ -1342,11 +1352,8 @@ function groupDevices(all: DeviceRow[], usual: Usual, landings: LandingRow[], la
 
   // A visit can name any source, and nobody has to be behind it.
   const sourced = all.filter((row) => !taken.has(row) && row.sourced);
-  for (const [device, rows] of groupBy(sourced, (row) => `${deviceOf(row)}:unread:${nameId(row.channel, row.channel)}`)) {
-    const members = unreadDays(rows);
-    if (members) take(`device:${device}`, members, (landed) => judgeOrdinary(members, usual, landed, 'unread'));
-  }
-  return sayHowEmpty(candidates, all);
+  const fromCampaigns = [...groupBy(sourced, (row) => `${deviceOf(row)}|${row.channel}`).values()].flatMap((rows) => unreadDays(rows) ?? []);
+  return { candidates: sayHowEmpty(candidates, all), fromCampaigns };
 }
 
 /** Nobody stays in it, and it looks more like a bot. */
@@ -1365,7 +1372,7 @@ function sayHowEmpty(candidates: Candidate[], all: DeviceRow[]): Candidate[] {
     const visits = visitsOf(rows);
     const together = looksEmpty(candidate) ? sum((alike.get(deviceOf(candidate)) ?? []).map((other) => visitsOf(other.rows))) : 0;
     if (!judged.sides || known < MIN_BOT_VISITS || together <= known) return candidate;
-    const more = 'more than all visitors from known sources on all days of this report';
+    const more = `more than ${KNOWN_BY_DEVICE}, on all days of this report`;
     const size = `It made ${formatCount(visits)} visits, and on average a visit lasted ${(secondsPerVisit(totalsOf(rows)) ?? 0).toFixed(1)} seconds. ` +
       (visits > known ? `That is ${more}.` : `All groups like it on the same screen made ${formatCount(together)} visits, ${more}.`);
     return {
@@ -1399,9 +1406,9 @@ function crawlsOf({ rows, onePageOn }: Candidate, crawls: Crawl[], rivals: Visit
 
 /** An unread group of the size of a page crawl on the same day may have made it.
  * Two reports that agree in size are a hint, so this moves no verdict. */
-function leanWithCrawls(candidates: Candidate[], crawls: Crawl[]): Candidate[] {
+function leanWithCrawls(candidates: Candidate[], crawls: Crawl[], fromCampaigns: DeviceRow[]): Candidate[] {
   const unread = candidates.filter(({ judged }) => hasSign(judged, 'nobody-read'));
-  const byDate = groupBy(unread.flatMap((candidate) => candidate.rows), (row) => row.date);
+  const byDate = groupBy([...unread.flatMap((candidate) => candidate.rows), ...fromCampaigns], (row) => row.date);
   const rivals: VisitsOn = (date) => visitsOf(byDate.get(date) ?? []);
   return candidates.map((candidate) => {
     const { judged, rows } = candidate;
@@ -1810,15 +1817,18 @@ function runsOf(dates: string[]): Some<string>[] {
   return runs;
 }
 
-/** The Direct part of a crowd's visits above the usual number. */
-function directPart(rows: AcquisitionRow[], extra: number): BotCrowd['direct'] {
-  const direct = rows.filter((row) => row.channel === 'Direct');
-  const [visits, engaged] = [visitsOf(direct), direct.map((row) => row.engaged).reduce(plus, 0)];
-  const part = Math.round(Math.max(0, extra) * (visits / Math.max(1, visitsOf(rows))));
-  return { visits: part, engaged: engaged === null ? null : Math.round(part * (engaged / Math.max(1, visits))) };
+/** A crowd before its visits are told apart from those of other rows: `days` have
+ * all visits above the usual number. */
+interface FoundCrowd {
+  crowd: BotCrowd;
+  holds: (row: AcquisitionRow) => boolean;
+  /** The days that say what is usual for a day, and its usual visits. */
+  reference: (date: string) => string[];
+  usualOn: VisitsOn;
+  title: (from: string, to: string) => string;
 }
 
-function findCrowds(input: CrowdInput): BotCrowd[] {
+function findCrowds(input: CrowdInput): FoundCrowd[] {
   const byDate = groupBy(input.rows, (row) => row.date);
   const dates = [...byDate.keys()].sort();
   if (dates.length - 1 < CRAWL.minReferenceDays) return [];
@@ -1838,7 +1848,7 @@ function findCrowds(input: CrowdInput): BotCrowd[] {
   const usualAutomated = median(dates.map(input.automated));
   /** The part of a crowd for which GA4 knows no device. */
   const noDeviceIn = (run: string[], extra: number) => sum(run.map((date) => Math.max(0, input.noDevice(date) - usualNoDevice))) / Math.max(1, extra);
-  const crowds: BotCrowd[] = [];
+  const crowds: FoundCrowd[] = [];
 
   const busy = dates.filter((date) => {
     const extra = totalOn(date) - usualOn(date);
@@ -1850,14 +1860,15 @@ function findCrowds(input: CrowdInput): BotCrowd[] {
     const { found, engaged } = crowdSigns(everyDay, run, referenceFor);
     const usual = sum(run.map(usualOn));
     const withDevices = run.every((date) => devicesOn.has(date));
-    const when = formatDays(run[0], lastOf(run));
+    const title = (from: string, to: string) => `${from === to ? 'Busy day' : 'Busy days'}, ${formatDays(from, to)}`;
+    const extra = run.map((date) => ({ date, extra: Math.round(totalOn(date) - usualOn(date)) }));
     crowds.push({
-      ...judgeCrowd(found, nobodySeen(engaged, noDeviceIn(run, sum(run.map(totalOn)) - usual)), withDevices, run.some(isProvisional)),
-      id: `busy:${run[0]}`, kind: 'busy-days', from: run[0], to: lastOf(run), page: null, source: null,
-      title: `${run.length === 1 ? 'Busy day' : 'Busy days'}, ${when}`,
-      visits: sum(run.map(totalOn)), usual: Math.round(usual),
-      days: run.map((date) => ({ date, extra: Math.round(totalOn(date) - usualOn(date)) })),
-      direct: directPart(run.flatMap((date) => byDate.get(date) ?? []), sum(run.map(totalOn)) - usual),
+      holds: () => true, reference: referenceFor, usualOn, title,
+      crowd: {
+        ...judgeCrowd(found, nobodySeen(engaged, noDeviceIn(run, sum(run.map(totalOn)) - usual)), withDevices, run.some(isProvisional)),
+        id: `busy:${run[0]}`, kind: 'busy-days', from: run[0], to: lastOf(run), page: null, source: null,
+        title: title(run[0], lastOf(run)), visits: sum(extra.map((day) => day.extra)), usual: Math.round(usual), days: extra, direct: { visits: 0, engaged: 0 },
+      },
     });
   }
 
@@ -1903,16 +1914,18 @@ function findCrowds(input: CrowdInput): BotCrowd[] {
         const extra = visits - usual * run.length;
         const fromOthers = sum(run.map((day) => Math.max(0, input.automated(day) - usualAutomated)));
         if (judged.verdict !== 'people' && fromOthers >= (hasSign(judged, NOBODY_STAYED) ? extra - PEAK.extra : extra / 2)) continue;
+        const days = run.map((day) => ({ date: day, extra: Math.round(visitsOn(day) - usual) }));
+        const title = (from: string, to: string) => `Many visits ${page === null ? 'from' : 'to'} ${label}, ${formatDays(from, to)}`;
         const crowd: BotCrowd = {
           ...judged,
-          id: `${kind}:${page === null ? sourceId(value) : input.pages.idOf(page)}:${date}`, kind, from: date, to: lastOf(run),
+          id: page === null ? botSourceId(sourceId(value), date) : `page:${input.pages.idOf(page)}:${date}`, kind, from: date, to: lastOf(run),
           page: page === null ? null : label, source: page === null ? label : null,
-          title: `Many visits ${page === null ? 'from' : 'to'} ${label}, ${formatDays(date, lastOf(run))}`,
-          visits, usual: Math.round(usual * run.length),
-          days: run.map((day) => ({ date: day, extra: Math.round(visitsOn(day) - usual) })),
-          direct: directPart(run.flatMap((day) => own.get(day) ?? []), visits - usual * run.length),
+          title: title(date, lastOf(run)), visits: sum(days.map((day) => day.extra)), usual: Math.round(usual * run.length), days, direct: { visits: 0, engaged: 0 },
         };
-        crowds.push(crowd);
+        crowds.push({
+          crowd, title, reference: () => dates, usualOn: () => usual,
+          holds: page === null ? (row) => row.sourced && row.source === value : (row) => row.page === page,
+        });
         if (page !== null) pagePeaks.push({ crowd, page });
       }
     }
@@ -1924,13 +1937,431 @@ function findCrowds(input: CrowdInput): BotCrowd[] {
       visitsOf(visits.filter((row) => row.page === page)) >= visitsOf(visits) / 2);
   });
   // A page or a source that made most of a busy time says it better.
-  const extra = (crowd: BotCrowd) => crowd.visits - crowd.usual;
-  const explained = (crowd: BotCrowd) => crowd.kind === 'busy-days' &&
-    crowds.some((other) => other.kind !== 'busy-days' && other.from <= crowd.to && other.to >= crowd.from && extra(other) >= extra(crowd) / 2);
-  return crowds.filter((crowd) => !explained(crowd))
-    .sort((left, right) => (right.visits - right.usual) - (left.visits - left.usual) || left.id.localeCompare(right.id))
+  const explained = ({ crowd }: FoundCrowd) => crowd.kind === 'busy-days' &&
+    crowds.some(({ crowd: other }) => other.kind !== 'busy-days' && other.from <= crowd.to && other.to >= crowd.from && other.visits >= crowd.visits / 2);
+  return crowds.filter((found) => !explained(found))
+    .sort(({ crowd: left }, { crowd: right }) => right.visits - left.visits || left.id.localeCompare(right.id))
     .slice(0, LISTED.crowds)
-    .sort((left, right) => left.from.localeCompare(right.from) || left.id.localeCompare(right.id));
+    .sort(({ crowd: left }, { crowd: right }) => left.from.localeCompare(right.from) || left.id.localeCompare(right.id));
+}
+
+// ---------------------------------------------------------------------------
+// One place for every visit
+// ---------------------------------------------------------------------------
+//
+// A group of devices and a busy page can be the same visits, and no report says
+// so. A person who answers about one of them must not decide the other, or a
+// reader who came on the same day. So each visit is shown once:
+//   1. in the group of its device;
+//   2. if it has a known source and nobody stayed: in the campaign of that source;
+//   3. if it came on top of a usual day, and is in neither: in the crowd of its
+//      page or source, and else in that of its day.
+// What belongs to a crowd is known exactly, because the page report lists every
+// page and source. Which of its visits a group has is not known, so as many as can
+// be are left to the group.
+
+/** The visits of one page from one source, by day. */
+interface Cell { row: AcquisitionRow; on: Map<string, { visits: number; engaged: number | null }> }
+
+interface PlaceInput {
+  days: BotDay[];
+  crowds: FoundCrowd[];
+  rows: AcquisitionRow[];
+  devices: DeviceRow[];
+  landings: LandingRow[];
+  landingMarks: Map<string, DayMarks>;
+  candidates: Candidate[];
+  crawls: BotGroup[];
+  fromCampaigns: DeviceRow[];
+  usual: Usual;
+  pages: VisitorPages;
+  seen: SeenDays;
+  marks: Map<string, DayMarks>;
+  /** `missingInChannel` */
+  missing: (key: string) => number;
+}
+
+/** A crowd whose visits are all in another row, and the id of that row. */
+interface HiddenCrowd { crowd: BotCrowd; shownIn: string | null }
+
+/** Visits of a crowd on one day that no other row has, from one cell: how many the
+ * day counts as people, and how many as not checked. */
+interface Left { date: string; cell: Cell; people: number; notChecked: number }
+
+/** Visits of a crowd from one cell that are in no other row. */
+interface Rest { cell: Cell; visits: number }
+
+/** What belongs to a crowd on one day, as the page report counts it. */
+interface Claim { date: string; extra: number; own: { key: string; cell: Cell; visits: number }[] }
+
+/** What a campaign gets from a day. */
+interface CampaignDay { visits: number; notChecked: number; engaged: number | null }
+
+/** Takes amounts out of a store that runs empty, so nothing is given away twice. */
+class Stock {
+  private readonly left = new Map<string, number>();
+  private readonly first: (key: string) => number;
+  constructor(first: (key: string) => number) { this.first = first; }
+  has(key: string): number {
+    const known = this.left.get(key);
+    if (known !== undefined) return known;
+    const first = Math.max(0, Math.round(this.first(key)));
+    this.left.set(key, first);
+    return first;
+  }
+  take(key: string, wanted: number): number {
+    const taken = Math.min(wanted, this.has(key));
+    this.left.set(key, this.has(key) - taken);
+    return taken;
+  }
+}
+
+/** Visits without a known source are compared as one kind. */
+const channelOf = (row: { channel: string; sourced: boolean }): string => (row.sourced ? row.channel : '');
+/** Few visits say little about a source, so one that left at once is not worse
+ * than hundreds of which a few stayed. */
+const stayedOf = ({ visits, engaged }: { visits: number; engaged: number | null }): number => ((engaged ?? visits / 2) + 1) / (visits + 2);
+
+const dayAndChannel = (row: { date: string; channel: string; sourced: boolean }): string => `${row.date}|${channelOf(row)}`;
+
+/**
+ * How many visits of a day and channel the page report counts and the device report
+ * does not have, also not among those without details. They have no place in a day,
+ * and nobody knows whose they are. So they are taken off what is worked out from the
+ * page report, a crawl or a crowd, and never off the other people of the day.
+ */
+function missingInChannel(rows: AcquisitionRow[], devices: DeviceRow[], marks: Map<string, DayMarks>): (key: string) => number {
+  const dateOf = (key: string) => key.slice(0, key.indexOf('|'));
+  const described = new Map(ranked(devices, dayAndChannel));
+  const gaps = ranked(rows.filter((row) => marks.has(row.date)), dayAndChannel).map(([key, visits]) => ({ key, visits: Math.max(0, visits - (described.get(key) ?? 0)) }));
+  const gapOf = new Map(gaps.map(({ key, visits }) => [key, visits]));
+  const gapOn = new Map(ranked(gaps, ({ key }) => dateOf(key)));
+  return (key) => {
+    const gap = gapOf.get(key) ?? 0;
+    return gap * (1 - Math.min(1, (marks.get(dateOf(key))?.undescribed ?? 0) / Math.max(1, gapOn.get(dateOf(key)) ?? 0)));
+  };
+}
+
+function giveEachOnePlace(input: PlaceInput): { days: BotDay[]; campaigns: BotGroup[]; crowds: BotCrowd[]; hiddenCrowds: HiddenCrowd[] } {
+  const { pages } = input;
+  const days = new Map(input.days.map((day) => [day.date, { ...day }]));
+  const cells = new Map<string, Cell>();
+  for (const row of input.rows) {
+    const key = `${row.page}|${row.channel}|${row.source}`;
+    const cell = cells.get(key) ?? { row, on: new Map<string, { visits: number; engaged: number | null }>() };
+    const at = cell.on.get(row.date) ?? { visits: 0, engaged: 0 };
+    cell.on.set(row.date, { visits: at.visits + row.visits, engaged: plus(at.engaged, row.engaged) });
+    cells.set(key, cell);
+  }
+  const cellsOn = new Map<string, [string, Cell][]>();
+  for (const entry of cells) for (const date of entry[1].on.keys()) {
+    const here = cellsOn.get(date);
+    if (here) here.push(entry);
+    else cellsOn.set(date, [entry]);
+  }
+
+  // The unread visits of a channel, given to the sources of that day in which the
+  // fewest stayed. Only the page report knows a source, and only the other report
+  // a device.
+  const campaignOf = new Map<string, Map<string, number>>();
+  const unplaced: { channel: string; date: string; visits: number }[] = [];
+  for (const rows of groupBy(input.fromCampaigns, (row) => `${row.date}|${row.channel}`).values()) {
+    const [{ date, channel }] = rows;
+    let left = visitsOf(rows);
+    const here = (cellsOn.get(date) ?? []).filter(([, { row }]) => row.sourced && row.channel === channel)
+      .map(([key, cell]) => ({ key, source: cell.row.source, visits: cell.on.get(date)?.visits ?? 0, engaged: cell.on.get(date)?.engaged ?? null }));
+    const sources = new Map([...groupBy(here, (entry) => entry.source)].map(([source, members]) =>
+      [source, stayedOf({ visits: visitsOf(members), engaged: members.map((entry) => entry.engaged).reduce(plus, 0) })]));
+    here.sort((one, other) => (sources.get(one.source) ?? 0) - (sources.get(other.source) ?? 0) || one.source.localeCompare(other.source) || stayedOf(one) - stayedOf(other) || one.key.localeCompare(other.key));
+    for (const { key, visits } of here) {
+      const given = Math.min(left, visits);
+      if (given === 0) continue;
+      campaignOf.set(key, (campaignOf.get(key) ?? new Map<string, number>()).set(date, given));
+      left -= given;
+    }
+    if (left > 0) unplaced.push({ channel, date, visits: left });
+  }
+
+  const inCampaign = (key: string, date: string): number => campaignOf.get(key)?.get(date) ?? 0;
+  const above = (date: string, reference: string[], on: VisitsOn): number => on(date) - median(reference.map(on));
+
+  // First what belongs to each crowd. A page or a source comes before the busy day
+  // that it is a part of.
+  const order = [...input.crowds].sort(({ crowd: one }, { crowd: other }) =>
+    Number(one.kind === 'busy-days') - Number(other.kind === 'busy-days') || other.visits - one.visits || one.id.localeCompare(other.id));
+  const originOf = (row: AcquisitionRow): string => (row.sourced ? `${row.channel}|${row.source}` : '');
+  const claimed = new Map<string, number>();
+  /** On any day some pages are busier by chance. So the extra visits are first
+   * looked for where a source brought more than usual, and then on its pages. */
+  const claim = ({ holds, reference }: FoundCrowd, { date, extra }: BotCrowd['days'][number], fromOrigin: Map<string, number>): Claim => {
+    const usualDays = reference(date);
+    const own = (cellsOn.get(date) ?? []).filter(([, cell]) => holds(cell.row)).map(([key, cell]) => {
+      const taken = claimed.get(`${key}|${date}`) ?? 0;
+      const rise = Math.max(0, Math.round(above(date, usualDays, (other) => cell.on.get(other)?.visits ?? 0)));
+      return { key, cell, origin: originOf(cell.row), taken, free: (cell.on.get(date)?.visits ?? 0) - taken, rise: Math.max(0, rise - taken), visits: 0 };
+    });
+    const risen = new Map([...groupBy(own, (entry) => entry.origin)].map(([origin, entries]) =>
+      [origin, Math.max(0, Math.round(above(date, usualDays, (other) => fromOrigin.get(`${other}|${origin}`) ?? 0)) - sum(entries.map((entry) => entry.taken)))]));
+    const risenIn = ({ origin }: { origin: string }): number => risen.get(origin) ?? 0;
+    own.sort((one, other) => risenIn(other) - risenIn(one) || one.origin.localeCompare(other.origin) || other.rise - one.rise || one.key.localeCompare(other.key));
+    let open = Math.max(0, extra - sum(own.map((entry) => entry.taken)));
+    const inOrigin = new Stock((origin) => risen.get(origin) ?? 0);
+    for (const [limit, isInOrigin] of [['rise', true], ['free', true], ['rise', false], ['free', false]] as const) {
+      for (const entry of own) {
+        const wanted = Math.max(0, Math.min(open, entry[limit] - entry.visits));
+        const more = isInOrigin ? inOrigin.take(entry.origin, wanted) : wanted;
+        entry.visits += more;
+        open -= more;
+      }
+    }
+    for (const entry of own) claimed.set(`${entry.key}|${date}`, entry.taken + entry.visits);
+    return { date, extra, own: own.filter((entry) => entry.visits > 0) };
+  };
+  const claims = order.map((found) => {
+    const fromOrigin = new Map(ranked(input.rows.filter(found.holds), (row) => `${row.date}|${originOf(row)}`));
+    return { found, perDay: found.crowd.days.map((day) => claim(found, day, fromOrigin)) };
+  });
+
+  // Then where the day counts these visits. Each store runs empty, so that no two
+  // crowds get the same visit.
+  const deviceDates = [...input.marks.keys()];
+  const people = new Stock((date) => days.get(date)?.people ?? 0);
+  const notChecked = new Stock((date) => days.get(date)?.notChecked ?? 0);
+  const usualNotChecked = median(deviceDates.map((date) => days.get(date)?.notChecked ?? 0));
+  const moreNotChecked = new Stock((date) => (days.get(date)?.notChecked ?? 0) - usualNotChecked);
+  // Where the visits without a device run out, what is left of a crowd must not
+  // come out of the people of another channel.
+  const grouped = new Set([...input.candidates.flatMap((candidate) => candidate.rows), ...input.fromCampaigns]);
+  const ordinary = new Map(ranked(input.devices.filter((row) => !grouped.has(row)), dayAndChannel));
+  const peopleFrom = new Stock((key) => ordinary.get(key) ?? 0);
+  const missing = new Stock(input.missing);
+
+  // What each group of devices has on a day, by channel.
+  const groupVisits = input.candidates.map(({ id, rows }) => ({ id, screen: rows[0].screen, on: new Map(ranked(rows, dayAndChannel)) }));
+  const groupsOn = groupBy(groupVisits.flatMap((group, index) => [...group.on.keys()].map((key) => ({ key, group, index }))), (entry) => entry.key);
+  const groupLeft = new Stock((key) => {
+    const [index = '', ...rest] = key.split('|');
+    return groupVisits[Number(index)]?.on.get(rest.join('|')) ?? 0;
+  });
+  const crawlLeft = new Stock((key) => {
+    const [index = '', date = ''] = key.split('|');
+    return input.crawls[Number(index)]?.days.find((day) => day.date === date)?.visits ?? 0;
+  });
+  const onScreen = new Map(ranked(input.landings.filter((row) => !row.sourced), (row) => `${row.date}|${row.page}|${row.screen}`));
+  /** The most visits without a source that one page got from one screen. A row that
+   * is not listed is no larger than the smallest listed one, and Direct and
+   * Unassigned visits are two rows. */
+  const mostOn = (date: string, page: number, screen: string): number => {
+    const mark = input.landingMarks.get(date);
+    return mark ? (onScreen.get(`${date}|${page}|${screen}`) ?? (mark.cutoff === null ? 0 : mark.cutoff * 2)) : Infinity;
+  };
+
+  /** What a crowd has on a day beside the other rows. What another row has on top of
+   * a usual day is measured on the days that the crowd is compared with, or a group
+   * that comes on most days would leave readers to the crowd in its place. A day
+   * without device details counts as none, which leaves the crowd fewer. */
+  const besideRows = ({ crowd, reference }: FoundCrowd, { date, own }: Claim, elsewhere: Map<string, number>): Rest[] => {
+    const usualDays = reference(date);
+    return own.map(({ key, cell, visits }) => {
+      const { row } = cell;
+      const unread = Math.min(visits, Math.max(0, Math.round(above(date, usualDays, (other) => inCampaign(key, other)))));
+      if (unread > 0) tell(elsewhere, botCampaignId(sourceId(row.source)), unread);
+      let left = visits - unread;
+      for (const { key: on, group, index } of groupsOn.get(`${date}|${channelOf(row)}`) ?? []) {
+        const more = Math.round(above(date, usualDays, (other) => group.on.get(`${other}|${channelOf(row)}`) ?? 0));
+        const taken = (group.on.get(on) ?? 0) - groupLeft.has(`${index}|${on}`);
+        const inGroup = groupLeft.take(`${index}|${on}`, Math.max(0, Math.min(left, more - taken,
+          crowd.kind === 'page' && !row.sourced ? mostOn(date, row.page, group.screen) : Infinity)));
+        if (inGroup > 0) tell(elsewhere, group.id, inGroup);
+        left -= inGroup;
+      }
+      if (crowd.kind === 'busy-days' && !row.sourced) {
+        for (const [index, { id }] of input.crawls.entries()) {
+          const inCrawl = crawlLeft.take(`${index}|${date}`, left);
+          if (inCrawl > 0) tell(elsewhere, id, inCrawl);
+          left -= inCrawl;
+        }
+      }
+      return { cell, visits: left };
+    });
+  };
+
+  /** Where the day counts what a crowd has beside the other rows. */
+  const leftOf = (isEmpty: boolean, date: string, extra: number, rest: Rest[]): Left[] => {
+    const total = visitsOf(rest);
+    // The reports never agree to the last visit.
+    if (total < extra && total < MIN_BOT_VISITS) return [];
+    const byDevice = days.get(date)?.basis === 'devices';
+    // A crowd with many devices fills GA4's remainder first.
+    const unknown = byDevice ? moreNotChecked.take(date, total) : total;
+    let toGive = unknown;
+    const left = rest.map(({ cell, visits }): Left => {
+      const first = notChecked.take(date, Math.min(toGive, Math.ceil((unknown * visits) / Math.max(1, total))));
+      toGive -= first;
+      const known = byDevice ? people.take(date, peopleFrom.take(`${date}|${channelOf(cell.row)}`, visits - first)) : 0;
+      return { date, cell, people: known, notChecked: first + notChecked.take(date, visits - first - known) };
+    });
+    if (isEmpty && sum(left.map((entry) => entry.people)) < MIN_BOT_VISITS) for (const entry of left) entry.people = 0;
+    return left.filter((entry) => entry.people + entry.notChecked > 0);
+  };
+
+  const rests = claims.map(({ found, perDay }) => {
+    const elsewhere = new Map<string, number>();
+    return { found, perDay, elsewhere, left: perDay.map((claimed) => besideRows(found, claimed, elsewhere)) };
+  });
+  // The crowd that is known best, by its page or source, loses the fewest of them.
+  for (const { perDay, left } of [...rests].reverse()) {
+    for (const [index, { date }] of perDay.entries()) for (const entry of left[index] ?? []) entry.visits -= missing.take(`${date}|${channelOf(entry.cell.row)}`, entry.visits);
+  }
+
+  const unreadBy = new Map(ranked([...campaignOf].flatMap(([key, on]) => sum([...on.values()]) > 0 ? [{ source: cells.get(key)?.row.source ?? '', visits: sum([...on.values()]) }] : []), (entry) => entry.source));
+  const absorbed: Left[] = [];
+  const kept: BotCrowd[] = [];
+  const hiddenCrowds: HiddenCrowd[] = [];
+  for (const { found, perDay, elsewhere, left: besideOthers } of rests) {
+    const { crowd } = found;
+    const isEmpty = hasSign(crowd, NOBODY_STAYED);
+    const bySource = new Map(ranked(perDay.flatMap(({ own }) => own).filter(({ cell }) => cell.row.sourced).map(({ cell, visits }) => ({ source: cell.row.source, visits })), (entry) => entry.source));
+    const isCampaign = ({ row }: Cell) => isEmpty && row.sourced && isKnown(row.source) &&
+      Math.max(bySource.get(row.source) ?? 0, unreadBy.get(row.source) ?? 0) >= MIN_ORDINARY_VISITS;
+    const own: Left[] = [];
+    for (const [index, { date, extra }] of perDay.entries()) {
+      const left = leftOf(isEmpty, date, extra, besideOthers[index] ?? []);
+      const [toCampaign, here] = [left.filter((entry) => isCampaign(entry.cell)), left.filter((entry) => !isCampaign(entry.cell))];
+      for (const entry of toCampaign) {
+        absorbed.push(entry);
+        tell(elsewhere, botCampaignId(sourceId(entry.cell.row.source)), entry.people + entry.notChecked);
+      }
+      // So few that a campaign leaves over are its page's usual visitors.
+      const isLeftover = toCampaign.length > 0 && sum(here.map((entry) => entry.people + entry.notChecked)) < MIN_BOT_VISITS;
+      if (!isLeftover) own.push(...here);
+      const day = days.get(date);
+      if (!isEmpty || !day) continue;
+      // Where nobody stayed, nobody is called people.
+      const unread = sum((isLeftover ? toCampaign : left).map((entry) => entry.people));
+      if (unread > 0) Object.assign(day, { people: (day.people ?? 0) - unread, unclear: (day.unclear ?? 0) + unread });
+    }
+    const placed = inPlace(found, own, isEmpty, elsewhere);
+    if (placed) kept.push(placed);
+    else hiddenCrowds.push({ crowd, shownIn: [...elsewhere].sort((one, other) => other[1] - one[1] || one[0].localeCompare(other[0]))[0]?.[0] ?? null });
+  }
+
+  // A source with few unread visits is not a campaign that anybody ran. Those of
+  // one channel are one row.
+  const campaigns = new Map<string, { source: string | null; channel: string; days: Map<string, CampaignDay> }>();
+  const addTo = (source: string | null, channel: string, date: string, part: CampaignDay) => {
+    const key = source === null ? `channel|${channel}` : `source|${source}`;
+    const campaign = campaigns.get(key) ?? { source, channel, days: new Map<string, CampaignDay>() };
+    const at = campaign.days.get(date) ?? { visits: 0, notChecked: 0, engaged: 0 };
+    campaign.days.set(date, { visits: at.visits + part.visits, notChecked: at.notChecked + part.notChecked, engaged: plus(at.engaged, part.engaged) });
+    campaigns.set(key, campaign);
+  };
+  const absorbedBy = new Set(absorbed.map(({ cell }) => cell.row.source));
+  const unreadRows = groupBy(input.fromCampaigns, (row) => `${row.date}|${row.channel}`);
+  /** How many of some unread visits of a channel stayed, as the devices say. */
+  const stayedIn = (date: string, channel: string, visits: number): number | null => {
+    const totals = totalsOf(unreadRows.get(`${date}|${channel}`) ?? []);
+    const share = engagedShare(totals);
+    return share === null ? null : Math.round(share * visits);
+  };
+  for (const [key, on] of campaignOf) {
+    const row = cells.get(key)?.row;
+    if (!row) continue;
+    const isOne = isKnown(row.source) && ((unreadBy.get(row.source) ?? 0) >= MIN_ORDINARY_VISITS || absorbedBy.has(row.source));
+    for (const [date, visits] of on) addTo(isOne ? row.source : null, row.channel, date, { visits, notChecked: 0, engaged: stayedIn(date, row.channel, visits) });
+  }
+  for (const { channel, date, visits } of unplaced) addTo(null, channel, date, { visits, notChecked: 0, engaged: stayedIn(date, channel, visits) });
+  for (const { date, cell, people: some, notChecked: unknown } of absorbed) {
+    const at = cell.on.get(date);
+    const visits = some + unknown;
+    addTo(cell.row.source, cell.row.channel, date, { visits, notChecked: unknown, engaged: at?.engaged == null ? null : Math.round((at.engaged / at.visits) * visits) });
+  }
+  return {
+    days: input.days.map((day) => days.get(day.date) ?? day),
+    campaigns: [...campaigns.values()].map((campaign) => campaignGroup(campaign, { ...input, unreadRows, pages })),
+    crowds: input.crowds.flatMap(({ crowd }) => kept.filter((entry) => entry.id === crowd.id)),
+    hiddenCrowds,
+  };
+}
+
+const tell = (told: Map<string, number>, id: string, visits: number): unknown => told.set(id, (told.get(id) ?? 0) + visits);
+
+/** A crowd with the visits that only it has, or null when it has none. */
+function inPlace({ crowd, usualOn, title }: FoundCrowd, left: Left[], isEmpty: boolean, elsewhere: Map<string, number>): BotCrowd | null {
+  const days = [...groupBy(left, (entry) => entry.date)].map(([date, entries]): BotCrowd['days'][number] => {
+    const [known, unknown] = [sum(entries.map((entry) => entry.people)), sum(entries.map((entry) => entry.notChecked))];
+    return { date, extra: known + unknown, ...(isEmpty && known > 0 ? { unclear: known } : {}), ...(unknown > 0 ? { notChecked: unknown } : {}) };
+  }).sort((one, other) => one.date.localeCompare(other.date));
+  const [first] = days;
+  if (!first) return null;
+  const { date: to } = days[days.length - 1] ?? first;
+  const direct = left.filter((entry) => entry.cell.row.channel === 'Direct').map(({ date, cell, people, notChecked }) => {
+    const at = cell.on.get(date);
+    return { visits: people + notChecked, engaged: at?.engaged == null ? null : ((people + notChecked) * at.engaged) / at.visits };
+  });
+  const engaged = direct.map((entry) => entry.engaged).reduce(plus, 0);
+  const others = sum([...elsewhere.values()]);
+  return {
+    ...crowd, from: first.date, to, title: title(first.date, to), days, visits: sum(days.map((day) => day.extra)),
+    usual: Math.round(sum(days.map((day) => usualOn(day.date)))), direct: { visits: visitsOf(direct), engaged: engaged === null ? null : Math.round(engaged) },
+    evidence: others === 0 ? crowd.evidence : [...crowd.evidence, evidence('in-other-rows', 'context',
+      `${plural(others, 'more visit')} on top of the usual number ${others === 1 ? 'has a row' : 'have rows'} of ${others === 1 ? 'its' : 'their'} own. An answer here does not decide ${others === 1 ? 'it' : 'them'}.`, null, [DEVICES, ACQUISITION], true)],
+  };
+}
+
+/** A campaign as a row of the report: one source, whatever devices it came on. */
+function campaignGroup(
+  { source, channel, days: byDate }: { source: string | null; channel: string; days: Map<string, CampaignDay> },
+  { rows, unreadRows, usual, pages, seen, days: reportDays }: PlaceInput & { unreadRows: Map<string, Some<DeviceRow>> },
+): BotGroup {
+  const name = source === null ? channel : sourceName(source);
+  const days = [...byDate].map(([date, { visits, notChecked, engaged }]): BotGroupDay =>
+    ({ date, visits, unclear: visits - notChecked, ...(notChecked > 0 ? { notChecked } : {}), engaged, version: null, spread: null }))
+    .sort((one, other) => one.date.localeCompare(other.date)) as Some<BotGroupDay>;
+  const visits = visitsOf(days);
+  const own = rows.filter((row) => row.sourced && byDate.has(row.date) && (source === null ? row.channel === channel : row.source === source));
+  // The devices of a channel are those of this source on days on which it made
+  // nearly all of the channel's unread visits.
+  const channels = new Set(own.map((row) => row.channel).concat(source === null ? channel : []));
+  const devices = days.flatMap(({ date, visits: made }) => {
+    const here = [...channels].flatMap((entry) => unreadRows.get(`${date}|${entry}`) ?? []);
+    return made >= visitsOf(here) * NEARLY_ALL ? here : [];
+  });
+  const engagedOf = days.map((day) => day.engaged).reduce(plus, 0);
+  const stayed = evidence('nobody-read', 'supporting', 'Almost nobody stayed to read.',
+    engagedOf === null ? null : `Google Analytics counts ${formatShare(engagedOf / visits)} of the visits as engaged.`, [DEVICES, ACQUISITION]);
+  const signs = devices.length > 0 ? behavior(devices, usual, null).found.filter((item) => ['one-page', 'nobody-read'].includes(item.sign)) : [];
+  const perSource = ranked(own, (row) => row.source).filter(([value]) => isKnown(value));
+  const from = source !== null ? `They came from ${name}.` : perSource.length > 0 ? `They came from ${listed(perSource.map(([value]) => sourceName(value)))}.` : null;
+  const kinds = new Set(devices.map((row) => `${row.osId}|${row.screen}`)).size;
+  const sections = ranked(own, (row) => pages.section(row.page)).map(([section, value]) => ({ section, visits: value, usual: null }));
+  const isMost = visits >= visitsOf(own) * NEARLY_ALL;
+  const fix = noFix('Notice offers no rule while it cannot tell what this is.', 'A rule could leave out people.');
+  return {
+    id: source === null ? `campaign-of-channel:${nameId(channel, channel)}` : botCampaignId(sourceId(source)), kind: 'campaign',
+    name: `Visits from ${name} that read nothing`, verdict: 'unclear', certainty: null, leaning: null,
+    ...inReport(both('Almost nobody stayed to read, and a program can name any source.', 'People who tap a link or an ad inside an app can look the same.')),
+    visits, firstSeen: days[0].date, lastSeen: lastOf(days).date, days, status: groupStatus(days, seen, null),
+    provisionalDates: days.map((day) => day.date).filter((date) => reportDays.some((day) => day.date === date && day.provisional)),
+    evidence: [
+      ...(signs.some((item) => item.sign === 'nobody-read') ? signs : [...signs, stayed]),
+      ...(from === null ? [] : [evidence('known-source', 'context', from,
+        `${listed(ranked(own, (row) => row.channel).map(([value, count]) => `${value} ${formatCount(count)}`))} visits on these days in the page report. No report names both a source and a device, so Notice compared two reports.`, [ACQUISITION, DEVICES], true)]),
+      ...(kinds > 1 ? [evidence('many-devices', 'context', `They used ${kinds} kinds of device.`, null)] : []),
+    ],
+    missing: [NO_NETWORK, 'Anybody can name this source in a link, and Google Analytics does not check it.',
+      ...(days.some((day) => day.notChecked) ? [`Google Analytics gave no device details for ${plural(sum(days.map((day) => day.notChecked ?? 0)), 'visit')} of these.`] : [])],
+    pages: own.length === 0 ? { basis: 'unknown', per100: null, sections: [], examples: [], text: 'Notice cannot say which pages it opened.' } : {
+      basis: isMost ? 'read' : 'concluded', per100: null,
+      text: `${isMost ? 'Mostly' : 'Probably mostly'} ${describeSections(sections)}.${isMost ? '' : ` These are the pages of all visits from ${name} on these days.`}`,
+      sections: sections.slice(0, LISTED.sections), examples: examplesOf(own, pages),
+    },
+    fix, fixIfBot: noFix('Notice offers no rule, because people use the same devices and can follow the same links.', `A rule for this source would also leave out the people who come from ${name}.`),
+    direct: { visits: 0, engaged: 0 },
+    technical: devices.length > 0 ? technical(devices) : {
+      browsers: [], versions: [], operatingSystems: [], screens: [], languages: [], channels: [...channels], pagesPerVisit: null, engagedShare: null, secondsPerVisit: null,
+    },
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -1991,12 +2422,13 @@ export function detectBots(families: BotFamilies): BotReport {
   const usual = usualVisitors(devices, acquisition.length > 0 ? known(acquisition, pageMarks) : listsAll ? known(landings, landingMarks) : []);
   const posthog = posthogCheck(read('posthog-web-daily'), [{ name: ACQUISITION, marks: pageMarks }, { name: DEVICES, marks: deviceMarks }]);
   const crawls = findCrawls(acquisition, pageMarks, pages);
-  const candidates = nameApart(leanWithCrawls(groupDevices(devices, usual, landings, landingMarks, isWhole), crawls));
+  const { candidates: grouped, fromCampaigns } = groupDevices(devices, usual, landings, landingMarks, isWhole);
+  const candidates = nameApart(leanWithCrawls(grouped, crawls, fromCampaigns));
   const notDescribed = sum([...deviceMarks.values()].map((mark) => mark.undescribed));
   // Groups that may have made a page crawl: nobody read, and the page report does
   // not show them on a few pages.
   const walkers = groupBy(candidates.filter(({ judged, landed }) => (judged.verdict === 'bot' || hasSign(judged, 'nobody-read')) && !staysOnFewPages(landed))
-    .flatMap((candidate) => candidate.rows), (row) => row.date);
+    .flatMap((candidate) => candidate.rows).concat(fromCampaigns), (row) => row.date);
   const walkersOn: VisitsOn = (date) => visitsOf(walkers.get(date) ?? []);
 
   const deviceGroups = candidates.map((candidate): BotGroup => {
@@ -2027,27 +2459,38 @@ export function detectBots(families: BotFamilies): BotReport {
   // any group that is not known to stay on a few pages, and only what is larger
   // than these groups is counted once more.
   const sorted = groupBy(candidates.filter(({ landed }) => !staysOnFewPages(landed)).flatMap((candidate) => candidate.rows.filter((row) => !row.sourced)), (row) => row.date);
+  const missing = missingInChannel(acquisition, devices, deviceMarks);
+  const inGroups = new Set(candidates.flatMap((candidate) => candidate.rows));
+  const withoutGroup = new Map(ranked(devices.filter((row) => !row.sourced && !inGroups.has(row)), (row) => row.date));
   const counted = crawls.flatMap((crawl): CountedCrawl[] => {
+    const mark = deviceMarks.get(crawl.date);
+    if (!mark) return [{ crawl, visits: Math.round(crawl.extraVisits) }];
     const left = Math.round(crawl.extraVisits - visitsOf(sorted.get(crawl.date) ?? []));
-    return !deviceMarks.has(crawl.date) ? [{ crawl, visits: Math.round(crawl.extraVisits) }]
-      : left >= Math.max(MIN_ORDINARY_VISITS, crawl.extraVisits / 2) ? [{ crawl, visits: left }] : [];
+    if (left < Math.max(MIN_ORDINARY_VISITS, crawl.extraVisits / 2)) return [];
+    const inDay = Math.min(left - Math.round(missing(`${crawl.date}|`)), (withoutGroup.get(crawl.date) ?? 0) + mark.undescribed);
+    return inDay >= MIN_BOT_VISITS ? [{ crawl, visits: inDay }] : [];
   });
   const pageGroups = crawlGroups(counted, seenDays(pageMarks, end), posthog, (date) => deviceMarks.has(date), usual, pages);
 
-  const all = [...deviceGroups, ...pageGroups].sort((left, right) => right.visits - left.visits || left.id.localeCompare(right.id));
+  const suspectsOn = new Map(ranked([...deviceGroups, ...pageGroups].filter((group) => group.verdict === 'bot' || group.leaning === 'bot').flatMap((group) => group.days), (day) => day.date));
+  const { days, campaigns, crowds, hiddenCrowds } = giveEachOnePlace({
+    days: sortDays(dates, deviceMarks, pageMarks, deviceGroups, counted, missingOn, fromCampaigns),
+    crowds: findCrowds({
+      rows: acquisition, marks: pageMarks, devices, landings, pages,
+      automated: (date) => suspectsOn.get(date) ?? 0,
+      noDevice: (date) => deviceMarks.get(date)?.noDevice ?? 0,
+      botScreens: new Set(candidates.filter((candidate) => candidate.judged.verdict === 'bot' && candidate.landed).map((candidate) => candidate.rows[0].screen)),
+    }),
+    rows: acquisition, devices, landings, landingMarks, candidates, crawls: pageGroups, fromCampaigns, usual, pages,
+    seen: deviceDays.all.length > 0 ? deviceDays : seenDays(pageMarks, end), marks: deviceMarks, missing,
+  });
+  const all = [...deviceGroups, ...campaigns, ...pageGroups].sort((left, right) => right.visits - left.visits || left.id.localeCompare(right.id));
   const groups = [
     ...all.filter((group) => group.verdict === 'bot').slice(0, LISTED.bot),
     ...all.filter((group) => group.verdict === 'unclear' && group.visits >= MIN_BOT_VISITS).slice(0, LISTED.unclear),
   ];
   const shown = new Set(groups);
   const hidden = all.filter((group) => !shown.has(group));
-  const suspectsOn = new Map(ranked(all.filter((group) => group.verdict === 'bot' || group.leaning === 'bot').flatMap((group) => group.days), (day) => day.date));
-  const { days, crowds } = countEmptyCrowds(sortDays(dates, deviceMarks, pageMarks, deviceGroups, counted, missingOn), findCrowds({
-    rows: acquisition, marks: pageMarks, devices, landings, pages,
-    automated: (date) => suspectsOn.get(date) ?? 0,
-    noDevice: (date) => deviceMarks.get(date)?.noDevice ?? 0,
-    botScreens: new Set(candidates.filter((candidate) => candidate.judged.verdict === 'bot' && candidate.landed).map((candidate) => candidate.rows[0].screen)),
-  }));
 
   const visits = visitsOf(days);
   const direct = directOf(devices);
@@ -2064,7 +2507,7 @@ export function detectBots(families: BotFamilies): BotReport {
     window: { start, end },
     days, groups, crowds,
     groupsNotListed: { groups: hidden.length, visits: visitsOf(hidden) },
-    notes: notesFor(days, groups, crowds, crawls),
+    notes: notesFor(days, groups, crowds, hiddenCrowds, crawls),
     direct: direct.visits === 0 || firstDeviceDate === undefined ? null
       : { from: firstDeviceDate, to: deviceDays.all[deviceDays.all.length - 1] ?? firstDeviceDate, ...direct },
     missing: [
@@ -2107,7 +2550,7 @@ function nameApart(candidates: Candidate[]): Candidate[] {
     return list.map((candidate) => ((names.get(candidate.name)?.length ?? 0) > 1
       ? { ...candidate, name: `${candidate.name}, ${more(candidate.rows[0])}` } : candidate));
   };
-  return apart(apart(apart(candidates, (row) => formatScreen(row.screen)), (row) => `language ${row.language}`), (row) => (row.sourced ? `from ${row.channel}` : 'no known source'));
+  return apart(apart(candidates, (row) => formatScreen(row.screen)), (row) => `language ${row.language}`);
 }
 
 /** The days on which the page report counts many visits that the device report
@@ -2120,7 +2563,7 @@ function missingVisits(deviceMarks: Map<string, DayMarks>, pageMarks: Map<string
 }
 
 /** Every visit of a day in exactly one place. */
-function sortDays(dates: string[], deviceMarks: Map<string, DayMarks>, pageMarks: Map<string, DayMarks>, groups: BotGroup[], crawls: CountedCrawl[], missingOn: Map<string, number>): BotDay[] {
+function sortDays(dates: string[], deviceMarks: Map<string, DayMarks>, pageMarks: Map<string, DayMarks>, groups: BotGroup[], crawls: CountedCrawl[], missingOn: Map<string, number>, fromCampaigns: DeviceRow[]): BotDay[] {
   const sorted = new Map<string, { bots: number; unclear: number }>();
   for (const group of groups) {
     for (const day of group.days) {
@@ -2128,6 +2571,10 @@ function sortDays(dates: string[], deviceMarks: Map<string, DayMarks>, pageMarks
       const bots = group.verdict === 'bot' ? day.visits - day.unclear : 0;
       sorted.set(day.date, { bots: at.bots + bots, unclear: at.unclear + day.visits - bots });
     }
+  }
+  for (const [date, visits] of ranked(fromCampaigns, (row) => row.date)) {
+    const at = sorted.get(date) ?? { bots: 0, unclear: 0 };
+    sorted.set(date, { ...at, unclear: at.unclear + visits });
   }
   const crawlOn = new Map(crawls.map((entry) => [entry.crawl.date, entry]));
   return dates.map((date): BotDay => {
@@ -2158,39 +2605,8 @@ function sortDays(dates: string[], deviceMarks: Map<string, DayMarks>, pageMarks
   });
 }
 
-/**
- * Visits of a crowd in which nobody stayed are not people. So they move to the
- * unclear ones, except for those that the day already holds elsewhere, in a group
- * or without device details: what these have on top of a usual day can be the same
- * visits. Two crowds of one day can be the same visits too, so the larger counts.
- */
-function countEmptyCrowds(days: BotDay[], crowds: BotCrowd[]): { days: BotDay[]; crowds: BotCrowd[] } {
-  const elsewhere = ({ visits, people }: BotDay) => visits - (people ?? 0);
-  const byDevice = new Map(days.filter((day) => day.people !== null).map((day) => [day.date, day]));
-  const usual = median([...byDevice.values()].map(elsewhere));
-  const moved = new Map<string, number>();
-  const counted = crowds.map((crowd): BotCrowd => (!hasSign(crowd, NOBODY_STAYED) ? crowd : {
-    ...crowd,
-    days: crowd.days.map((entry) => {
-      const day = byDevice.get(entry.date);
-      const unclear = day ? Math.min(day.people ?? 0, entry.extra - Math.max(0, Math.round(elsewhere(day) - usual))) : 0;
-      // The two reports never agree to the last visit.
-      if (unclear < MIN_BOT_VISITS) return entry;
-      moved.set(entry.date, Math.max(moved.get(entry.date) ?? 0, unclear));
-      return { ...entry, unclear };
-    }),
-  }));
-  return {
-    crowds: counted,
-    days: days.map((day) => {
-      const visits = moved.get(day.date) ?? 0;
-      return visits === 0 ? day : { ...day, people: (day.people ?? 0) - visits, unclear: (day.unclear ?? 0) + visits };
-    }),
-  };
-}
-
 /** One plain sentence for each day, or run of days, a reader would ask about. */
-function notesFor(days: BotDay[], groups: BotGroup[], crowds: BotCrowd[], crawls: Crawl[]): BotNote[] {
+function notesFor(days: BotDay[], groups: BotGroup[], crowds: BotCrowd[], hiddenCrowds: HiddenCrowd[], crawls: Crawl[]): BotNote[] {
   const notes = burstNotes({ days, groups });
   const told = (date: string) => notes.some((note) => note.kind === 'bot-burst' && note.date <= date && note.to >= date);
   for (const crawl of crawls.filter((entry) => !told(entry.date))) {
@@ -2203,6 +2619,11 @@ function notesFor(days: BotDay[], groups: BotGroup[], crowds: BotCrowd[], crawls
   }
   for (const crowd of crowds) {
     notes.push({ date: crowd.from, to: crowd.to, kind: 'crowd', ref: crowd.id, alert: false, text: `${crowd.title}. ${crowd.why}` });
+  }
+  // A busy page still explains its days when all its visits have rows elsewhere.
+  for (const { crowd, shownIn } of hiddenCrowds) {
+    const ref = groups.some((group) => group.id === shownIn) ? shownIn : null;
+    notes.push({ date: crowd.from, to: crowd.to, kind: 'crowd', ref, alert: false, text: `${crowd.title}. ${crowd.why}` });
   }
   return notes.sort((left, right) => left.date.localeCompare(right.date));
 }

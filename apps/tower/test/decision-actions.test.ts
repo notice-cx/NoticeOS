@@ -355,7 +355,7 @@ describe("a correction in Bot Detector", () => {
     const refused = async (reason: string, more: Record<string, unknown> = {}) => {
       const { status, body } = await answer("marked", more);
       expect([status, body.error, body.reason]).toEqual([409, "bot_answer_outdated", reason]);
-      expect(body.message).toMatch(/^Your answer was not saved\. .*Reload the page/);
+      expect(body.message).toMatch(reason === "check-failed" ? /The newest check for bots failed, .* Answer again after the next check\.$/ : /^Your answer was not saved\. .*Reload the page/);
       expect(await stored()).toBe(0);
     };
     // Readers came on the same device while the page was open.
@@ -363,10 +363,11 @@ describe("a correction in Bot Detector", () => {
     await refused("changed");
     await publish("insight:three", 6, botReport([]));
     await refused("gone");
+    // Nobody knows whether these visits are gone when they could not be read.
     await publish("insight:four", 7, { ...botReport([]), state: "failed", window: null, days: [] });
-    await refused("gone");
+    await refused("check-failed");
     await publish("insight:five", 8, undefined);
-    await refused("gone");
+    await refused("check-failed");
     await refused("report-not-found", { report: "insight:none" });
     // A report of another site is none of this one.
     await addSites(testDb, [{ id: "brook.example", domain: null, displayName: "Brook", status: "live", senseOnly: 0, createdAt: T1 }]);

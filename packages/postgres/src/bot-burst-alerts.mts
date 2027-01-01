@@ -49,7 +49,7 @@ export async function botDecisionNote(tx: Transaction, asset: string, key: strin
   const newest = await newestReport(tx, asset);
   const shown = newest?.id === seen ? newest.report : await reportById(tx, asset, seen);
   if (!shown) return { refused: 'report-not-found' };
-  if (!newest?.report) return { refused: 'gone' };
+  if (!newest?.report || newest.report.state === 'failed') return { refused: 'check-failed' };
   const answer = botAnswer(shown, newest.report, botDecisionId(key), await corrections(tx, asset));
   return 'mark' in answer ? { note: botMarkNote(answer.mark) } : answer;
 }

@@ -21,6 +21,8 @@ import { TOWER_CONFIG_FILES } from '../packages/contract/src/configuration.mts';
 import { CLOUDFLARE_D1_PATH, CLOUDFLARE_D1_BACKUP_PATH } from '../packages/contract/src/cloudflare-d1.mts';
 import { REPO_ROOT } from './test-config-isolation.mts';
 import { bundleWorkerFixture as bundle, Miniflare } from './worker-entry-test-fixture.mjs';
+import { botCorrections, botDecisionKey } from '../packages/contract/src/bot-corrections.mts';
+import { report as botReport, walker } from './test-fixtures/bot-visits.mjs';
 
 const identityRequire = createRequire(path.join(REPO_ROOT, 'packages/postgres/package.json'));
 const { Pool } = identityRequire('pg');
@@ -1499,6 +1501,29 @@ test('original config HTTP and private RPC select fresh authorized workspaces in
       }
       assert.equal((await mutationAudit(demo)).length, 0);
       assert.equal((await admin.query('SELECT resolved_at FROM noticeos.flags WHERE workspace_id=$1 AND flag_number=900', [demo])).rows[0].resolved_at, null);
+    });
+    await t.test('a hosted answer about a bot is stored with the report that the page showed, in its own workspace only', async () => {
+      const site = 'mutation.test', path = `/api/assets/${site}/decisions`;
+      const botDetector = botReport(walker([20], 200)), { id } = botDetector.groups[0];
+      for (const workspace of [a, b]) {
+        const payload = JSON.stringify({ botDetector });
+        await admin.query(`INSERT INTO noticeos.asset_insight_snapshots(workspace_id,snapshot_id,asset_id,generated_at,source_archive_count,content_sha256,payload)
+          VALUES($1,$2,$3,now(),1,$4,$5)`, [workspace, `insight:bots:${workspace}`, site, createHash('sha256').update(payload).digest('hex'), payload]);
+      }
+      const answer = { kind: 'finding', key: botDecisionKey(id), status: 'dismissed', report: `insight:bots:${a}` };
+      const saved = await mutate(a, path, 'POST', answer);
+      assert.equal(saved.status, 200, await saved.clone().text());
+      const stored = async workspace => (await admin.query('SELECT status,note FROM noticeos.item_dispositions WHERE workspace_id=$1 AND asset_id=$2', [workspace, site])).rows;
+      const [{ status, note }, ...others] = await stored(a);
+      assert.deepEqual([status, others, botCorrections([{ ...answer, note }])[0].mark.busiest], ['dismissed', [], 200]);
+      const foreign = await mutate(b, path, 'POST', answer);
+      assert.equal(foreign.status, 409);
+      assert.equal((await foreign.json()).reason, 'report-not-found');
+      assert.equal((await mutate(a, path, 'POST', { ...answer, report: undefined })).status, 422);
+      assert.equal((await mutate(a, path, 'POST', { ...answer, workspaceId: b })).status, 403);
+      assert.deepEqual(await stored(b), []);
+      assert.equal((await mutate(a, path, 'DELETE', { kind: 'finding', key: answer.key })).status, 200);
+      assert.deepEqual(await stored(a), []);
     });
     await t.test('asset moves and guarded Undo affect only the admitted tenant and audit the real person', async () => {
       const order = async workspace => (await admin.query('SELECT asset_id FROM noticeos.assets WHERE workspace_id=$1 ORDER BY list_position,asset_id', [workspace])).rows.map(row => row.asset_id);
