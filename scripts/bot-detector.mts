@@ -42,9 +42,9 @@ import type {
   BotCertainty, BotCrowd, BotDay, BotEvidence, BotFix, BotGroup, BotGroupDay, BotGroupPages, BotGroupState,
   BotKind, BotLeaning, BotNote, BotReport,
 } from '../packages/contract/src/bot-detector.mts';
-import { BOT_MIN_VISITS_FOR_SHARE, botCampaignId, botSourceId } from '../packages/contract/src/bot-detector.mts';
+import { BOT_MIN_VISITS_FOR_SHARE, LEAST_KIND_VISITS, botCampaignId, botSourceId } from '../packages/contract/src/bot-detector.mts';
 import { GONE_DAYS, absenceOf, burstNotes, describeSections, formatCount, listed } from '../packages/contract/src/bot-bursts.mts';
-import { botCode, writeBotSeries } from '../packages/contract/src/bot-corrections.mts';
+import { botCode, readBotSeries, writeBotSeries } from '../packages/contract/src/bot-corrections.mts';
 import {
   VisitorPages, cleanBrowser, cleanChannel, cleanLanguage, cleanSource, cleanSystem, cleanVersion, codeOf, isOwnName, nameId,
 } from './visitor-text.mts';
@@ -2570,12 +2570,20 @@ export function detectBots(families: BotFamilies): BotReport {
   ].filter(fits);
   const shown = new Set(groups);
   const hidden = all.filter((group) => !shown.has(group));
+  const visitsOnDays = (row: BotGroup | BotCrowd, kind: BotKind): number[] =>
+    readBotSeries(kind.visits) ?? row.days.map((day) => ('extra' in day ? day.extra : day.visits));
+  // A few visits can be one person's, and then the code of an address would be in the
+  // report. A kind with more in one row is listed wherever it is, as in a saved answer.
+  const named = new Set([...groups, ...crowds].flatMap((row) => (row.kinds ?? []).filter((kind) => sum(visitsOnDays(row, kind)) >= LEAST_KIND_VISITS).map(({ code }) => code)));
   const withKinds = <Listed extends BotGroup | BotCrowd>(row: Listed): Listed => {
     if (!row.kinds) return row;
-    const kinds = [...row.kinds];
-    while (kinds.length > 0 && bytesOf(kinds) > room) kinds.pop();
-    room -= bytesOf(kinds);
-    return { ...row, kinds };
+    const kinds = row.kinds.filter(({ code }) => named.has(code));
+    const small = row.kinds.filter(({ code }) => !named.has(code)).map((kind) => visitsOnDays(row, kind));
+    const listed: Listed = { ...row, kinds, ...(small.length > 0 ? { unlisted: writeBotSeries(row.days.map((_, index) => sum(small.map((on) => on[index] ?? 0)))) } : {}) };
+    const bytes = () => bytesOf([listed.kinds, listed.unlisted]);
+    while (kinds.length > 0 && bytes() > room) kinds.pop();
+    room -= bytes();
+    return listed;
   };
 
   const visits = visitsOf(days);

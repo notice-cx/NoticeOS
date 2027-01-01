@@ -34,29 +34,24 @@ export function floorPercent(part: number, whole: number): string | null {
   return tenths > 0 ? `${tenths}%` : null;
 }
 
-type Part = "people" | "notChecked" | "unclear" | "bots";
+/** A share that is no floor, rounded to the nearest percent. What is there is
+ * never 0%, and what is not everything is never 100%. */
+export function roundPercent(part: number, whole: number): string | null {
+  if (whole <= 0 || part <= 0) return null;
+  const percent = Math.round((part * 100) / whole);
+  return percent === 0 ? "under 1%" : percent >= 100 && part < whole ? "over 99%" : `${percent}%`;
+}
 
-/** The four parts in percent, which add up to 100. Likely bots round down, as in
- * the headline, and the others share what is left by their largest remainders.
- * They all take a decimal when the headline does. */
-export function partPercents(parts: BotParts): Record<Part, string | null> {
-  const { visits } = parts;
-  const scale = parts.bots * 100 < visits && floorPercent(parts.bots, visits) ? 10 : 1;
-  const all = 100 * scale;
-  const names: Part[] = ["people", "notChecked", "unclear", "bots"];
-  const units = Object.fromEntries(names.map((part) => [part, visits > 0 ? Math.floor((parts[part] * all) / visits) : 0])) as Record<Part, number>;
-  let left = visits > 0 ? all - names.reduce((sum, part) => sum + units[part], 0) : 0;
-  const remainder = (part: Part) => (parts[part] * all) % visits;
-  for (const part of names.slice(0, 3).sort((a, b) => remainder(b) - remainder(a))) {
-    if (left > 0) { units[part] += 1; left -= 1; }
-  }
-  const said = (value: number) => (scale === 1 ? `${value}%` : `${(value / 10).toFixed(1)}%`);
-  return Object.fromEntries(names.map((part) => [part,
-    visits <= 0 || parts[part] === 0 ? null
-      : units[part] === 0 ? `under ${scale === 1 ? "1" : "0.1"}%`
-        : units[part] === all && parts[part] < visits ? `over ${scale === 1 ? "99" : "99.9"}%`
-          : said(units[part]),
-  ])) as Record<Part, string | null>;
+/** The four parts in percent, each rounded by itself: somebody who divides the two
+ * numbers on the page finds the same share, and the four can add up to 99 or 101.
+ * Likely bots round down, as in the headline. */
+export function partPercents({ visits, people, notChecked, unclear, bots }: BotParts): Record<"people" | "notChecked" | "unclear" | "bots", string | null> {
+  return {
+    people: roundPercent(people, visits),
+    notChecked: roundPercent(notChecked, visits),
+    unclear: roundPercent(unclear, visits),
+    bots: floorPercent(bots, visits) ?? (bots > 0 ? "under 0.1%" : null),
+  };
 }
 
 /** "Jun 7 to Jul 4". */
@@ -109,6 +104,15 @@ export function oddIsLarge({ state, parts, large }: BotAnswer): boolean {
     && parts.unclear > parts.bots && manyAreOdd(parts);
 }
 
+/** Whether Notice cannot tell for most of the visits. A small share of likely bots,
+ * or none, would sound like good news there. */
+const mostAreUnknown = ({ visits, notChecked, unclear }: BotParts): boolean => (notChecked + unclear) * 2 > visits;
+
+/** Whether the headline says so. Where it is about odd visits, or about bots on
+ * days that are in no share, the sentence under it does. */
+const headlineSaysUnknown = (answer: BotAnswer): boolean => answer.parts !== null && mostAreUnknown(answer.parts)
+  && !oddIsLarge(answer) && (answer.state === "none" || (answer.state === "bots" && answer.parts.bots > 0));
+
 /** What the page opens with when Bot Detector stopped with an error. */
 export const CHECK_FAILED = "The last check for bots failed";
 
@@ -118,6 +122,7 @@ const looksOdd = (visits: number): string => `${visits === 1 ? "looks" : "look"}
  * Notice cannot tell are not. */
 export function botHeadline(answer: BotAnswer): string {
   const found = foundHeadline(answer);
+  if (headlineSaysUnknown(answer)) return `${found}, but Notice cannot tell for over half${answer.state === "none" ? " of the visits" : ""}`;
   if (!oddIsLarge(answer)) return found;
   const { parts, large } = answer;
   const odd = (parts?.unclear ?? 0) + (large?.apart ?? 0);
@@ -140,22 +145,27 @@ function foundHeadline(answer: BotAnswer): string {
     : `At least ${formatInt(parts.bots)} of ${countVisits(parts.visits)} ${parts.bots === 1 ? "looks" : "look"} automated`;
 }
 
-/** The split in words: every visit is in it once. */
-function splitSentence({ visits, people, bots }: BotParts): string {
+/** The split in words: every visit is in it once. `most` names a rest of more than
+ * half, where the headline does not. */
+function splitSentence(parts: BotParts, most = mostAreUnknown(parts)): string {
+  const { visits, people, bots } = parts;
   const rest = visits - people - bots;
+  const other = `the other ${formatInt(rest)}${most ? ", which is more than half" : ""}`;
   const who = people === visits ? `All ${countVisits(visits)} look like people` : `${formatInt(people)} of ${countVisits(visits)} ${people === 1 ? "looks" : "look"} like people`;
   const found = `at least ${formatInt(bots)} ${bots === 1 ? "looks" : "look"} automated`;
-  if (bots === 0) return rest > 0 ? `${who}. Notice cannot tell for the other ${formatInt(rest)}, so bots could still be among them.` : `${who}.`;
-  return rest > 0 ? `${who}, ${found}, and Notice cannot tell for the other ${formatInt(rest)}.` : `${who}, and ${found}.`;
+  if (bots === 0) return rest > 0 ? `${who}. Notice cannot tell for ${other}, so bots could still be among them.` : `${who}.`;
+  return rest > 0 ? `${who}, ${found}, and Notice cannot tell for ${other}.` : `${who}, and ${found}.`;
 }
 
 /** The same split where the odd visits are the news: they come first. */
-function oddSentence({ visits, people, notChecked, unclear, bots }: BotParts): string {
+function oddSentence(parts: BotParts): string {
+  const { visits, people, notChecked, unclear, bots } = parts;
   const odd = `${looksOdd(unclear)}: people or bots could have made them.`;
   const first = bots > 0 ? `At least ${formatInt(bots)} of ${countVisits(visits)} ${bots === 1 ? "looks" : "look"} automated. ${formatInt(unclear)} ${odd}`
     : `${formatInt(unclear)} of ${countVisits(visits)} ${odd}`;
-  const unseen = `or ${formatInt(notChecked)}, Google Analytics gave no device details.`;
-  return [first, people > 0 ? `${formatInt(people)} ${people === 1 ? "looks" : "look"} like people.` : null, notChecked > 0 ? `F${unseen}` : null].filter(Boolean).join(" ");
+  const most = mostAreUnknown(parts) && unclear * 2 <= visits ? ", so Notice cannot tell for more than half of the visits" : "";
+  const unseen = `For ${formatInt(notChecked)}, Google Analytics gave no device details${most}.`;
+  return [first, people > 0 ? `${formatInt(people)} ${people === 1 ? "looks" : "look"} like people.` : null, notChecked > 0 ? unseen : null].filter(Boolean).join(" ");
 }
 
 /** How many visits look like people, how many look automated, and for how many
@@ -174,9 +184,10 @@ export function answerSentence(answer: BotAnswer): string {
 function splitInWords(answer: BotAnswer): string {
   const { parts } = answer;
   const apart = botsApart(answer);
-  if (apart === 0) return !parts ? "" : oddIsLarge(answer) ? oddSentence(parts) : splitSentence(parts);
+  const most = parts !== null && mostAreUnknown(parts) && !headlineSaysUnknown(answer);
+  if (apart === 0) return !parts ? "" : oddIsLarge(answer) ? oddSentence(parts) : splitSentence(parts, most);
   if (parts && parts.bots > 0) {
-    return `${splitSentence(parts)} Another ${countVisits(apart)} ${apart === 1 ? "looks" : "look"} automated on days that Google Analytics did not report in full.`;
+    return `${splitSentence(parts, most)} Another ${countVisits(apart)} ${apart === 1 ? "looks" : "look"} automated on days that Google Analytics did not report in full.`;
   }
   const cannotShare = `${apart === 1 ? "It" : "They"} came on days that Google Analytics did not report in full, so Notice cannot say what share that is.`;
   if (!parts) return cannotShare;
@@ -187,19 +198,22 @@ const capital = (text: string): string => text.charAt(0).toUpperCase() + text.sl
 
 /** What a story is about, with the day its bot first came when the days shown
  * leave out some of it. */
-export function storyText({ text, began }: BotStory): string {
-  return began ? `${text} It first came on ${formatSeriesDate(began)}.` : text;
+function storyText({ text, began }: BotStory, others: string | null): string {
+  return [text, others, began ? `It first came on ${formatSeriesDate(began)}.` : null].filter(Boolean).join(" ");
 }
 
-/** What happened on which days, in the figures of those days. */
-export function storySentence(story: BotStory | null): string | null {
-  if (!story) return null;
-  const days = story.from === story.to ? `On ${formatSeriesDate(story.from)}` : `From ${dayRange(story.from, story.to)}`;
-  return `${days}, ${storyText(story)}`;
-}
+const storyDays = ({ from, to }: BotStory): string => (from === to ? `On ${formatSeriesDate(from)}` : `From ${dayRange(from, to)}`);
 
-/** The same under its days as a heading. */
-export const storyNote = (story: BotStory): { title: string; text: string } => ({ title: `${dayRange(story.from, story.to)}:`, text: capital(storyText(story)) });
+/** What happened on which days, in the figures of those days, for the answer at the
+ * top. What other bots made then is left to the chart: near the line about the bots
+ * that still come, it would read as the same number with another day. */
+export const storySentence = (story: BotStory | null): string | null => story && `${storyDays(story)}, ${storyText(story, null)}`;
+
+/** The same for the chart, with the other bots. */
+export const wholeStory = (story: BotStory | null): string | null => story && `${storyDays(story)}, ${storyText(story, story.others)}`;
+
+/** The whole story under its days as a heading. */
+export const storyNote = (story: BotStory): { title: string; text: string } => ({ title: `${dayRange(story.from, story.to)}:`, text: capital(storyText(story, story.others)) });
 
 const COMING: Record<BotComing["state"], string> = {
   coming: "Still coming",
@@ -208,12 +222,16 @@ const COMING: Record<BotComing["state"], string> = {
   unknown: "Not known if it still comes",
 };
 
-/** Whether it is over, in one line. A bot that left before the figures begin is
- * only named where they have no other. */
-export function comingLine({ state, coming, left }: BotAnswer): { word: string; rest: string } | null {
+/** Whether it is over, in one line. A few visits after a large day are not called
+ * "still coming", and the line has both numbers. A bot that left before the
+ * figures begin is only named where they have no other. */
+export function comingLine({ state, coming, left, to }: BotAnswer): { word: string; rest: string } | null {
   if (coming) {
-    const others = coming.others === 0 ? "" : coming.others === 1 ? " Another bot still comes." : ` ${formatInt(coming.others)} other bots still come.`;
-    return { word: COMING[coming.state], rest: `last seen on ${formatSeriesDate(coming.lastSeen)}${coming.visits ? `, with ${countVisits(coming.visits)}` : ""}.${others}` };
+    const { visits, largest, others, othersVisits } = coming;
+    const day = formatSeriesDate(coming.lastSeen);
+    const more = others === 0 ? "" : ` ${others === 1 ? "Another bot still comes" : `${formatInt(others)} other bots still come`}, with ${countVisits(othersVisits)} on ${formatSeriesDate(to!)}.`;
+    return largest ? { word: "Almost gone", rest: `${countVisits(visits)} on ${day}, after ${formatInt(largest.visits)} on ${formatSeriesDate(largest.date)}.${more}` }
+      : { word: COMING[coming.state], rest: `last seen on ${day}${visits > 0 ? `, with ${countVisits(visits)}` : ""}.${more}` };
   }
   return left && state === "none" ? { word: "An earlier bot stopped", rest: `last seen on ${formatSeriesDate(left.lastSeen)}.` } : null;
 }
@@ -267,7 +285,7 @@ export function shareSentence(shares: readonly BotShareDay[]): { day: string | n
   const visits = since.reduce((sum, day) => sum + day.visits, 0);
   const odd = since.reduce((sum, day) => sum + day.unclear, 0);
   // Without likely bots is not yet with people only.
-  const but = isLargePart(odd, visits) ? `, but ${Math.floor((odd * 100) / visits)}% of the visits since then look odd` : "";
+  const but = isLargePart(odd, visits) ? `, but ${roundPercent(odd, visits)} of the visits since then look odd` : "";
   const ended = since.length >= DAYS_WITHOUT ? ` None found since ${formatSeriesDate(since[0]!.date)}${but}.` : "";
   if (found.length < known.length) return { day: null, main: `Found on ${found.length} of ${known.length} days.`, rest: `${capital(range)} ${found.length === 1 ? "then" : "on each of them"}.${ended}` };
   return steady ? { day: null, main: "About the same every day:", rest: `${range}.` } : { day: null, main: `${capital(range)} a day.`, rest: null };

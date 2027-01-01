@@ -59,10 +59,13 @@ The signed-in workspace and navigation drawer use warmer neutrals.
   direction (`test/brand-identity.test.ts`). `asset-1` through `asset-6` assign
   consistent per-asset series colours in asset ID order.
 - **Kinds of visit (Bot Detector):** `traffic` for **Look like people**,
-  `unchecked` (ochre) for **No device details**, `muted-foreground` for **Odd,
+  `unchecked` (ochre) for **No device details**, `unclear` (grey) for **Odd,
   but unclear** and `foreground` for **Likely bots**, in that order from the
   bottom of a stack. `PART` in `BotMarks.tsx` holds the four names and colours,
-  and every bar, chart and legend takes them from it. Google Analytics gave no
+  and every bar, chart and legend takes them from it. The small daily chart
+  draws every bar in the colour of **Likely bots** (`inked` on `BarStrip`),
+  because a grey bar would read as **Odd, but unclear**. A day without any has no bar,
+  only a thin grey line. Google Analytics gave no
   device details for the second kind, so such a visit never has the colour of a
   person. `unchecked` has the hue of `chart-distorted`, which also marks a limit
   of the measurement, and it is never used for text.
@@ -241,8 +244,12 @@ redirect intact.
 - **Bot Detector** (`BotDetectorTab`) opens with the current answer as its
   headline and one primary action, then the visits split into four figures and
   the daily chart. Each visit is in exactly one figure, as in the bar above
-  them: the figures add up to all visits and their percentages to 100, and the
-  sentence under the headline repeats them. “At least” is rounded down. From
+  them: the figures add up to all visits, and the sentence under the headline
+  repeats them. Each percentage is the rounded share of its own figure, so the
+  four need not add up to 100. “At least” is rounded down. When Notice cannot
+  tell for more than half of the visits, the headline or the sentence under it
+  says so (`mostAreUnknown`). With too few finished visits or no whole day, the page
+  says only that. From
   one visit in five the headline names the odd visits that Notice cannot tell,
   unless more than that look automated (`oddIsLarge`): “No clear bots found”
   would be good news there. A group that the detection calls larger than all known
@@ -252,8 +259,15 @@ redirect intact.
   sentence, the small chart and the action name the same one. Every number in
   the opening and in the chart's notes counts the days that are shown
   (`tellNote`), so one bot never has more visits than all bots together; its
-  other visits are in its row. One line under the sentence says whether it is
-  over (`comingLine`): still coming, stopped, too early to tell, or not known.
+  other visits are in its row, and what other bots made on the same day is in
+  the chart's note. One line under the sentence says whether it is
+  over (`comingLine`): still coming, almost gone, stopped, too early to tell, or
+  not known. “Almost gone” is a bot whose newest day has at least one visit and at most 5% of those
+  of its largest day (`GONE_SHARE`, the same limit as for a fix that worked), and
+  the line has both numbers. A newest day that Google Analytics cut short never
+  counts as almost gone. On a phone the main button comes right under that
+  line at full width, with what it does below it, so that it is on the first
+  screen. The days that are not whole follow.
   The chart marks a day only when it stands out from the others. A bot that left
   and the result of a fix have their own sections. A number that is not known is
   written as “Not known”, and a day that is missing, cut short or still being

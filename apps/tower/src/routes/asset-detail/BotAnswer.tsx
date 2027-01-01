@@ -5,17 +5,21 @@ import { formatInt } from "@/lib/format";
 import { ComingLine, PartKey, SplitBar, type Part } from "./BotMarks";
 import { answerSentence, countVisits, gapSentence, oddIsLarge, partPercents, storySentence } from "./bot-figures";
 
-/** What stands under the headline: the count behind it, what explains it, whether
- * it is over, and which days are not whole. */
+/** What stands under the headline: the count behind it, what explains it, and
+ * whether it is over. */
 export function AnswerText({ answer, visits }: { answer: BotAnswer; visits: number }) {
-  const gaps = gapSentence(answer.gaps);
   return (
     <>
       <Reason answer={answer} visits={visits} />
       <ComingLine answer={answer} />
-      {gaps ? <p className="m-0 mt-2 text-sm text-muted-foreground" data-bot-gaps="">{gaps}</p> : null}
     </>
   );
+}
+
+/** Which days are not whole. */
+export function AnswerGaps({ gaps }: Pick<BotAnswer, "gaps">) {
+  const text = gapSentence(gaps);
+  return text ? <p className="m-0 mt-2 max-w-prose text-sm text-muted-foreground wrap-anywhere max-sm:order-last max-sm:mt-3" data-bot-gaps="">{text}</p> : null;
 }
 
 function Reason({ answer, visits }: { answer: BotAnswer; visits: number }) {

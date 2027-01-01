@@ -4,15 +4,17 @@ import { useEffect } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { Toaster, toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { applyBotCorrections, type BotMark, type BotReport } from "@noticeos/contract/bot-detector";
+import { applyBotCorrections, botAnswer as seenAnswer, type BotMark, type BotReport } from "@noticeos/contract/bot-detector";
 import type { AssetDetailPayload } from "@shared/asset-detail";
 import type { AssetDetailFor } from "@shared/asset-detail-views";
 import { botAnswerKey, botCode, botCorrections, botDecisionKey, botMarkNote, readBotSeries, writeBotSeries } from "@noticeos/contract/bot-corrections";
 import { readBotAnswer, readBotDays } from "@shared/bot-detector";
 import { BrowserRuntimeProvider } from "@/lib/browser-context";
 import { createBrowserRuntime } from "@/lib/browser-runtime";
+import { formatSeriesDate } from "@/lib/format";
 import { BotAnswerLine } from "@/routes/asset-detail/BotAnswerLine";
 import { BotDetectorTab } from "@/routes/asset-detail/BotDetectorTab";
+import { Reply } from "@/routes/asset-detail/BotReply";
 import { GroupRow } from "@/routes/asset-detail/BotRows";
 import { SessionsPanel } from "@/routes/asset-detail/PeopleOnly";
 import { peopleOnlyPath } from "@/routes/asset-detail/bot-figures";
@@ -211,9 +213,28 @@ describe("each state has its own answer", () => {
     const all = ["people", "notChecked", "unclear", "bots"] as const;
     expect(all.map((part) => count(figure(part)))).toEqual(all.map((part) => parts![part]));
     expect(all.reduce((sum, part) => sum + count(figure(part)), 0)).toBe(parts!.visits);
-    expect(all.reduce((sum, part) => sum + Number(/(\d+)%/.exec(figure(part))![1]), 0)).toBe(100);
+    const percent = (part: (typeof all)[number]) => (parts![part] * 100) / parts!.visits;
+    expect(all.map((part) => Number(/(\d+)%/.exec(figure(part))![1]))).toEqual([...all.slice(0, 3).map((part) => Math.round(percent(part))), Math.floor(percent("bots"))]);
     expect(document.body.textContent).not.toMatch(/up to [\d,]+/i);
     expect(screen.getByLabelText(/^Visits a day on Meadow Board, split into “Look like people”, “No device details”, “Odd, but unclear”, “Likely bots”/)).toBeInTheDocument();
+  });
+
+  it("tells at the top about one bot, and on the chart also about the others of that day", async () => {
+    const { container } = open(detail(site));
+    expect(container.querySelector("[data-surface-hero]")).toHaveTextContent(/On Jun 29, one bot made 980 of that day's 2,448 visits, .*Almost gone:/);
+    expect(container.querySelector("[data-surface-hero]")).not.toHaveTextContent("Other bots");
+    const chart = container.querySelector<HTMLElement>('[data-bot-section="Visits a day"]')!;
+    expect(chart).toHaveTextContent(/Jun 29: One bot made 980 .* Other bots made 22 that day\./);
+    fireEvent.click(within(chart).getByText("View data"));
+    expect(await within(chart).findByRole("table")).toHaveTextContent(/On Jun 29, one bot made 980 .* Other bots made 22 that day\./);
+  });
+
+  it("draws likely bots in one colour, in the large bar and on every day of the small chart", () => {
+    const { container } = open(detail(site));
+    const ink = (mark: Element) => [...mark.classList].filter((name) => name.startsWith("text-"));
+    const days = [...container.querySelectorAll("[data-bar-strip] [data-bar] > span")];
+    expect(days).toHaveLength(28);
+    expect(new Set(days.map((day) => ink(day).join()))).toEqual(new Set([ink(container.querySelector('[data-part="bots"]')!).join()]));
   });
 
   it("keeps one period and one bot on the first screen, and tells of an earlier one below", () => {
@@ -794,10 +815,36 @@ describe("an answer about visits that are in another row now", () => {
     expect(count(figure("bots")) - count(before)).toBe(fresh.visits);
     press(`Undo the answer about ${fresh.name}`);
     expect(earlier(fresh.name)).toBeInTheDocument();
-    press(`Undo the earlier answer about ${fresh.name}`);
+    // One press takes back both, so the button and the line beside it say so.
+    const undo = screen.getByRole("button", { name: `Undo 2 answers about ${fresh.name}` });
+    expect(undo).toHaveTextContent(/^Undo 2 answers$/);
+    const takesBack = "Undo takes back “This is a bot” (2 times, on Jul 3 and Jul 4), here and in every other row.";
+    expect(row(fresh.name).querySelector("[data-bot-takes-back]")).toHaveTextContent(takesBack);
+    expect(undo).toHaveAccessibleDescription(`${earlier(fresh.name)!.textContent} ${takesBack}`);
+    press(`Undo 2 answers about ${fresh.name}`);
     expect(earlier(fresh.name)).toBeNull();
+    expect(row(fresh.name).querySelector("[data-bot-takes-back]")).toBeNull();
     await waitFor(() => expect(writes().map(({ method, body }) => `${method} ${(body as { key: string }).key}`).sort()).toEqual(
       [...["POST", "DELETE"].map((method) => `${method} ${botAnswerKey(fresh.id, "insight:shown")}`), ...[old, older].map(({ id }) => `DELETE ${botDecisionKey(id)}`)].sort()));
+    cleanup();
+    // Two that say different things, and one alone.
+    open(detail(site, { decisions: [decisions[0]!, readers(STEW, "dismissed", 150)] }));
+    expect(row(fresh.name).querySelector("[data-bot-takes-back]")).toHaveTextContent(/^Undo takes back “This is a bot” \(on Jul 3\) and “These are real people” \(on Jul 4\), here and in every other row\.$/);
+    cleanup();
+    open(detail(odd, { decisions: decisions.slice(0, 1) }));
+    expect(screen.getByRole("button", { name: `Undo the earlier answer about ${fresh.name}` })).toHaveTextContent(/^Undo$/);
+    expect(row(fresh.name).querySelector("[data-bot-takes-back]")).toBeNull();
+  });
+
+  it("takes back only the row's own answer first, however many earlier ones the row names", () => {
+    const answer = vi.fn();
+    const earlier = [40, 30].map((visits, index) => ({ verdict: "people" as const, visits, on: `2026-07-0${index + 2}` }));
+    render(<Reply name="Example" settled offer={["dismissed"]} answering={{ given: "marked", on: "2026-07-04", earlier, answer }} />);
+    expect(screen.getByText(/You called 70 of these visits real people on Jul 2 and Jul 3/)).toBeInTheDocument();
+    expect(document.querySelector("[data-bot-takes-back]")).toBeNull();
+    expect(screen.getByRole("button", { name: "Undo the answer about Example" })).toHaveTextContent(/^Undo$/);
+    press("Undo the answer about Example");
+    expect(answer).toHaveBeenCalledExactlyOnceWith(null);
   });
 
   it("offers both answers again where an earlier one about a part of a busy time says the other thing", () => {
@@ -816,17 +863,50 @@ describe("an answer about visits that are in another row now", () => {
     expect(row(unclear.name)).toHaveTextContent(/The numbers on this page follow this answer\. If 1,200 of these visits come into another row later, it does not cover them there/);
   });
 
-  it("says what a saved answer has no room for, and does not ask for it again", () => {
+  it("asks again about visits that a saved answer had no room for, when a new one has room", () => {
     const at = "2026-07-04T10:00:00.000Z";
     const key = botDecisionKey(crowd.id);
     const [last] = crowd.days.slice(-1);
     const left = crowd.visits - last!.extra;
     const note = botMarkNote({ from: crowd.from, to: crowd.to, busiest: 1, engaged: null, version: null, spread: null, shown: [last!.extra], kinds: [], rest: [last!.extra], unnamed: crowd.visits });
     open(detail(site, { decisions: [{ kind: "finding", key, status: "marked", decidedAt: at, updatedAt: at, note } as never] }));
-    expect(row(crowd.title)).toHaveTextContent(`It does not cover ${left.toLocaleString("en-US")} visits, the first on Jun 15: a saved answer has no room for so many days.`);
+    expect(row(crowd.title)).toHaveTextContent(`It does not cover ${left.toLocaleString("en-US")} visits, the first on Jun 15: they can be others than the visits you saw. A new answer covers them too.`);
     expect(row(crowd.title)).toHaveTextContent(`If ${crowd.visits.toLocaleString("en-US")} of these visits come into another row later, it does not cover them there: the saved answer does not have a number for every kind of device, source and page in this row.`);
-    expect(row(crowd.title)).not.toHaveTextContent("A new answer covers them too");
-    expect(within(row(crowd.title)).getAllByRole("button").map((button) => button.textContent)).toEqual(["", "Undo"]);
+    expect(within(row(crowd.title)).getAllByRole("button").map((button) => button.textContent)).toEqual(["", "This is a bot", "Undo"]);
+  });
+
+  it("tells the visits that no answer has room for from those that a new one covers", () => {
+    // Eighty sources, more than a saved answer can have a number for.
+    const wide = (fewer = 0) => {
+      const shared = structuredClone(site);
+      const group = shared.groups.find(({ id }) => id === unclear.id)!;
+      const sources = Array.from({ length: 80 }, (_, source) => group.days.map((_, day) => 11 + ((day + source) % 7)));
+      const visits = group.days.map((_, day) => sources.reduce((sum, source) => sum + source[day]!, 1000 - fewer));
+      group.days = group.days.map((day, index) => ({ ...day, visits: visits[index]! }));
+      group.visits = visits.reduce((sum, count) => sum + count, 0);
+      group.kinds = [visits.map((count, day) => count - sources.reduce((sum, source) => sum + source[day]!, 0)), ...sources].map((shown, source) => ({ code: botCode(`source ${source}`), visits: writeBotSeries(shown) }));
+      return { shared, group };
+    };
+    const saved = (seen: BotReport) => {
+      const given = seenAnswer(seen, seen, unclear.id, "bot");
+      if (!("mark" in given)) throw new Error("no such row");
+      return { kind: "finding", key: botDecisionKey(unclear.id), status: "marked", decidedAt: SOUP.at, updatedAt: SOUP.at, note: botMarkNote(given.mark) } as never;
+    };
+    const { shared, group } = wide();
+    const decision = saved(shared);
+    const unnumbered = botCorrections([decision])[0]!.mark!.kinds!.filter(({ shown }) => !shown).map(({ code }) => code);
+    expect(unnumbered.length).toBeGreaterThan(20);
+    const noRoom = group.kinds!.filter(({ code }) => unnumbered.includes(code)).flatMap(({ visits }) => readBotSeries(visits)!).reduce((sum, count) => sum + count, 0);
+    open(detail(shared, { decisions: [decision] }));
+    expect(row(group.name)).toHaveTextContent(`It does not cover ${noRoom.toLocaleString("en-US")} visits, the first on ${formatSeriesDate(group.firstSeen)}: a saved answer has no room for them, so they count as unclear.`);
+    expect(row(group.name)).not.toHaveTextContent("A new answer covers them too");
+    const buttons = () => within(row(group.name)).getAllByRole("button").map((button) => button.textContent);
+    expect(buttons()).not.toContain("This is a bot");
+    cleanup();
+    // The largest source has five more visits a day now.
+    open(detail(shared, { decisions: [saved(wide(5).shared)] }));
+    expect(row(group.name)).toHaveTextContent(`It does not cover ${(noRoom + 5 * group.days.length).toLocaleString("en-US")} visits, the first on ${formatSeriesDate(group.firstSeen)}, so they count as unclear. A saved answer has no room for ${noRoom.toLocaleString("en-US")} of them. The rest can be others than the visits you saw, and a new answer covers those.`);
+    expect(buttons()).toEqual(expect.arrayContaining(["These are real people", "This is a bot"]));
   });
 
   it("lets a person take back an answer whose saved days the row does not have any more", async () => {
@@ -873,7 +953,7 @@ describe("Fix this", () => {
     expect(document.body.textContent).not.toContain("Nothing to do");
     const people = screen.getByRole("link", { name: /Show people only/ });
     expect(people).toHaveAttribute("href", "/assets/meadow.example/growth?visits=people#sessions");
-    expect(people).toHaveAccessibleDescription("Opens your visits without the likely bots. This only changes what you see.");
+    expect(people).toHaveAccessibleDescription("Opens your visits without the likely bots. Visits that Notice cannot tell stay in. This only changes what you see.");
     expect(screen.queryByRole("button", { name: /^Fix this/ })).toBeNull();
     press(`Evidence: ${bot.name}`);
     expect(within(row(bot.name)).getByRole("heading", { name: "Why Notice offers no rule" })).toBeInTheDocument();
@@ -889,6 +969,11 @@ describe("Fix this", () => {
     press(`Evidence: ${bot.name}`);
     expect(within(row(bot.name)).getByRole("heading", { name: "A rule can still follow" })).toBeInTheDocument();
     expect(row(bot.name)).toHaveTextContent(bot.fix.affected);
+  });
+
+  it("names the days that Google Analytics is still counting once, where the fix waits for all of them", () => {
+    const { container } = open(detail(report({ crowds: [], visitors: [{ ...exampleVisitors(END, 1400)[0]!, visits: (date) => (date >= "2026-07-02" ? 900 : 0) }] })));
+    expect(container.querySelector("[data-surface-hero]")!.textContent!.match(/Google Analytics is still counting Jul 2 to Jul 4\./g)).toHaveLength(1);
   });
 
   describe("for a bot that has not come for several days", () => {
@@ -923,7 +1008,7 @@ describe("Fix this", () => {
     it("offers the fix of another bot that still comes", () => {
       const from = stopped([exampleVisitors(END, 1400)[1]!]);
       open(detail(from));
-      expect(line()).toHaveTextContent(/^Stopped: last seen on Jun 27\. Another bot still comes\.$/);
+      expect(line()).toHaveTextContent(/^Stopped: last seen on Jun 27\. Another bot still comes, with \d+ visits on Jul 4\.$/);
       expect(advice()).toBeNull();
       expect(document.querySelector("[data-bot-fix-this]")).toHaveAccessibleDescription(/keep a part of the bot "Phone screen/);
     });
@@ -937,7 +1022,7 @@ describe("Fix this", () => {
     // A percentage: the visits are those of the whole report, and the figures
     // beside it are about fewer days.
     expect(document.querySelector("[data-bot-fix-this]")).toHaveAccessibleDescription(
-      new RegExp(`keep a part of .* out of Google Analytics, ${Math.floor((bot.fix.catches * 100) / bot.visits)}% of its visits\\.`));
+      new RegExp(`keep a part of .* out of Google Analytics, ${Math.round((bot.fix.catches * 100) / bot.visits)}% of its visits\\.`));
     unmount();
     const id = botDecisionKey(bot.id);
     const fixed = { handoffTasks: [{ kind: "finding" as const, key: id, rule: id, taskId: "med-12", status: "closed" as const, closedAt: "2026-06-25T18:00:00Z" }], annotations: { items: [], olderCount: 0 } };
@@ -1100,7 +1185,7 @@ describe("the line on Overview", () => {
   it("gives the answer and the way to the page, and says nothing without an answer", () => {
     const { container, unmount } = line(site);
     expect(container.querySelector("[data-bot-answer='bots']")).toBeTruthy();
-    expect(container.querySelector("[data-bot-coming]")).toHaveTextContent("Still coming: last seen on Jul 4, with 3 visits.");
+    expect(container.querySelector("[data-bot-coming]")).toHaveTextContent("Almost gone: 3 visits on Jul 4, after 980 on Jun 29. Another bot still comes, with 22 visits on Jul 4.");
     expect(screen.getByRole("link", { name: /See what to do/ })).toHaveAttribute("href", "/assets/med/bot-detector");
     unmount();
     expect(line(null).container).toBeEmptyDOMElement();

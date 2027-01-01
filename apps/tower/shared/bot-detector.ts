@@ -269,7 +269,7 @@ export function botAnswer(report: BotReport): BotAnswer {
   const story = storyOf(report, range.from, range.to, shares);
   const bots = summary.groups.filter((group) => group.verdict === "bot" && group.visitsInRange > 0);
   const unsure = [...report.groups, ...report.crowds].some((item) => item.verdict === "unclear" && item.days.some((day) => day.date >= range.from && day.date <= range.to));
-  return { ...answer, unsure, story, coming: answer.bots > 0 ? comingOf(report, bots, story?.ref ?? null) : null };
+  return { ...answer, unsure, story, coming: answer.bots > 0 ? comingOf(report, bots, story?.ref ?? null, range.from) : null };
 }
 
 /** Overview's reading: the answer alone, never the whole report. */

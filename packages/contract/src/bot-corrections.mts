@@ -115,9 +115,9 @@ function writeMark({ shown, rest, kinds, beside, near, ...looks }: BotMark): str
 /**
  * As much of a mark as the store can keep. What does not fit makes the answer cover
  * less, and never more. First it forgets the rows around it, so a visit that it loses
- * can be in any of them. Then the smallest kinds lose their numbers. They share what
- * the others leave of the row, so the answer does not follow them into another one.
- * Last go the oldest days.
+ * can be in any of them. Then the smallest kinds lose their numbers, so the answer does
+ * not follow them into another row, and "a bot" does not decide them at all. Last go the
+ * oldest days.
  */
 export function fitBotMark(whole: BotMark): BotMark {
   const mark = { ...whole };

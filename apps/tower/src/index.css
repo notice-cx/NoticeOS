@@ -117,9 +117,13 @@
   /* Visits that nobody could check: neither people nor bots, so neither the
      people's azure nor the ink of a likely bot. The hue of --chart-distorted,
      which also marks a limit of the measurement, in a step dark enough for a
-     large area. Chosen by measurement (OKLab ΔE ×100): 17 from the grey of an
-     unclear visit beside it, 16 with colour blindness, 3:1 on every surface. */
+     large area. Chosen by measurement (OKLab ΔE ×100): 15 from the grey of an
+     unclear visit beside it, 14 with colour blindness, 3:1 on every surface. */
   --unchecked: oklch(0.513 0.09 76);
+  /* Visits that look odd, and that people could still have made. The muted ink,
+     one step darker: 3:1 to the ink of a likely bot beside it, which the muted
+     ink itself misses here, and not so dark that it nears --unchecked. */
+  --unclear: oklch(0.624 0.0165 274);
   /* Asset identities shared by contribution charts and their named legends. */
   --asset-1: oklch(0.75 0.12 200);
   --asset-2: oklch(0.72 0.15 295);
@@ -509,6 +513,8 @@
   --traffic: oklch(0.55 0.15 256);
   /* Light theme's step of the same hue: ΔE 17 from the unclear grey. */
   --unchecked: oklch(0.655 0.104 77);
+  /* The muted ink as it is: 3.4:1 to the ink of a likely bot. */
+  --unclear: var(--muted-foreground);
   --pace-on: var(--trend-positive);
   --pace-behind: var(--warn);
   --pace-far-behind: var(--trend-negative);
@@ -600,6 +606,7 @@
   --color-asset-6: var(--asset-6);
   --color-traffic: var(--traffic);
   --color-unchecked: var(--unchecked);
+  --color-unclear: var(--unclear);
   --color-pace-on: var(--pace-on);
   --color-pace-behind: var(--pace-behind);
   --color-pace-far-behind: var(--pace-far-behind);

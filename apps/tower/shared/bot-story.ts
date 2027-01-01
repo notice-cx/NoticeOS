@@ -3,7 +3,7 @@
 // sees, so a bot that began earlier never shows more visits than all bots do.
 
 import { botBursts, certain, describeSections, formatCount } from "@noticeos/contract/bot-bursts";
-import type { BotCrowd, BotGroup, BotNote, BotReport } from "@noticeos/contract/bot-detector";
+import { GONE_SHARE, type BotCrowd, type BotGroup, type BotNote, type BotReport } from "@noticeos/contract/bot-detector";
 
 export interface BotStory {
   /** The group or crowd it is about. */
@@ -15,19 +15,15 @@ export interface BotStory {
   began: string | null;
   /** What happened then. Follows "On Jun 29, ". */
   text: string;
+  /** What other bots made on the same days, as a sentence of its own. */
+  others: string | null;
 }
 
 const sum = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0);
 
-/** The same of a busy time that a person called a bot. What their answer leaves
- * out stays where it was, mostly among the people of the day, and the crowd does
- * not say how many those are. So it has no more than the day's bots do without
- * the groups'. */
-function marked(report: BotReport, day: BotCrowd["days"][number]): number {
-  const bots = report.days.find(({ date }) => date === day.date)?.bots ?? 0;
-  const ofGroups = report.groups.filter((group) => group.verdict === "bot").flatMap((group) => group.days.filter(({ date }) => date === day.date));
-  return Math.max(0, Math.min(day.extra - (day.unclear ?? 0) - (day.notChecked ?? 0), bots - sum(ofGroups.map(certain))));
-}
+/** The visits that are a bot's in a busy time that a person called one. What their
+ * answer leaves out stays where it was, mostly among the people of the day. */
+const marked = ({ extra, unclear = 0, notChecked = 0, people = 0 }: BotCrowd["days"][number]): number => extra - unclear - notChecked - people;
 
 /** The visits that a group or a busy time made on a day, or those of a bot that
  * are its own. */
@@ -37,16 +33,16 @@ export function madeOn(report: BotReport, ref: string | null, date: string): num
   const made = group?.days.find((day) => day.date === date);
   const extra = crowd?.days.find((day) => day.date === date);
   if (made) return group?.verdict === "bot" ? certain(made) : made.visits;
-  return !extra ? 0 : crowd?.verdict === "bot" ? marked(report, extra) : extra.extra;
+  return !extra ? 0 : crowd?.verdict === "bot" ? marked(extra) : extra.extra;
 }
 
-const markedDays = (report: BotReport, crowd: BotCrowd): string[] => crowd.days.filter((day) => marked(report, day) > 0).map((day) => day.date);
+const markedDays = (crowd: BotCrowd): string[] => crowd.days.filter((day) => marked(day) > 0).map((day) => day.date);
 
 /** The report's notes, and one for each crowd that a person called a bot: the
  * detection takes its note back and has no sentence for the days that are left. */
 export function botNotes(report: BotReport): BotNote[] {
   const answered = report.crowds.filter((crowd) => crowd.verdict === "bot").flatMap((crowd): BotNote[] => {
-    const days = markedDays(report, crowd);
+    const days = markedDays(crowd);
     const [date, to] = [days[0], days.at(-1)];
     return date && to ? [{ date, to, kind: "bot-burst", ref: crowd.id, alert: true, text: "" }] : [];
   });
@@ -61,10 +57,10 @@ export function tellNote(report: BotReport, note: BotNote, start: string, end: s
   if (from > to) return null;
   const within = <T extends { date: string }>(days: readonly T[]): T[] => days.filter((day) => day.date >= from && day.date <= to);
   const [then, of] = from === to ? ["that day", "that day's "] : ["in these days", ""];
-  const story = { ref: note.ref, from, to, began: null };
+  const story = { ref: note.ref, from, to, began: null, others: null };
   const crowd = report.crowds.find((entry) => entry.id === note.ref);
   if (crowd) {
-    const extra = sum(within(crowd.days).map((day) => marked(report, day)));
+    const extra = sum(within(crowd.days).map(marked));
     return extra > 0 ? { ...story, text: `there were ${formatCount(extra)} more visits than usual, marked as a bot.` } : null;
   }
   const named = report.groups.filter((group) => group.id === note.ref);
@@ -93,19 +89,25 @@ export function tellNote(report: BotReport, note: BotNote, start: string, end: s
   return {
     ...story,
     began: note.date < start ? firstSeen : null,
-    text: others >= 1 ? `${what} Other bots made ${formatCount(others)} ${then}.` : what,
+    text: what,
+    others: others >= 1 ? `Other bots made ${formatCount(others)} ${then}.` : null,
   };
 }
 
-/** Whether the bot that the page is about still comes. */
+/** Whether the bot that the page is about still comes, or any bot where the page
+ * names none. */
 export interface BotComing {
   state: "coming" | "stopped" | "too-early" | "unknown";
   lastSeen: string;
   /** Its visits on that day while it still comes: a few after a burst are not the
-   * burst. Null where the line is about more than one bot. */
-  visits: number | null;
-  /** Other bots that still come although this one does not. */
+   * burst. */
+  visits: number;
+  /** Its largest day, when no more than a trace of that came on the newest one. */
+  largest: { date: string; visits: number } | null;
+  /** Other bots that still come although this one does not, or hardly does. */
   others: number;
+  /** What those made on the newest day. */
+  othersVisits: number;
 }
 
 /** Finished days needed after a bot was last seen before the page says that it
@@ -129,7 +131,7 @@ function seenOf(report: BotReport, group: BotGroup): Seen {
 /** The same of a busy time that a person called a bot, or null when no visit of it
  * is counted as one. */
 function crowdSeenOf(report: BotReport, crowd: BotCrowd): Seen | null {
-  const lastSeen = markedDays(report, crowd).at(-1);
+  const lastSeen = markedDays(crowd).at(-1);
   if (!lastSeen) return null;
   return {
     lastSeen,
@@ -138,19 +140,31 @@ function crowdSeenOf(report: BotReport, crowd: BotCrowd): Seen | null {
 }
 
 /** The state of the bot with this id, or of all these bots together when the page
- * names none. A busy time that is a bot and still comes counts with them. */
-export function comingOf(report: BotReport, bots: readonly BotGroup[], ref: string | null): BotComing | null {
+ * names none. A busy time that is a bot and still comes counts with them. The
+ * largest day is one of those that the page shows, from `from` on. */
+export function comingOf(report: BotReport, bots: readonly BotGroup[], ref: string | null, from = ""): BotComing | null {
   const groups = bots.map((group) => ({ id: group.id, ...seenOf(report, group) }));
   const crowds = report.crowds.filter((crowd) => crowd.verdict === "bot").flatMap((crowd) => {
     const found = crowdSeenOf(report, crowd);
     return found ? [{ id: crowd.id, ...found }] : [];
   });
-  const newest = bots.find((group) => group.id === ref)?.days.findLast((day) => certain(day) > 0);
   const named = [...groups, ...crowds].find((entry) => entry.id === ref);
   const still = [...groups, ...crowds].filter((entry) => entry.state === "coming");
+  const on = (date: string, of: readonly { id: string }[]) => sum(of.map(({ id }) => madeOn(report, id, date)));
+  /** What came on the newest day, which all that still come have in common. */
+  const size = (of: readonly (Seen & { id: string })[]): Pick<BotComing, "visits" | "largest"> => {
+    const visits = of[0] ? on(of[0].lastSeen, of) : 0;
+    const largest = report.days.filter(({ date }) => date >= from).map(({ date }) => ({ date, visits: on(date, of) }))
+      .reduce((best, day) => (day.visits > best.visits ? day : best), { date: "", visits: 0 });
+    // Of a day that Google Analytics cut off, nobody knows how many there really were. One
+    // that it is still counting is nearly always the newest, and the page says so.
+    const isCut = report.days.some((day) => day.date === of[0]?.lastSeen && day.truncated);
+    return { visits, largest: !isCut && visits > 0 && visits <= largest.visits * GONE_SHARE ? largest : null };
+  };
   if (named) {
-    const comes = named.state === "coming";
-    return { state: named.state, lastSeen: named.lastSeen, visits: comes && newest ? certain(newest) : null, others: comes ? 0 : still.length };
+    const own = size(still.filter((entry) => entry === named));
+    const others = own.visits > 0 && !own.largest ? [] : still.filter((entry) => entry !== named);
+    return { state: named.state, lastSeen: named.lastSeen, ...own, others: others.length, othersVisits: size(others).visits };
   }
   const [first] = groups;
   const counted = still.length > 0 ? still : groups;
@@ -158,7 +172,8 @@ export function comingOf(report: BotReport, bots: readonly BotGroup[], ref: stri
   return {
     state: still.length > 0 ? "coming" : groups.every((entry) => entry.state === first?.state) ? first?.state ?? "unknown" : "too-early",
     lastSeen: counted.reduce((day, entry) => (entry.lastSeen > day ? entry.lastSeen : day), ""),
-    visits: null,
+    ...size(still),
     others: 0,
+    othersVisits: 0,
   };
 }

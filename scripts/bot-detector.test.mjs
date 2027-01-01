@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { planBotAlerts } from '../packages/contract/src/bot-alert.mts';
-import { botAnswerKey, botCode, botCorrections, botDecisionId, botDecisionKey, botMarkNote, writeBotSeries } from '../packages/contract/src/bot-corrections.mts';
+import { botAnswerKey, botCode, botCorrections, botDecisionId, botDecisionKey, botMarkNote, readBotSeries, writeBotSeries } from '../packages/contract/src/bot-corrections.mts';
 import {
   applyBotCorrections, botAnswer, compareBotFix, directVisitReading, directVisitWords, summarizeBotReport,
 } from '../packages/contract/src/bot-detector.mts';
@@ -1627,14 +1627,14 @@ test('the longest row that a report can have fits into the note, and a larger on
   assert.deepEqual(large.mark.shown, millions.slice(-kept));
   const now = applyBotCorrections(found, [large]);
   assert.deepEqual([399, 400 - kept, 399 - kept, 0].map((index) => on(now, index).bots), [40_000, 40_000, 0, 0]);
-  // The row says so, because a new answer has no more room.
-  assert.deepEqual(now.groups[0].outdatedCorrection, { verdict: 'bot', from: day(0), visits: (400 - kept) * 40_000, tooLong: true });
+  // The row says so. It has fewer visits than the answer, so a new one has room for all.
+  assert.deepEqual(now.groups[0].outdatedCorrection, { verdict: 'bot', from: day(0), visits: (400 - kept) * 40_000 });
   // Whom the person called people are people on every day, with any number of visits.
   const cleared = applyBotCorrections(found, [store(found, ad.id, 'people', (whole) => ({ ...whole, shown: millions }))]);
   assert.deepEqual([cleared.groups[0].outdatedCorrection, split(cleared, 0)], [undefined, [0, 0, 40_200]]);
 });
 
-test('an answer about a row with too many names covers all of the row, and elsewhere only those with a number', () => {
+test('an answer about a row with too many names covers those with a number, and "real people" all of its own row', () => {
   // The most kinds and days that a row can have, and eight visits a day without a name.
   const days = range(0, 399);
   const series = range(1, 60).map((kind) => days.map((index) => ((index + kind) % 7 === 0 ? 0 : 1000 + kind * 90 + index)));
@@ -1655,15 +1655,19 @@ test('an answer about a row with too many names covers all of the row, and elsew
     const { shown, rest, unnamed, kinds } = word.mark;
     assert.deepEqual([kinds.length, kinds.some((kind) => kind.shown), unnamed], [60, false, 3200]);
     const total = (list) => list.reduce((sum, count) => sum + count, 0);
-    assert.deepEqual([row.verdict, row.onlyHere, row.earlierAnswers], [verdict, unnamed + total(shown) - total(rest), undefined], `${id}, ${verdict}`);
+    // A screen that ordinary readers do not have needs no numbers.
+    const isEach = then === small && verdict === 'bot';
+    assert.deepEqual([row.verdict, row.onlyHere, row.earlierAnswers], [verdict, unnamed + (isEach ? 0 : total(shown) - total(rest)), undefined], `${id}, ${verdict}`);
     assert.ok(row.onlyHere <= visits);
-    // A screen that ordinary readers do not have needs no numbers. Of the others, the
-    // oldest days have no room, and a new answer would have none either.
+    // Of the others, the oldest days have no room, and a new answer would have none either.
     const kept = then === screen && verdict === 'bot' ? 400 : word.mark.shown.length;
     assert.ok(kept > 100, `${kept} days`);
     const summary = summarizeBotReport(corrected, day(400 - kept), day(399));
-    assert.deepEqual([summary.unclear, summary[verdict === 'bot' ? 'bots' : 'people'] > 0], [0, true]);
-    assert.deepEqual(row.outdatedCorrection && [row.outdatedCorrection.from, row.outdatedCorrection.tooLong], kept === 400 ? undefined : [day(0), true]);
+    // Nobody knows how many visits of each small site the person called a bot.
+    if (isEach) assert.deepEqual([summary.bots, summary.unclear], [8 * kept, total(shown) - 8 * kept]);
+    else assert.deepEqual([summary.unclear, summary[verdict === 'bot' ? 'bots' : 'people'] > 0], [0, true]);
+    const left = isEach ? visits - 8 * kept : 8 * (400 - kept);
+    assert.deepEqual(row.outdatedCorrection, left === 0 ? undefined : { verdict, from: day(0), visits: left, noRoom: left });
     // The page says the same before the store has the answer.
     assert.deepEqual(applyBotCorrections(then, [{ id, verdict }]), corrected);
   }
@@ -1699,13 +1703,56 @@ test('an answer about more sources than the note has room for never covers one t
     const word = store(then, id, verdict);
     const { mark } = botAnswer(then, then, id, verdict);
     assert.deepEqual([word.mark.kinds.length, word.mark.kinds.some((kind) => !kind.shown), word.mark.shown.length], [60, true, 60]);
+    const numbered = word.mark.kinds.filter((kind) => kind.shown).length;
     for (const found of [then, now]) {
       const [fitted, whole] = [word, { ...word, mark }].map((answer) => applyBotCorrections(found, [answer]));
       assertAddsUp(fitted);
-      assert.deepEqual(days.map((index) => split(fitted, index)), days.map((index) => split(whole, index)));
-      assert.equal(days.reduce((sum, index) => sum + split(fitted, index)[1], 0), found === then ? 0 : 90, verdict);
+      const left = (corrected) => days.reduce((sum, index) => sum + split(corrected, index)[1], 0);
+      assert.equal(left(whole), found === then ? 0 : 90, verdict);
+      // "A bot" does not cover the sites without a number either.
+      assert.equal(left(fitted), verdict === 'bot' ? (60 - numbered) * 90 : left(whole));
+      for (const index of days) assert.ok(split(fitted, index)[0] <= split(whole, index)[0], `${verdict}, ${day(index)}`);
     }
   }
+});
+
+test('a row says that a saved answer has no room for exactly the visits that a new answer would leave out', () => {
+  // Sixty small sites, and an answer that has a number for some of them only.
+  const days = range(0, 23);
+  const source = (name) => link('Referral', `site-${name}`);
+  const sites = (names, most = 3) => report({ days, ...together(...names.flatMap((name) => days.map((index) => onePhone(index, 1 + ((index + name) % most), source(name))))) });
+  const then = sites(range(1, 60));
+  const [{ id }] = then.groups;
+  const word = store(then, id, 'bot');
+  const numbered = new Set(word.mark.kinds.filter((kind) => kind.shown).map(({ code }) => code));
+  const unknown = range(1, 60).filter((name) => !numbered.has(botCode(`source:${source(name).sessionSourceMedium.split(' ')[0]}`)));
+  assert.ok(word.mark.kinds.length === 60 && numbered.size > 5 && unknown.length > 5 && unknown.length < 55, `${unknown.length} of ${word.mark.kinds.length} sites`);
+  const room = (names) => [sites(names), sites(names, 6)].map((found) => {
+    const told = (...words) => applyBotCorrections(found, words).groups.find((row) => row.id === id).outdatedCorrection;
+    const old = { ...word, at: `${day(60)}T08:00:00Z` };
+    const now = told(old);
+    const again = told({ ...store(found, id, 'bot'), id: botDecisionId(botAnswerKey(id, 'later')), at: `${day(61)}T08:00:00Z` }, old);
+    assert.equal(now.noRoom ?? 0, again?.visits ?? 0, `${names.length} sites`);
+    return now.noRoom === undefined ? 'all' : now.noRoom < now.visits ? 'some' : 'none';
+  });
+  assert.deepEqual(room(range(1, 60)), ['none', 'some']);
+  // Most of the sites are gone, so there is room for those that the answer left out.
+  assert.deepEqual(room(unknown.slice(0, 5)), ['all', 'all']);
+});
+
+test('a report names no kind of device, source or page that has fewer than five visits in every row', () => {
+  const [jane, club] = ['jane.doe-example.com', 'club'].map((name) => link('Referral', name));
+  const found = report(together(smallSites(20, 'site', 3), onePhone(20, 4, jane), onePhone(21, 3, club), onePhone(22, 2, jane), onePhone(22, 50, link('Referral', 'site-1'))));
+  const [row] = found.groups;
+  const codeOfSite = ({ sessionSourceMedium }) => botCode(`source:${sessionSourceMedium.split(' ')[0]}`);
+  assert.equal(row.visits, 179);
+  // Six visits of one of them are on two days, and are listed.
+  assert.deepEqual([codeOfSite(jane), codeOfSite(club)].map((code) => row.kinds.find((kind) => kind.code === code)?.visits).map((visits) => visits && readBotSeries(visits)), [[4, 0, 2], undefined]);
+  assert.deepEqual(readBotSeries(row.unlisted), [0, 3, 0]);
+  const fewer = report(together(smallSites(20, 'site', 3), onePhone(20, 4, jane), onePhone(20, 3, club)));
+  for (const site of [jane, club]) assert.doesNotMatch(JSON.stringify(fewer), new RegExp(codeOfSite(site)));
+  assert.deepEqual([fewer.groups[0].kinds.length, readBotSeries(fewer.groups[0].unlisted), fewer.groups[0].visits], [3, [7], 127]);
+  assert.equal(report(smallSites(20, 'site', 3)).groups[0].unlisted, undefined);
 });
 
 test('an answer keeps no name, and nothing about a kind of device, source or page that had fewer than five visits', () => {

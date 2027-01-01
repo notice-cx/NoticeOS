@@ -601,10 +601,18 @@ Windows and not on a Mac.
 - **An answer belongs to kinds and days, and not to a row.** `kinds` of a group or
   crowd lists what GA4 names in its visits, the largest first: a kind of device
   (browser, system, screen and language), a source or, without one, a page. Each has
-  the `code` of its cleaned name and its visits on each day. The codes of an answer
-  are looked up in every row of a later report, so it does not matter which row has
-  the visits by then. Of several answers about one kind and day the newest decides,
-  by `updatedAt` of the decision.
+  the `code` of its cleaned name and its visits on each day. A kind is listed when at
+  least one row has five of its visits (`LEAST_KIND_VISITS`), because one person can
+  make fewer. The visits of the others are only counted, in `unlisted`. Where these
+  can be of a kind that an answer names, "Bot" does not cover them. After "People",
+  four a day for each such kind are `unclear` in the row of a bot, because a row has no
+  more of a kind that is not listed. In other rows than its own this ends when none came
+  for more than five days. They cannot be of a kind when the ids of both rows name
+  another browser, system, screen or language, and those that stood beside the answered
+  row (`beside`, see below) are not meant. The codes of an answer are looked up in
+  every row of a later report, so it does not matter which row has the visits by then.
+  Of several answers about one kind and day the newest decides, by `updatedAt` of the
+  decision.
   - "People" decides all visits of its kinds on the days that the person saw, also
     those that GA4 adds later. Of a busy page or day it decides in other rows at most
     as many as it showed.
@@ -656,23 +664,25 @@ Windows and not on a Mac.
     group or crowd has the id of the answer that it follows.
 - **What an answer leaves out.** Visits of a group that the answer does not cover are
   `unclear`, and those of a crowd stay where they were. `outdatedCorrection` has the
-  first day with any and how many they are. A new answer covers them too, except when
-  `tooLong` says that the note has no room for their days. The page then offers only
-  **Undo**, also when the row has none of the saved days any more. When "Bot" leaves
-  out fewer than 20 visits of a row that does not go on, nobody is asked about them:
-  the usual number of a busy day moves by a few each morning.
+  first day with any and how many they are. A new answer covers them too, except for
+  `noRoom` of them, for which its note has no room. This is measured with the row as it
+  is now, because it can have fewer days and kinds than it had then. When `noRoom` is
+  all of them, the page offers only **Undo**. When "Bot" leaves out fewer than 20 visits
+  of a row that does not go on, nobody is asked about them: the usual number of a busy
+  day moves by a few each morning.
 - **The stored answer** is a note of at most 2,000 characters. It has codes and no
   names, and it leaves out each kind with fewer than five visits, because one person
   can make that many. Their number is in `rest`, and they are decided only in the
   answered row. When the note is too long, it loses `near`, then the numbers of the
   smallest kinds, and then the oldest days (`fitBotMark`). Each step makes the answer
-  cover less. Kinds that have a code and no number are decided only in the answered
-  row, together at most as many as the other kinds and `rest` leave of `shown`. With
-  one such kind, that is its exact number, so it is found in other rows too.
-  `onlyHere` is the number of visits that the answer decides only in its own row, and
-  `outdatedCorrection.tooLong` says that days are missing. "Bot" decides nothing when
-  its note is missing or damaged, which `check` in the note shows. "People" then
-  still decides its row.
+  cover less. Of the kinds that have a code and no number, "People" decides all visits
+  in the answered row and none in others. "Bot" does not decide them, because nobody
+  knows how many of each the person saw, except in a busy time and in the row of a
+  device in `GOES_ON`, where the number of the day counts. With only one such kind,
+  its number is what the other kinds and `rest` leave of `shown`, so it is found in
+  other rows too. `onlyHere` is the number of visits that the answer decides only in
+  its own row. "Bot" decides nothing when its note is missing or damaged, which
+  `check` in the note shows. "People" then still decides its row.
 - **Page addresses, browser names and sources** are written by visitors.
   `scripts/visitor-text.mts` cleans all of them in one place before they reach
   the report: no query, no email address, token or long number, nothing after a
