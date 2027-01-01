@@ -1,10 +1,11 @@
-import { useState, type ComponentProps } from "react";
+import type { ComponentProps } from "react";
+import { useSearchParams } from "react-router-dom";
 import type { BotDay } from "@noticeos/contract/bot-detector";
 import { HeroChart, type HeroSeries } from "@/components/surface/HeroChart";
 import { pillChoiceClass, pillChoiceStateClass, pillPickerStateClass } from "@/components/ui/pill";
 import { formatInt } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { countVisits, countingFrom, dayRange, withoutBots } from "./bot-figures";
+import { VISITS_PARAM, countVisits, countingFrom, dayRange, withoutBots } from "./bot-figures";
 import { PART, type Part } from "./BotMarks";
 import { TrendPanel } from "./trend-panels";
 
@@ -15,7 +16,14 @@ const STAYS_IN = ["people", "notChecked", "unclear"] as const satisfies readonly
  * device report's own total beside what is left: the two reports count
  * differently, so nothing is taken off the daily total. */
 export function SessionsPanel({ botDays, ...panel }: ComponentProps<typeof TrendPanel> & { botDays: readonly BotDay[] | null }) {
-  const [on, setOn] = useState(false);
+  const [params, setParams] = useSearchParams();
+  const on = params.get(VISITS_PARAM) === "people";
+  const setOn = (next: boolean) => setParams((current) => {
+    const updated = new URLSearchParams(current);
+    if (next) updated.set(VISITS_PARAM, "people");
+    else updated.delete(VISITS_PARAM);
+    return updated;
+  }, { replace: true });
   const left = botDays && withoutBots(botDays, panel.days);
   if (!left) return <TrendPanel {...panel} />;
   const control = (
@@ -37,8 +45,8 @@ export function SessionsPanel({ botDays, ...panel }: ComponentProps<typeof Trend
     { name: "All visits", colorClass: "text-foreground", reference: true, points: days.map((day) => ({ t: day.date, v: day.visits })) },
   ];
   const stay = [
-    unclear > 0 ? `${countVisits(unclear)} that ${unclear === 1 ? "is" : "are"} unclear` : null,
-    notChecked > 0 ? `${countVisits(notChecked)} that could not be checked` : null,
+    notChecked > 0 ? `${countVisits(notChecked)} without device details` : null,
+    unclear > 0 ? `${countVisits(unclear)} that ${unclear === 1 ? "is" : "are"} odd, but unclear,` : null,
   ].filter(Boolean).join(" and ");
   return (
     <article className="min-w-0 border-t border-border/60 pt-3" data-growth-chart={panel.title} data-people-only="">

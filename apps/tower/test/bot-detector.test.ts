@@ -8,7 +8,8 @@ import { placeCallouts } from "@/components/surface/HeroChart";
 import { botFixHandoff, botFixText, isFixable, noRuleReason, type FixableBot } from "@/lib/bot-fix-task";
 import { taskHandoffPrefill } from "@/lib/task-handoff";
 import {
-  answerDays, botHeadline, botsApart, burstSentence, ceilPercent, dayList, floorPercent, gapSentence, roundPercent, shareSentence, upToPeople, whenItCame, withoutBots,
+  answerDays, answerSentence, answerShares, botHeadline, botsApart, burstSentence, dayList, floorPercent, gapSentence, knownByDay, partPercents,
+  peopleOnlyPath, shareSentence, whenItCame, withoutBots,
 } from "@/routes/asset-detail/bot-figures";
 import { botFixes } from "@/routes/asset-detail/bot-fixes";
 import { exampleBotReport, exampleDays, exampleSite, exampleVisitors, type ExampleVisits } from "../../../scripts/demo-bot-visits.mts";
@@ -45,6 +46,19 @@ describe("the site's current answer", () => {
     // The other bot is still there, so the site is not free of bots.
     expect(answer.state).toBe("bots");
     expect(answer.parts!.bots).toBe(11 * 60);
+    // The small chart beside the answer is about the same days.
+    expect(answerShares(answer).map((day) => day.date)).toEqual(left.days.map((day) => day.date).filter((date) => date >= "2026-06-24"));
+    expect(burstSentence(answer)).toBeNull();
+  });
+
+  it("tells the story of the day with the highest share, which the small chart marks", () => {
+    const on = (index: number, day: string, visits: number) => ({ ...exampleVisitors(END, 1400)[index]!, visits: (date: string) => (date === day ? visits : 0) });
+    const two = report({ crowds: [], visitors: [on(0, "2026-07-01", 900), on(1, "2026-06-30", 4000)] });
+    const answer = botAnswer(two);
+    expect(shareSentence(answerShares(answer))!.day).toBe("2026-06-30");
+    expect(burstSentence(answer)).toMatch(/^Jun 30: One bot made 4,000 of/);
+    expect(knownByDay(byScreen(two, "375x812"), answer)).toBe("the Jun 30 bot");
+    expect(knownByDay(byScreen(two, "1366x1366"), answer)).toBeNull();
   });
 
   it("leaves a day that GA4 cut out of every share, and names it", () => {
@@ -86,9 +100,24 @@ describe("the site's current answer", () => {
     expect(burstSentence({ ...answer, burst: { ...answer.burst!, date: "2026-06-01" } })).toBeNull();
   });
 
-  it("leaves room for everybody who could be a person", () => {
-    const parts = botAnswer(site).parts!;
-    expect(upToPeople(parts)).toBe(parts.people + parts.notChecked + parts.unclear);
+  it("counts every visit once, in the sentence as in the four numbers", () => {
+    const { parts } = botAnswer(site);
+    const said = answerSentence(botAnswer(site));
+    expect(said).toMatch(/^[\d,]+ of [\d,]+ visits look like people, at least [\d,]+ look automated, and Notice cannot tell for the other [\d,]+\.$/);
+    const [people, visits, found, rest] = said.match(/[\d,]+\d/g)!.map((value) => Number(value.replaceAll(",", "")));
+    expect([people, visits, found]).toEqual([parts!.people, parts!.visits, parts!.bots]);
+    expect(people! + found! + rest!).toBe(visits);
+  });
+
+  it("says in the sentence what is not among the four numbers, and what cannot be told", () => {
+    const parts = { from: "2026-06-07", to: END, days: 28, visits: 1000, people: 900, notChecked: 60, unclear: 40, bots: 0 };
+    const answer = { ...botAnswer(site), parts, bots: 0, state: "none" as const };
+    expect(answerSentence(answer)).toBe("900 of 1,000 visits look like people. Notice cannot tell for the other 100, so bots could still be among them.");
+    expect(answerSentence({ ...answer, parts: { ...parts, people: 1000, notChecked: 0, unclear: 0 } })).toBe("All 1,000 visits look like people.");
+    expect(answerSentence({ ...answer, parts: { ...parts, people: 960, notChecked: 0, unclear: 0, bots: 40 }, bots: 40 }))
+      .toBe("960 of 1,000 visits look like people, and at least 40 look automated.");
+    expect(answerSentence({ ...answer, bots: 300 })).toMatch(/^They came on days that Google Analytics did not report in full, so Notice cannot say what share that is\. On the other days, 900 of/);
+    expect(answerSentence({ ...answer, parts: { ...parts, people: 880, bots: 20 }, bots: 320 })).toMatch(/Another 300 visits look automated on days that Google Analytics did not report in full\.$/);
   });
 
   it("says unknown, never none, without device data, with too few visits and without a report", () => {
@@ -126,6 +155,14 @@ describe("a person's corrections", () => {
     expect(readBotAnswer(site, [])).toEqual(before);
   });
 
+  it("tells the story of a busy time once a person calls it a bot", () => {
+    const crowd = site.crowds.find((entry) => entry.verdict === "people")!;
+    const after = readBotAnswer(site, [decision(crowd.id, "marked"), decision(burst.id, "dismissed")])!;
+    expect(shareSentence(answerShares(after))!.day >= crowd.from).toBe(true);
+    expect(burstSentence(after)).toMatch(/: [\d,]+ more visits than usual, marked as a bot\.$/);
+    expect(after.burst!.ref).toBe(crowd.id);
+  });
+
   it("holds for the next day's report, because the group keeps its id", () => {
     const next = exampleBotReport({ ...exampleSite(END), days: exampleDays("2026-07-05", 45, 1400) });
     expect(readBotAnswer(next, [decision(burst.id, "dismissed")])!.burst).toBeNull();
@@ -134,11 +171,28 @@ describe("a person's corrections", () => {
 });
 
 describe("rounding and words", () => {
-  it("never rounds a floor up or a ceiling down", () => {
+  it("never rounds a floor up", () => {
     expect([floorPercent(89, 1000), floorPercent(9, 1000), floorPercent(4, 10_000), floorPercent(0, 10)]).toEqual(["8%", "0.9%", null, null]);
-    expect([ceilPercent(901, 1000), ceilPercent(9984, 10_000), ceilPercent(99_999, 100_000), ceilPercent(10, 10), ceilPercent(1, 0)])
-      .toEqual(["91%", "99.9%", null, "100%", null]);
-    expect([roundPercent(1, 1000), roundPercent(999, 1000), roundPercent(1, 0)]).toEqual(["under 1%", "over 99%", null]);
+  });
+
+  it("gives four percentages that add up to 100 and repeat the headline's", () => {
+    const of = (people: number, notChecked: number, unclear: number, found: number) =>
+      partPercents({ from: END, to: END, days: 1, visits: people + notChecked + unclear + found, people, notChecked, unclear, bots: found });
+    expect(of(25_033, 10_026, 5_000, 3_590)).toEqual({ people: "57%", notChecked: "23%", unclear: "12%", bots: "8%" });
+    for (const [people, notChecked, unclear, found] of [[1, 1, 1, 1], [333, 333, 333, 1999], [7, 11, 13, 17], [25_033, 15_026, 0, 3_590], [4000, 3000, 2000, 60]] as const) {
+      const percents = of(people, notChecked, unclear, found);
+      const visits = people + notChecked + unclear + found;
+      expect(Object.values(percents).reduce((sum, value) => sum + Number.parseFloat(value ?? "0"), 0), JSON.stringify(percents)).toBeCloseTo(100, 6);
+      expect(percents.bots).toBe(found * 100 < visits ? floorPercent(found, visits) : `${Math.floor((found * 100) / visits)}%`);
+    }
+    // A part too small for a whole percent is there, and the largest is not everything.
+    expect(of(99_990, 0, 10, 0)).toEqual({ people: "over 99%", notChecked: null, unclear: "under 1%", bots: null });
+    expect(of(0, 0, 0, 0)).toEqual({ people: null, notChecked: null, unclear: null, bots: null });
+  });
+
+  it("leads to Growth with the switch on, beside the period that is already chosen", () => {
+    expect(peopleOnlyPath("/assets/med/growth")).toBe("/assets/med/growth?visits=people#sessions");
+    expect(peopleOnlyPath("/assets/med/growth?range=7")).toBe("/assets/med/growth?range=7&visits=people#sessions");
   });
 
   it("says a small share is under 1% and only a measured nothing is none", () => {

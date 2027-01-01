@@ -1,13 +1,13 @@
 import { ArrowRight } from "lucide-react";
 import type { ReactNode } from "react";
+import { Link } from "react-router-dom";
 import { BOT_MIN_VISITS_FOR_SHARE, type BotGroup } from "@noticeos/contract/bot-detector";
 import type { BotAnswer, BotParts } from "@shared/bot-detector";
-import { HandoffTaskBadge } from "@/components/HandoffTaskBadge";
 import { Button } from "@/components/ui/button";
-import { isFixable, noRuleReason, type FixableBot } from "@/lib/bot-fix-task";
-import { formatInt, formatSeriesDate } from "@/lib/format";
+import { noRuleReason, type FixableBot } from "@/lib/bot-fix-task";
+import { formatInt } from "@/lib/format";
 import { PartKey, SplitBar, type Part } from "./BotMarks";
-import { burstSentence, ceilPercent, countVisits, floorPercent, gapSentence, roundPercent, upToPeople } from "./bot-figures";
+import { answerSentence, burstSentence, countVisits, gapSentence, knownByDay, partPercents } from "./bot-figures";
 
 /** The section the main action leads to when nothing needs a fix. */
 export const UNSURE_ID = "not-sure";
@@ -20,11 +20,6 @@ export function AnswerText({ answer, visits }: { answer: BotAnswer; visits: numb
     <>
       <Reason answer={answer} visits={visits} />
       {gaps ? <p className="m-0 mt-2 text-sm text-muted-foreground" data-bot-gaps="">{gaps}</p> : null}
-      {answer.left ? (
-        <p className="m-0 mt-2 text-sm text-muted-foreground">
-          The largest bot, "<bdi>{answer.left.name}</bdi>", was last seen on {formatSeriesDate(answer.left.lastSeen)}. These numbers start the day after.
-        </p>
-      ) : null}
     </>
   );
 }
@@ -46,68 +41,88 @@ function Reason({ answer, visits }: { answer: BotAnswer; visits: number }) {
       </p>
     );
   }
-  if (answer.state === "none") {
-    return parts ? (
-      <p className="m-0">
-        {parts.notChecked > 0 || parts.unclear > 0
-          ? `${formatInt(parts.people)} of ${countVisits(parts.visits)} show no sign of a bot.` : `None of the ${countVisits(parts.visits)} shows a sign of a bot.`}
-        {parts.notChecked > 0 ? ` ${formatInt(parts.notChecked)} could not be checked, so a bot could still be among them.` : ""}
-        {parts.unclear > 0 ? ` ${formatInt(parts.unclear)} ${parts.unclear === 1 ? "is" : "are"} unclear.` : ""}
-      </p>
-    ) : null;
-  }
+  return <p className="m-0">{[answerSentence(answer), burstSentence(answer)].filter(Boolean).join(" ")}</p>;
+}
+
+/** Which bot is meant, in the words that the sentence above used for it. */
+function BotCalled({ bot, answer }: { bot: BotGroup; answer: BotAnswer }) {
+  const day = knownByDay(bot, answer);
+  return day ? <>{day}</> : <>the bot "<bdi>{bot.name}</bdi>"</>;
+}
+
+const Advice = ({ children }: { children: ReactNode }) => (
+  <p className="m-0 w-full max-w-prose text-sm leading-relaxed text-secondary-foreground wrap-anywhere" data-bot-advice="">{children}</p>
+);
+
+function ShowUnclear({ groups }: { groups: number }) {
   return (
-    <p className="m-0">
-      {parts && parts.bots > 0
-        ? `That is ${formatInt(parts.bots)} of ${countVisits(parts.visits)}. Up to ${ceilPercent(upToPeople(parts), parts.visits) ?? "almost all"} are people. `
-        : `${answer.bots === 1 ? "It" : "They"} came on days whose visits Google Analytics did not report in full, so Notice cannot say what share that is. `}
-      {parts && parts.unclear > parts.bots ? `Notice cannot tell for ${formatInt(parts.unclear)}. ` : ""}
-      {burstSentence(answer)}
-    </p>
+    <Button type="button" variant="outline" size="sm" onClick={() => {
+      const section = document.getElementById(UNSURE_ID);
+      section?.scrollIntoView();
+      section?.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
+    }}>{groups === 1 ? "Show it" : "Show them"}</Button>
   );
 }
 
+/** Why no fix is offered although bots were found. */
+function noFixReason(coming: readonly BotGroup[], bots: readonly BotGroup[]): string {
+  const reasons = new Set(coming.map(noRuleReason));
+  if (coming.length > 0) {
+    return `Notice has no fix to offer for ${coming.length === 1 ? "this bot" : "these bots"}. ${reasons.size === 1 ? [...reasons][0] : "Each one below says why."}`;
+  }
+  return bots.length > 0 ? "There is nothing left to fix: these bots have stopped coming, or their fix is already live."
+    : "Notice has no fix to offer here: it can only keep out one kind of device, and not a whole busy time.";
+}
+
 /** What to do now: the fix that keeps the most visits out, the work that is
- * under way, or that there is nothing to do and why. */
-export function MainAction({ state, candidates, bots, fixes, unsure, canAnswer, onFix }: {
-  state: BotAnswer["state"];
+ * under way, or the numbers without the bots where no fix is offered. Only a
+ * page without likely bots says that there is nothing to do. */
+export function MainAction({ answer, candidates, working, bots, coming, unsure, canAnswer, peopleOnly, onFix }: {
+  answer: BotAnswer;
+  /** Bots with a rule that nobody works on yet. */
   candidates: readonly FixableBot[];
+  /** The bot somebody works on, and its task. */
+  working: { bot: BotGroup; task: ReactNode } | null;
   bots: readonly BotGroup[];
-  fixes: ReadonlyMap<string, Parameters<typeof HandoffTaskBadge>[0]["handoff"]>;
+  /** Those among them that neither stopped nor have a fix that is live. */
+  coming: readonly BotGroup[];
   /** Groups and crowds that Notice cannot tell and nobody has answered. */
   unsure: number;
   canAnswer: boolean;
+  /** The visit numbers with the likely bots left out. */
+  peopleOnly: string;
   onFix: (bot: FixableBot) => void;
 }) {
   const [next] = candidates;
   if (next) {
     return (
       <>
-        <Button type="button" onClick={() => onFix(next)} data-bot-fix-this="">Fix this <ArrowRight aria-hidden /></Button>
-        <span className="min-w-0 text-sm text-muted-foreground wrap-anywhere">Keeps "<bdi>{next.name}</bdi>" out of your numbers</span>
+        <Button type="button" aria-describedby="bot-fix-says" onClick={() => onFix(next)} data-bot-fix-this="">Fix this <ArrowRight aria-hidden /></Button>
+        <span id="bot-fix-says" className="min-w-0 max-w-md flex-1 basis-60 text-sm leading-relaxed text-muted-foreground wrap-anywhere">
+          Prepares a task to keep <BotCalled bot={next} answer={answer} /> out of Google Analytics. Nobody is blocked, and past numbers do not change.
+        </span>
       </>
     );
   }
-  const working = bots.find((bot) => fixes.get(bot.id));
   if (working) {
-    return <span className="inline-flex flex-wrap items-center gap-2 text-sm text-secondary-foreground wrap-anywhere">A task to fix "{working.name}" is open <HandoffTaskBadge handoff={fixes.get(working.id) ?? null} /></span>;
+    return <span className="inline-flex flex-wrap items-center gap-2 text-sm text-secondary-foreground wrap-anywhere"><span>A task to fix <BotCalled bot={working.bot} answer={answer} /> is open</span> {working.task}</span>;
   }
-  if (state !== "bots" && state !== "none") return null;
-  const [refused] = bots.filter((bot) => !isFixable(bot));
+  if (answer.state !== "bots" && answer.state !== "none") return null;
+  // Beside likely bots, a few unclear groups are not what to look at first.
+  const cannotTell = unsure > 0 && (answer.state === "none" || !answer.parts || answer.parts.unclear > answer.parts.bots) ? `Notice cannot tell for ${unsure === 1 ? "one group" : `${formatInt(unsure)} groups`} of visits.${canAnswer ? ` If you know who ${unsure === 1 ? "it is" : "they are"}, your answer counts.` : ""}` : "";
+  if (answer.state === "none") {
+    return (
+      <>
+        <Advice><strong className="font-semibold text-foreground">Nothing to do.</strong> {cannotTell}</Advice>
+        {cannotTell ? <ShowUnclear groups={unsure} /> : null}
+      </>
+    );
+  }
   return (
     <>
-      <p className="m-0 max-w-prose text-sm leading-relaxed text-secondary-foreground wrap-anywhere" data-bot-nothing-to-do="">
-        <strong className="font-semibold text-foreground">Nothing to do.</strong>
-        {refused ? ` ${noRuleReason(refused)}` : ""}
-        {unsure > 0 ? ` Notice cannot tell for ${unsure === 1 ? "one group" : `${formatInt(unsure)} groups`} of visits.${canAnswer ? ` If you know who ${unsure === 1 ? "it is" : "they are"}, your answer counts.` : ""}` : ""}
-      </p>
-      {unsure > 0 ? (
-        <Button type="button" variant="outline" size="sm" onClick={() => {
-          const section = document.getElementById(UNSURE_ID);
-          section?.scrollIntoView();
-          section?.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
-        }}>{unsure === 1 ? "Show it" : "Show them"}</Button>
-      ) : null}
+      <Advice>{noFixReason(coming, bots)} You can still read your visit numbers without likely bots.</Advice>
+      <Button asChild><Link to={peopleOnly}>Show people only <ArrowRight aria-hidden /></Link></Button>
+      {cannotTell ? <><Advice>{cannotTell}</Advice><ShowUnclear groups={unsure} /></> : null}
     </>
   );
 }
@@ -124,35 +139,26 @@ function Figure({ part, value, percent, children }: { part: Part; value: string;
   );
 }
 
-export function Figures({ parts, apart, largest }: {
+export function Figures({ parts, apart }: {
   parts: BotParts;
   /** Likely bots on days that are not among these visits. */
   apart: number;
-  largest?: { name: string; visits: number };
 }) {
-  const { visits } = parts;
-  const found = parts.bots + apart;
+  const percent = partPercents(parts);
   return (
     <section aria-label="Who made the visits" className="flex flex-col gap-4">
       <SplitBar parts={parts} />
       <dl className="m-0 grid gap-x-8 gap-y-5 @lg:grid-cols-2 @4xl:grid-cols-4">
-        <Figure part="people" value={`Up to ${formatInt(upToPeople(parts))}`} percent={found > 0 && parts.bots === 0 ? null : ceilPercent(upToPeople(parts), visits)}>
-          {formatInt(parts.people)} show no sign of a bot.{parts.notChecked > 0 && parts.unclear > 0 ? " The rest could not be checked or are unclear."
-            : parts.notChecked > 0 ? " The rest could not be checked." : parts.unclear > 0 ? " The rest are unclear." : ""}
+        <Figure part="people" value={formatInt(parts.people)} percent={percent.people}>They show no sign of a bot.</Figure>
+        <Figure part="notChecked" value={formatInt(parts.notChecked)} percent={percent.notChecked}>
+          {parts.notChecked > 0 ? "Notice cannot tell: Google Analytics gave no details about the device." : "Google Analytics gave device details for every visit."}
         </Figure>
-        <Figure part="notChecked" value={formatInt(parts.notChecked)} percent={parts.notChecked > 0 ? roundPercent(parts.notChecked, visits) : null}>
-          {parts.notChecked > 0 ? "Google Analytics counts them without saying what device they came from." : "Google Analytics described the device of every visit."}
+        <Figure part="unclear" value={formatInt(parts.unclear)} percent={percent.unclear}>
+          {parts.unclear > 0 ? "Notice cannot tell: there are details and something is odd, but these can still be people." : "No other visit looks odd."}
         </Figure>
-        <Figure part="unclear" value={formatInt(parts.unclear)} percent={parts.unclear > 0 ? roundPercent(parts.unclear, visits) : null}>
-          {parts.unclear > 0 ? "Something is odd, and people could still explain it." : "Nothing here is in doubt."}
-        </Figure>
-        <Figure part="bots" value={found > 0 ? `At least ${formatInt(found)}` : "None found"} percent={apart > 0 ? null : floorPercent(parts.bots, visits)}>
-          {found === 0 ? "No visit shows clear signs of a bot." : (
-            <span className="wrap-anywhere">
-              {largest ? <>"<bdi>{largest.name}</bdi>" made the most: {formatInt(largest.visits)}.</> : null}
-              {apart > 0 ? ` ${parts.bots > 0 ? formatInt(apart) : "They"} came on days that are not part of the other three numbers.` : ""}
-            </span>
-          )}
+        <Figure part="bots" value={parts.bots > 0 ? `At least ${formatInt(parts.bots)}` : apart > 0 ? "None on these days" : "None found"} percent={percent.bots}>
+          {parts.bots > 0 ? "They behave like a program, not a person. There can be more where Notice cannot tell." : apart > 0 ? "" : "No visit shows clear signs of a bot."}
+          {apart > 0 ? ` ${parts.bots > 0 ? `Another ${formatInt(apart)}` : `The ${formatInt(apart)} above`} came on days that are in none of these four numbers.` : ""}
         </Figure>
       </dl>
     </section>

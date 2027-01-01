@@ -6,11 +6,11 @@ import { BarStrip } from "@/components/viz/BarStrip";
 import { cn } from "@/lib/utils";
 import { CERTAINTY_WORD, countingFrom, shareSentence } from "./bot-figures";
 
-/** One colour per kind of visit, wherever the page draws one. */
+/** One colour and one name per kind of visit, wherever the page shows one. */
 export const PART = {
-  people: { name: "People", ink: "text-traffic" },
-  notChecked: { name: "Could not be checked", ink: "text-unchecked" },
-  unclear: { name: "Unclear", ink: "text-muted-foreground" },
+  people: { name: "Look like people", ink: "text-traffic" },
+  notChecked: { name: "No device details", ink: "text-unchecked" },
+  unclear: { name: "Odd, but unclear", ink: "text-muted-foreground" },
   bots: { name: "Likely bots", ink: "text-foreground" },
 } as const;
 

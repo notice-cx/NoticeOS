@@ -43,8 +43,8 @@ export interface BotReading {
   report: BotReport;
 }
 
-/** The visits of the days with device data, split. The four parts add up to
- * `visits`. A day whose report GA4 cut had more visits than it says, so a share
+/** The visits of the days with device data, split. Each visit is in one part,
+ * and the four add up to `visits`. A day whose report GA4 cut had more visits than it says, so a share
  * with it in would be too high: it is left out and named. */
 export interface BotParts {
   from: string;
@@ -90,10 +90,48 @@ export interface BotAnswer {
   bots: number;
   visits: number;
   gaps: BotDayGaps;
-  /** The newest burst the detection calls large enough to change the totals. */
+  /** What made the day with the highest share. Without a share on any day, the
+   * newest burst the detection calls large enough to change the totals. */
   burst: BotNote | null;
-  /** The share of likely bots on each day the page draws. */
+  /** The share of likely bots on each of these days. */
   shares: BotShareDay[];
+}
+
+/** The first day with the highest share of likely bots, or null without one. */
+export function peakShare(shares: readonly BotShareDay[]): (BotShareDay & { share: number }) | null {
+  const known = shares.filter((day): day is BotShareDay & { share: number } => day.share !== null && day.share > 0);
+  return known.reduce<(typeof known)[number] | null>((best, day) => (best === null || day.share > best.share ? day : best), null);
+}
+
+/** The report's notes, and one for each crowd that a person called a bot: the
+ * detection takes its note back and has no sentence for the days that are left. */
+export function botNotes(report: BotReport): BotNote[] {
+  const marked = report.crowds.filter((crowd) => crowd.verdict === "bot").map((crowd): BotNote => ({
+    date: crowd.from,
+    to: crowd.to,
+    kind: "bot-burst",
+    ref: crowd.id,
+    alert: true,
+    text: `${crowd.days.reduce((sum, day) => sum + day.extra, 0).toLocaleString("en-US")} more visits than usual, marked as a bot.`,
+  }));
+  return [...report.notes, ...marked];
+}
+
+/** The visits that the subject of a note made on one day. */
+function madeOn(report: BotReport, note: BotNote, date: string): number {
+  return report.groups.find((group) => group.id === note.ref)?.days.find((day) => day.date === date)?.visits
+    ?? report.crowds.find((crowd) => crowd.id === note.ref)?.days.find((day) => day.date === date)?.extra ?? 0;
+}
+
+/** The sentence beside the figures is about the day that the small chart marks.
+ * Two different days there would be two stories. */
+function storyOf(report: BotReport, from: string, to: string, shares: readonly BotShareDay[]): BotNote | null {
+  const notes = botNotes(report).filter((note) => note.kind !== "crowd" && note.date <= to && note.to >= from);
+  const peak = peakShare(shares)?.date;
+  const [story] = peak
+    ? notes.filter((note) => note.date <= peak && note.to >= peak).sort((a, b) => madeOn(report, b, peak) - madeOn(report, a, peak))
+    : notes.filter((note) => note.alert).sort((a, b) => b.to.localeCompare(a.to));
+  return story ?? null;
 }
 
 /** The days the page draws, or null for a report without days. */
@@ -174,6 +212,13 @@ export function botAnswer(report: BotReport): BotAnswer {
   const state = STATES[summary.state];
   // Only a finished, whole day can say that there were no bots.
   const clean = report.days.some((day) => day.date >= from && day.date <= days.to && hasShare(day) && !day.provisional);
+  const shares = report.days
+    .filter((day) => day.date >= from && day.date <= days.to)
+    .map((day) => ({
+      date: day.date,
+      share: hasShare(day) && day.bots !== null && day.visits > 0 ? day.bots / day.visits : null,
+      provisional: day.provisional,
+    }));
   return {
     state: state !== "bots" && !clean ? "cannot-tell" : state,
     from,
@@ -183,16 +228,8 @@ export function botAnswer(report: BotReport): BotAnswer {
     bots: summary.bots ?? 0,
     visits: summary.visits,
     gaps: botDayGaps(report, from, days.to),
-    burst: report.notes
-      .filter((note) => note.alert && note.to >= from && note.date <= days.to)
-      .sort((a, b) => b.to.localeCompare(a.to))[0] ?? null,
-    shares: report.days
-      .filter((day) => day.date >= days.from && day.date <= days.to)
-      .map((day) => ({
-        date: day.date,
-        share: hasShare(day) && day.bots !== null && day.visits > 0 ? day.bots / day.visits : null,
-        provisional: day.provisional,
-      })),
+    burst: storyOf(report, from, days.to, shares),
+    shares,
   };
 }
 

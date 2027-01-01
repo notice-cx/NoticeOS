@@ -19,8 +19,10 @@ function Part({ title, children }: { title: string; children: ReactNode }) {
 
 /** What keeping one bot out of the numbers changes, and the task for it. The
  * task is only created when the person confirms it in the task form. */
-export function BotFixSheet({ group, site, evidenceUrl, onClose, onCreate }: {
+export function BotFixSheet({ group, day, site, evidenceUrl, onClose, onCreate }: {
   group: FixableBot;
+  /** What the page calls it when it is the bot of one day: "the Jun 29 bot". */
+  day: string | null;
   site: { id: string; name: string };
   evidenceUrl?: string;
   onClose: () => void;
@@ -37,7 +39,7 @@ export function BotFixSheet({ group, site, evidenceUrl, onClose, onCreate }: {
       onClose={onClose}
       className="md:max-w-[520px]"
       data={{ "data-bot-fix": group.id }}
-      header={<p className="m-0 min-w-0 text-sm text-muted-foreground wrap-anywhere">Fix this: {group.name}</p>}
+      header={<p className="m-0 min-w-0 text-sm text-muted-foreground wrap-anywhere">Fix this: {group.name}{day ? `, ${day}` : ""}</p>}
     >
       <h2 id={heading} data-autofocus="" tabIndex={-1} className="m-0 -mt-3 text-figure-sm text-foreground outline-none">Keep this bot out of your numbers</h2>
       <p className="m-0 text-sm leading-relaxed text-foreground">Notice prepares a task for whoever works on {site.name}. {FIX_APPROVAL}</p>

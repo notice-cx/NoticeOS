@@ -1,5 +1,5 @@
 import type { BotNote, BotReport } from "@noticeos/contract/bot-detector";
-import { botDayGaps } from "@shared/bot-detector";
+import { botDayGaps, botNotes } from "@shared/bot-detector";
 import type { SurfaceAnnotation } from "@shared/surface";
 import { HeroChart, type HeroCallout, type HeroSeries } from "@/components/surface/HeroChart";
 import { formatInt, formatSeriesDate } from "@/lib/format";
@@ -39,7 +39,7 @@ export function DayChart({ report, split, from, to, fixes, site }: {
   const early = days.filter((day) => day.provisional && (provisionalFrom === null || day.date < provisionalFrom));
   const cut = days.filter((day) => day.truncated);
   const withoutDevices = days.filter((day) => day.basis === "pages");
-  const inRange = report.notes.filter((note) => note.date <= to && note.to >= from);
+  const inRange = botNotes(report).filter((note) => note.date <= to && note.to >= from);
   const missing = Object.fromEntries(botDayGaps(report, from, to).missing.map((date) => [date, "Notice has no report for this day."]));
   const notesByDate = { ...missing, ...Object.fromEntries(days.map((day) => [day.date, [
     ...inRange.filter((note) => note.date <= day.date && note.to >= day.date).map((note) => note.text),
@@ -47,18 +47,16 @@ export function DayChart({ report, split, from, to, fixes, site }: {
     ...(day.truncated ? ["Google Analytics cut this day's report, so there were more visits than this."] : []),
     ...(early.includes(day) ? ["Google Analytics was still counting this day when Notice read it."] : []),
   ].join(" ")]).filter(([, text]) => text)) };
-  // The largest burst and the largest crowd: the two days that could be
-  // mistaken for each other.
+  // The largest burst and the largest crowd, the two days that could be mistaken
+  // for each other, or two bursts.
   const size = (note: BotNote) => {
     const inNote = (day: { date: string }) => day.date >= note.date && day.date <= note.to;
     const group = report.groups.find((entry) => entry.id === note.ref);
     return group ? sum(group.days.filter(inNote).map((day) => day.visits)) : report.crowds.find((entry) => entry.id === note.ref)?.visits ?? 0;
   };
-  const largest = (notes: BotNote[]) => notes.sort((a, b) => size(b) - size(a)).slice(0, 1);
-  const callouts = [
-    ...largest(inRange.filter((note) => note.alert)),
-    ...largest(inRange.filter((note) => note.kind === "crowd")),
-  ].map(callout);
+  const largest = (notes: BotNote[], most: number) => notes.sort((a, b) => size(b) - size(a)).slice(0, most);
+  const crowd = largest(inRange.filter((note) => note.kind === "crowd"), 1);
+  const callouts = [...largest(inRange.filter((note) => note.alert), 2 - crowd.length), ...crowd].map(callout);
   const annotations: SurfaceAnnotation[] = fixes.filter((fix) => fix.on >= from && fix.on <= to)
     .map((fix) => ({ date: fix.on, label: "Fix went live", detail: `${fix.group?.name ?? "A bot"} · task ${fix.task.taskId}` }));
   const firstWithDevices = days.find((day) => day.basis === "devices")?.date;
@@ -84,7 +82,7 @@ export function DayChart({ report, split, from, to, fixes, site }: {
         missingValue="Not known"
         annotations={annotations}
         callouts={callouts}
-        ariaLabel={`Visits a day on ${site}${split ? ", split into people, could not be checked, unclear and likely bots" : ""}`}
+        ariaLabel={`Visits a day on ${site}${split ? `, split into ${CHART_PARTS.map((part) => `“${PART[part].name}”`).join(", ")}` : ""}`}
       />
       {unseen ? <p className="m-0 text-xs leading-relaxed text-muted-foreground">{unseen}</p> : null}
     </>

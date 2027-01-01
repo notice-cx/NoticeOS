@@ -131,13 +131,15 @@ const ANSWER = {
 /** The two answers, or the one that was given with the way back. An answer
  * belongs to what the person saw: once the detection finds that the visits have
  * changed, it no longer applies it, and the person is asked again. */
-function Answer({ name, answering, settled, offer, question }: {
+function Answer({ name, answering, settled, offer, question, quiet = false }: {
   name: string;
   answering: Answering;
   /** The detection's report follows the answer. */
   settled: boolean;
   offer: readonly FindingDecision[];
   question?: string;
+  /** Beside an action that matters more. */
+  quiet?: boolean;
 }) {
   const { given, on, answer } = answering;
   const said = useId();
@@ -169,7 +171,7 @@ function Answer({ name, answering, settled, offer, question }: {
       <span className="flex flex-wrap gap-2">
         {offer.map((next) => {
           const { Icon, ask } = ANSWER[next];
-          return <Button key={next} type="button" variant="outline" size="sm" aria-label={`${ask}: ${name}`} onClick={press(next)}><Icon aria-hidden />{ask}</Button>;
+          return <Button key={next} type="button" variant="outline" size="sm" className={cn(quiet && "bg-transparent font-normal text-secondary-foreground shadow-none")} aria-label={`${ask}: ${name}`} onClick={press(next)}><Icon aria-hidden />{ask}</Button>;
         })}
       </span>
     </div>
@@ -296,17 +298,13 @@ export function GroupRow({ group, from, to, reportDays, visits, answering, actio
   answering: Answering;
   action?: ReactNode;
 }) {
-  // A corrected row keeps the place it was found in, so an answer never moves
-  // what the person is reading.
   const found = group.corrected?.from ?? group.verdict;
   const settled = group.corrected !== undefined;
-  const buttons = (
-    <Answer name={group.name} answering={answering} settled={settled} offer={["dismissed", "marked"]}
-      question={found === "bot" ? "Do you know who this is?" : undefined} />
-  );
-  // An unclear group asks at once; for a likely bot the evidence comes first.
-  // So does one whose earlier answer no longer holds.
-  const askAtOnce = answering.given !== null || found !== "bot";
+  const reply = { name: group.name, answering, settled };
+  // Notice has said that a likely bot is one, so the row asks only for the
+  // correction, and the evidence stands before the other answer. An unclear
+  // group asks for both, and so does one whose earlier answer no longer holds.
+  const onlyCorrects = answering.given === null && found === "bot";
   const title = group.certainty && !settled ? `Why Notice is ${CERTAINTY_WORD[group.certainty].toLowerCase()}` : "What Notice saw";
   return (
     <Row
@@ -325,7 +323,7 @@ export function GroupRow({ group, from, to, reportDays, visits, answering, actio
           ) : null}
           <div className="flex min-w-0 flex-col gap-6">
             <Evidence title={title} evidence={group.evidence} missing={group.missing} />
-            {askAtOnce ? null : buttons}
+            {onlyCorrects ? <Answer {...reply} offer={["marked"]} question="Can you confirm it?" /> : null}
           </div>
           <div className="flex min-w-0 flex-col gap-6">
             <Pages group={group} />
@@ -339,7 +337,8 @@ export function GroupRow({ group, from, to, reportDays, visits, answering, actio
         </div>
       }
     >
-      {askAtOnce ? buttons : null}
+      {!answering.answer && !answering.given ? null
+        : <Answer {...reply} offer={onlyCorrects ? ["dismissed"] : ["dismissed", "marked"]} quiet={onlyCorrects} />}
     </Row>
   );
 }
@@ -365,8 +364,9 @@ export function CrowdRow({ crowd, answering }: { crowd: BotCrowd; answering: Ans
         </div>
       }
     >
-      <Answer name={crowd.title} answering={answering} settled={settled}
-        offer={found === "people" && answering.given !== "dismissed" ? ["marked"] : ["dismissed", "marked"]} />
+      {!answering.answer && !answering.given ? null
+        : <Answer name={crowd.title} answering={answering} settled={settled}
+            offer={found === "people" && answering.given !== "dismissed" ? ["marked"] : ["dismissed", "marked"]} />}
     </Row>
   );
 }

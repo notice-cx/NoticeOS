@@ -1,11 +1,18 @@
 import { BOT_MIN_VISITS_FOR_SHARE, type BotCertainty, type BotDay, type BotGroup, type BotGroupPages, type BotLeaning } from "@noticeos/contract/bot-detector";
-import type { BotAnswer, BotDayGaps, BotParts, BotShareDay } from "@shared/bot-detector";
+import { peakShare, type BotAnswer, type BotDayGaps, type BotParts, type BotShareDay } from "@shared/bot-detector";
 import { shiftLabel } from "@shared/surface";
 import { formatInt, formatSeriesDate } from "@/lib/format";
 
 // The words and the rounding around what Bot Detector found. Likely bots are a
-// floor, so they round down and say "at least"; people are a ceiling, so they
-// round up and say "up to". Nothing here judges a visit.
+// floor, so they round down and say "at least". Nothing here judges a visit.
+
+/** The switch over the visits on Growth is kept in the address, like the period,
+ * so a link can open the chart with the likely bots left out. */
+export const VISITS_PARAM = "visits";
+
+export function peopleOnlyPath(growth: string): string {
+  return `${growth}${growth.includes("?") ? "&" : "?"}${VISITS_PARAM}=people#sessions`;
+}
 
 export const CERTAINTY_WORD: Record<BotCertainty, string> = {
   high: "Very sure",
@@ -27,26 +34,30 @@ export function floorPercent(part: number, whole: number): string | null {
   return tenths > 0 ? `${tenths}%` : null;
 }
 
-/** A ceiling in percent. Short of everything it never says 100%. */
-export function ceilPercent(part: number, whole: number): string | null {
-  if (whole <= 0) return null;
-  const percent = (part * 100) / whole;
-  if (part >= whole || Math.ceil(percent) < 100) return `${Math.ceil(percent)}%`;
-  const tenths = Math.ceil(percent * 10) / 10;
-  return tenths < 100 ? `${tenths}%` : null;
-}
+type Part = "people" | "notChecked" | "unclear" | "bots";
 
-export function roundPercent(part: number, whole: number): string | null {
-  if (whole <= 0) return null;
-  const percent = Math.round((part * 100) / whole);
-  if (percent === 0 && part > 0) return "under 1%";
-  if (percent === 100 && part < whole) return "over 99%";
-  return `${percent}%`;
+/** The four parts in percent, which add up to 100. Likely bots round down, as in
+ * the headline, and the others share what is left by their largest remainders.
+ * They all take a decimal when the headline does. */
+export function partPercents(parts: BotParts): Record<Part, string | null> {
+  const { visits } = parts;
+  const scale = parts.bots * 100 < visits && floorPercent(parts.bots, visits) ? 10 : 1;
+  const all = 100 * scale;
+  const names: Part[] = ["people", "notChecked", "unclear", "bots"];
+  const units = Object.fromEntries(names.map((part) => [part, visits > 0 ? Math.floor((parts[part] * all) / visits) : 0])) as Record<Part, number>;
+  let left = visits > 0 ? all - names.reduce((sum, part) => sum + units[part], 0) : 0;
+  const remainder = (part: Part) => (parts[part] * all) % visits;
+  for (const part of names.slice(0, 3).sort((a, b) => remainder(b) - remainder(a))) {
+    if (left > 0) { units[part] += 1; left -= 1; }
+  }
+  const said = (value: number) => (scale === 1 ? `${value}%` : `${(value / 10).toFixed(1)}%`);
+  return Object.fromEntries(names.map((part) => [part,
+    visits <= 0 || parts[part] === 0 ? null
+      : units[part] === 0 ? `under ${scale === 1 ? "1" : "0.1"}%`
+        : units[part] === all && parts[part] < visits ? `over ${scale === 1 ? "99" : "99.9"}%`
+          : said(units[part]),
+  ])) as Record<Part, string | null>;
 }
-
-/** Everything but the likely bots: a visit that is unclear or could not be
- * checked can be a person too, and a ceiling without them would be too low. */
-export const upToPeople = (parts: BotParts): number => parts.visits - parts.bots;
 
 /** Likely bots on days that cannot be part of a share. */
 export const botsApart = (answer: BotAnswer): number => Math.max(0, answer.bots - (answer.parts?.bots ?? 0));
@@ -102,6 +113,29 @@ export function botHeadline(answer: BotAnswer): string {
     : `At least ${formatInt(parts.bots)} of ${countVisits(parts.visits)} ${parts.bots === 1 ? "looks" : "look"} automated`;
 }
 
+/** The split in words: every visit is in it once. */
+function splitSentence({ visits, people, bots }: BotParts): string {
+  const rest = visits - people - bots;
+  const who = people === visits ? `All ${countVisits(visits)} look like people` : `${formatInt(people)} of ${countVisits(visits)} ${people === 1 ? "looks" : "look"} like people`;
+  const found = `at least ${formatInt(bots)} ${bots === 1 ? "looks" : "look"} automated`;
+  if (bots === 0) return rest > 0 ? `${who}. Notice cannot tell for the other ${formatInt(rest)}, so bots could still be among them.` : `${who}.`;
+  return rest > 0 ? `${who}, ${found}, and Notice cannot tell for the other ${formatInt(rest)}.` : `${who}, and ${found}.`;
+}
+
+/** How many visits look like people, how many look automated, and for how many
+ * Notice cannot tell. */
+export function answerSentence(answer: BotAnswer): string {
+  const { parts } = answer;
+  const apart = botsApart(answer);
+  if (apart === 0) return parts ? splitSentence(parts) : "";
+  if (parts && parts.bots > 0) {
+    return `${splitSentence(parts)} Another ${countVisits(apart)} ${apart === 1 ? "looks" : "look"} automated on days that Google Analytics did not report in full.`;
+  }
+  const cannotShare = `${apart === 1 ? "It" : "They"} came on days that Google Analytics did not report in full, so Notice cannot say what share that is.`;
+  if (!parts) return cannotShare;
+  return `${cannotShare} On the other days, ${splitSentence(parts).replace(/^All/, "all")}`;
+}
+
 /** The burst that explains the figures, dated. One that began before them has a
  * total of its own, which beside theirs would read as a contradiction. */
 export function burstSentence(answer: BotAnswer): string | null {
@@ -111,12 +145,25 @@ export function burstSentence(answer: BotAnswer): string | null {
   return `${dayRange(burst.date, burst.to)}: ${burst.text}`;
 }
 
+/** The shares of the days the answer is about, and of no other day. */
+export function answerShares(answer: BotAnswer): BotShareDay[] {
+  const range = answerRange(answer);
+  return range ? answer.shares.filter((day) => day.date >= range.from && day.date <= range.to) : [];
+}
+
+/** The day or days a bot is known by, when the sentence beside the figures is
+ * about it: "the Jun 29 bot". Null for any other bot. */
+export function knownByDay(bot: Pick<BotGroup, "id">, answer: BotAnswer): string | null {
+  const { burst } = answer;
+  if (!burst || burst.ref !== bot.id || !burstSentence(answer)) return null;
+  return burst.date === burst.to ? `the ${formatSeriesDate(burst.date)} bot` : `the bot of ${dayRange(burst.date, burst.to)}`;
+}
+
 /** The share strip in words: the highest day against the others. */
 export function shareSentence(shares: readonly BotShareDay[]): { peak: string; day: string; rest: string | null } | null {
-  const known = shares.filter((day): day is BotShareDay & { share: number } => day.share !== null);
-  const top = known.reduce<(typeof known)[number] | null>((best, day) => (best === null || day.share > best.share ? day : best), null);
-  if (!top || top.share === 0) return null;
-  const others = known.filter((day) => day !== top).map((day) => day.share).sort((a, b) => a - b);
+  const top = peakShare(shares);
+  if (!top) return null;
+  const others = shares.filter((day) => day.share !== null && day.date !== top.date).map((day) => day.share ?? 0).sort((a, b) => a - b);
   const said = (share: number) => (share === 0 ? "0%" : share < 0.01 ? "Under 1%" : `${Math.floor(share * 100)}%`);
   const low = said(others[0] ?? 0);
   const high = said(others.at(-1) ?? 0);

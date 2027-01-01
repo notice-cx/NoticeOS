@@ -58,11 +58,12 @@ The signed-in workspace and navigation drawer use warmer neutrals.
   `financial-cost` (violet) identify what a series measures, regardless of
   direction (`test/brand-identity.test.ts`). `asset-1` through `asset-6` assign
   consistent per-asset series colours in asset ID order.
-- **Kinds of visit (Bot Detector):** `traffic` for people, `unchecked` (ochre)
-  for visits that could not be checked, `muted-foreground` for unclear ones and
-  `foreground` for likely bots, in that order from the bottom of a stack.
-  `PART` in `BotMarks.tsx` holds the four, and every bar, chart and legend takes
-  them from it. A visit that could not be checked never has the colour of a
+- **Kinds of visit (Bot Detector):** `traffic` for **Look like people**,
+  `unchecked` (ochre) for **No device details**, `muted-foreground` for **Odd,
+  but unclear** and `foreground` for **Likely bots**, in that order from the
+  bottom of a stack. `PART` in `BotMarks.tsx` holds the four names and colours,
+  and every bar, chart and legend takes them from it. Google Analytics gave no
+  device details for the second kind, so such a visit never has the colour of a
   person. `unchecked` has the hue of `chart-distorted`, which also marks a limit
   of the measurement, and it is never used for text.
 - **Trend & pace:** `trend-positive` / `trend-negative` (and `pace-on` /
@@ -239,20 +240,31 @@ redirect intact.
   `HASH_TAB` routes `#timeline` to **Results** at `/activity`.
 - **Bot Detector** (`BotDetectorTab`) opens with the current answer as its
   headline and one primary action, then the visits split into four figures and
-  the daily chart. The result of an earlier fix has its own section, so a bot
-  that left is never the headline while others are still there. “At least” is
-  rounded down and “up to” is rounded up, and “up to” counts every visit that
-  could be a person. A number that is not known is written as “Not known”, and a
-  day that is missing, cut short or still being counted is named. When no rule
-  is offered, the place of the action says “Nothing to do” and why. Page
-  addresses and browser names are what visitors sent: they are plain text, never
-  a link, and the task text leaves page addresses out. The two reports of Google Analytics count visits differently,
+  the daily chart. Each visit is in exactly one figure, as in the bar above
+  them: the figures add up to all visits and their percentages to 100, and the
+  sentence under the headline repeats them. “At least” is rounded down. The
+  opening is about one period and one bot: the sentence, the marked day of the
+  small chart and the action name the same one. A bot that left and the result
+  of a fix have their own sections. A number that is not known is written as
+  “Not known”, and a day that is missing, cut short or still being counted is
+  named.
+- **The action on Bot Detector** says which bot it means, that nobody is blocked
+  and that past numbers stay. When bots were found and no fix is offered, its
+  place says why and leads to **Growth** with **People only** on. “Nothing to do”
+  is for a page without likely bots. **These are real people** is in the row of
+  every likely bot, outlined and never filled. An answered row stays in its
+  place until the page is opened again; the numbers and the opening follow the
+  answer at once.
+- **Text from visitors.** Page addresses and browser names are what visitors
+  sent: they are plain text, never a link, and the task text leaves page
+  addresses out. The two reports of Google Analytics count visits differently,
   so the tab draws its own daily chart and says once that it does not have to
   match **Growth**.
 - **A changed view says so.** While **People only** is on, a line in the accent
   colour above the chart says how many visits are left out and how many stay in
-  without being known. The chart keeps all visits as a mark beside each bar, and
-  the switch starts on **All visits** each time the page is opened.
+  without being known. The chart keeps all visits as a mark beside each bar. The
+  switch is kept in the address, so a link can open the chart with it on, and
+  another tab turns it off.
 
 ## The Wall
 

@@ -13,6 +13,7 @@ import { BotAnswerLine } from "@/routes/asset-detail/BotAnswerLine";
 import { BotDetectorTab } from "@/routes/asset-detail/BotDetectorTab";
 import { GroupRow } from "@/routes/asset-detail/BotRows";
 import { SessionsPanel } from "@/routes/asset-detail/PeopleOnly";
+import { peopleOnlyPath } from "@/routes/asset-detail/bot-figures";
 import { exampleBotReport, exampleDays, exampleSite, exampleVisitors, type ExampleVisits } from "../../../scripts/demo-bot-visits.mts";
 import { everyTabPayload } from "./asset-detail-fixture";
 
@@ -77,7 +78,7 @@ describe("each state has its own answer", () => {
     ["no analysis yet", null, /Nothing to check yet/, /has not analyzed any/],
     ["too few visits", exampleBotReport({ days: exampleDays(END, 45, 2), visitors: [] }), /Too few visits to tell/, /Notice needs 100/],
     ["no device data", report({ devicesFrom: "2027-01-01", visitors: [] }), /Not known yet/, /has not described the devices/],
-    ["no bots", report({ visitors: [], crowds: [] }), /No bots found|No clear bots found/, /could not be checked, so a bot could still be among them/],
+    ["no bots", report({ visitors: [], crowds: [] }), /No bots found|No clear bots found/, /look like people\. Notice cannot tell for the other [\d,]+, so bots could still be among them/],
   ])("%s", (_name, from, headline, text) => {
     open(detail(from));
     expect(answer()).toMatch(headline);
@@ -92,8 +93,9 @@ describe("each state has its own answer", () => {
     for (const day of only.days.slice(-3)) day.truncated = true;
     open(detail(only));
     expect(answer()).toBe("At least 900 visits look automated");
-    expect(figure("bots")).toContain("At least 900");
-    expect(document.querySelector("[data-bot-detector]")!.textContent).not.toMatch(/\b0%|None found|Up to 100% are people/);
+    expect(figure("bots")).toContain("None on these days");
+    expect(figure("bots")).toContain("The 900 above came on days that are in none of these four numbers.");
+    expect(document.querySelector("[data-bot-detector]")!.textContent).not.toMatch(/\b0%|None found/);
     expect(document.querySelector("[data-bot-gaps]")).toHaveTextContent("Jul 2 to Jul 4 are left out");
     // It is there now: not among those seen earlier, and with its fix.
     expect(document.querySelector("[data-bot-section='Seen earlier']")).toBeNull();
@@ -106,18 +108,36 @@ describe("each state has its own answer", () => {
     for (const day of unsure.days) { day.unclear = day.unclear === null ? null : day.unclear + (day.bots ?? 0); day.bots = day.bots === null ? null : 0; }
     open(detail(unsure));
     expect(answer()).toBe("No clear bots found");
-    expect(document.querySelector("[data-bot-nothing-to-do]")).toHaveTextContent(`Nothing to do. Notice cannot tell for ${unsure.groups.length} groups of visits.`);
+    expect(document.querySelector("[data-bot-advice]")).toHaveTextContent(`Nothing to do. Notice cannot tell for ${unsure.groups.length} groups of visits.`);
     Element.prototype.scrollIntoView = vi.fn();
     press("Show them");
-    expect(document.activeElement!.closest("[data-bot-section]")).toHaveAttribute("data-bot-section", "Not sure about these");
+    expect(document.activeElement!.closest("[data-bot-section]")).toHaveAttribute("data-bot-section", "Odd, but unclear");
   });
 
-  it("counts the visits that could not be checked apart from people, in the split and the chart", () => {
+  it("puts every visit in one of four numbers that add up, as their bar does", () => {
     open(detail(site));
-    const parts = readBotAnswer(site, [])!.parts!;
-    expect(count(figure("notChecked"))).toBe(parts.notChecked);
-    expect(figure("people")).toContain(`${parts.people.toLocaleString("en-US")} show no sign of a bot`);
-    expect(screen.getByLabelText(/^Visits a day on Meadow Board, split into people, could not be checked, unclear and likely bots/)).toBeInTheDocument();
+    const { parts } = readBotAnswer(site, [])!;
+    const all = ["people", "notChecked", "unclear", "bots"] as const;
+    expect(all.map((part) => count(figure(part)))).toEqual(all.map((part) => parts![part]));
+    expect(all.reduce((sum, part) => sum + count(figure(part)), 0)).toBe(parts!.visits);
+    expect(all.reduce((sum, part) => sum + Number(/(\d+)%/.exec(figure(part))![1]), 0)).toBe(100);
+    expect(document.body.textContent).not.toMatch(/up to [\d,]+/i);
+    expect(screen.getByLabelText(/^Visits a day on Meadow Board, split into “Look like people”, “No device details”, “Odd, but unclear”, “Likely bots”/)).toBeInTheDocument();
+  });
+
+  it("keeps one period and one bot on the first screen, and tells of an earlier one below", () => {
+    const left = report({ crowds: [], visitors: [
+      { ...exampleVisitors(END, 1400)[1]!, visits: (date) => (date < "2026-06-24" ? 400 : 0) },
+      { ...exampleVisitors(END, 1400)[2]!, visits: () => 60 },
+    ] });
+    const gone = left.groups.find((group) => group.status.state === "gone")!;
+    open(detail(left));
+    const opening = document.querySelector("[data-surface-hero]")!;
+    expect(opening.textContent).toContain("Jun 24 to Jul 4");
+    expect(opening.textContent).not.toContain(gone.name);
+    expect(opening.textContent).not.toMatch(/on Jun (?:1\d|2[0-3])\b/);
+    expect(within(document.querySelector<HTMLElement>("[data-bot-section='Seen earlier']")!).getByRole("heading", { name: gone.name })).toBeInTheDocument();
+    expect(screen.getByText(/^The numbers at the top start on Jun 24\./)).toBeInTheDocument();
   });
 });
 
@@ -127,7 +147,7 @@ describe("a person's correction", () => {
   it("follows the press in the row, the numbers and the actions, and Undo brings all of it back", async () => {
     const { writes } = open(detail(site));
     const before = { bots: figure("bots"), headline: answer() };
-    press(`Evidence: ${burst.name}`);
+    // In the row, without opening it.
     press(`These are real people: ${burst.name}`);
 
     expect(within(row(burst.name)).getByText("Marked as real people")).toBeInTheDocument();
@@ -157,6 +177,27 @@ describe("a person's correction", () => {
     press(`This is a bot: ${crowd.title}`);
     expect(count(figure("bots"))).toBeGreaterThan(withGroup);
     await waitFor(() => expect(writes()).toHaveLength(2));
+  });
+
+  it("keeps an answered row in its place until the page is opened again, and then under what the person said", () => {
+    const sections = (name: string) => row(name).closest("[data-bot-section]")!.getAttribute("data-bot-section");
+    const { unmount } = open(detail(site));
+    press(`These are real people: ${burst.name}`);
+    press(`This is a bot: ${crowd.title}`);
+    expect([sections(burst.name), sections(crowd.title)]).toEqual(["Likely bots", "Unusual, but people"]);
+    // The opening follows at once: it is about the day that the small chart marks.
+    const hero = document.querySelector("[data-surface-hero]")!.textContent!;
+    expect(hero).not.toContain("Jun 29");
+    expect(hero).toContain("marked as a bot");
+    unmount();
+
+    const at = "2026-07-04T10:00:00.000Z";
+    open(detail(site, { decisions: [
+      { kind: "finding", key: key(burst.id), status: "dismissed", decidedAt: at, updatedAt: at },
+      { kind: "finding", key: key(crowd.id), status: "marked", decidedAt: at, updatedAt: at },
+    ] }));
+    expect([sections(burst.name), sections(crowd.title)]).toEqual(["Unusual, but people", "Likely bots"]);
+    expect(screen.getByRole("button", { name: `Undo the answer about ${burst.name}` })).toBeInTheDocument();
   });
 
   it("takes the answer back when it could not be saved", async () => {
@@ -198,6 +239,9 @@ describe("a person's correction", () => {
 describe("Fix this", () => {
   it("shows the rule, who it could affect and the tests, and creates nothing before the person confirms", async () => {
     const { writes } = open(detail(site));
+    // The button says which bot it means, and what the press does and does not do.
+    expect(document.querySelector("[data-bot-fix-this]")).toHaveAccessibleDescription(
+      "Prepares a task to keep the Jun 29 bot out of Google Analytics. Nobody is blocked, and past numbers do not change.");
     fireEvent.click(document.querySelector("[data-bot-fix-this]")!);
     const sheet = screen.getByRole("dialog");
     for (const heading of ["The exact rule", "Who it could wrongly affect", "How to test it"]) {
@@ -213,12 +257,14 @@ describe("Fix this", () => {
     expect(writes()).toEqual([]);
   });
 
-  it("says that there is nothing to do and why when no rule is offered", () => {
+  it("says why no fix is offered, and offers the numbers without the bots instead", () => {
     const refused = structuredClone(report({ visitors: exampleVisitors(END, 1400).slice(0, 1), crowds: [] }));
     const bot = refused.groups.find((group) => group.verdict === "bot")!;
     Object.assign(bot.fix, { text: "People use this device too.", conditions: null });
     open(detail(refused));
-    expect(document.querySelector("[data-bot-nothing-to-do]")).toHaveTextContent("Nothing to do. People use this device too.");
+    expect(document.querySelector("[data-bot-advice]")).toHaveTextContent("Notice has no fix to offer for this bot. People use this device too. You can still read your visit numbers without likely bots.");
+    expect(document.body.textContent).not.toContain("Nothing to do");
+    expect(screen.getByRole("link", { name: /Show people only/ })).toHaveAttribute("href", "/assets/meadow.example/growth?visits=people#sessions");
     expect(screen.queryByRole("button", { name: /^Fix this/ })).toBeNull();
     press(`Evidence: ${bot.name}`);
     expect(within(row(bot.name)).getByRole("heading", { name: "Why Notice offers no rule" })).toBeInTheDocument();
@@ -237,16 +283,23 @@ describe("Fix this", () => {
     open(detail(site, { handoffTasks: [handoff("2026-07-03T18:00:00Z")], annotations: { items: [], olderCount: 0 } }));
     const fixed = document.querySelector("[data-bot-fixed]")!;
     expect(fixed).toHaveAttribute("data-bot-fixed", "too-early");
-    expect(fixed.textContent).toContain("Task closed on Jul 3. No release names it, so Notice compares from that day.");
+    expect(fixed.textContent).toContain("The task was finished on Jul 3.");
   });
 });
 
 describe("People only on the sessions chart", () => {
   const trend = { series: [], provisionalFrom: null, collectedAt: null, timeZoneChanges: [] };
-  const panel = (from: BotReport | null) => render(
-    <SessionsPanel botDays={readBotDays(from, [])} title="Sessions" asset="Meadow Board" trends={[{ label: "Google Analytics", trend }] as never}
-      days={28} aggregate="sum" unit="sessions" format={String} timeline={[]} />,
+  const panel = (from: BotReport | null, address = "/assets/med/growth") => render(
+    <MemoryRouter initialEntries={[address]}>
+      <SessionsPanel botDays={readBotDays(from, [])} title="Sessions" asset="Meadow Board" trends={[{ label: "Google Analytics", trend }] as never}
+        days={28} aggregate="sum" unit="sessions" format={String} timeline={[]} />
+    </MemoryRouter>,
   );
+
+  it("is on when a link asks for it", () => {
+    panel(site, peopleOnlyPath("/assets/med/growth"));
+    expect(screen.getByRole("status")).toHaveTextContent("People only is on.");
+  });
 
   it("says so whenever it is on, keeps the original numbers beside it, and turns off again", () => {
     panel(site);

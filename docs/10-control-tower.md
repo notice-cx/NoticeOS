@@ -849,7 +849,7 @@ no section, such as an old `/codebase` link, opens **Overview**.
 | **Alerts** | Open alerts, those no longer current, and history |
 | **Tasks** | This asset's open and waiting task counts, with links into the Tasks board on its project |
 | **Results** | **Outcome checks**, then **Deploys with no outcome check** (`DeploysWithoutCheck.tsx`), before **Timeline**, with actions to log a change or register a check, and link outreach for products with a campaign |
-| **Bot Detector** | How many of the visits that Google Analytics counts look automated: the current answer, the visits split into people, could not be checked, unclear and likely bots, the days, and each group with its evidence. A person can correct a group, and **Fix this** prepares a task (`BotDetectorTab.tsx`) |
+| **Bot Detector** | How many of the visits that Google Analytics counts look automated: the current answer, the visits split into **Look like people**, **No device details**, **Odd, but unclear** and **Likely bots**, the days, and each group with its evidence. A person can correct a group, and **Fix this** prepares a task (`BotDetectorTab.tsx`) |
 | **Data sources** | Data sources, the setup checklist, the scheduled jobs (on Notice's own page only), daily metrics, and each source's last 30 days |
 | **Settings** | Asset management — see below, including **Tracked search terms** |
 
