@@ -23,9 +23,10 @@ const ANSWER = {
 } as const;
 
 /** The two answers, or the one that was given with the way back. An answer
- * belongs to what the person saw. The detection leaves later visits out of it
- * when they can be somebody else's: then the person is asked again, about some
- * of the visits or about all of them. */
+ * belongs to what the person saw. The detection leaves visits of other days out
+ * of it when they can be somebody else's: then the person is asked again, about
+ * some of the visits or about all of them. The days left out can lie between days
+ * that the answer covers, so the sentence does not say "from this day on". */
 export function Reply({ name, answering, settled, outdated, offer, question, quiet = false }: {
   name: string;
   answering: Answering;
@@ -60,7 +61,7 @@ export function Reply({ name, answering, settled, outdated, offer, question, qui
   const left = given ? (
     <p id={said} className="m-0 w-full max-w-prose text-sm leading-relaxed text-secondary-foreground" data-bot-answer-outdated="">
       {marked} {settled && outdated
-        ? `It does not cover ${countVisits(outdated.visits)} from ${formatSeriesDate(outdated.from)} on: they can be somebody else's, so they count as unclear.${answer ? " A new answer covers them too." : ""}`
+        ? `It does not cover ${countVisits(outdated.visits)} on other days, the first on ${formatSeriesDate(outdated.from)}: they can be somebody else's, so they count as unclear.${answer ? " A new answer covers them too." : ""}`
         : "These visits came later and can be somebody else's, so Notice shows its own answer again."}
     </p>
   ) : null;

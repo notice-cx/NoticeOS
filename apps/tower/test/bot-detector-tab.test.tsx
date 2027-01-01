@@ -1,5 +1,5 @@
 import { QueryClientProvider, useQuery } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { Toaster, toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -360,7 +360,7 @@ describe("a person's correction", () => {
     const later = applyBotCorrections(site, botCorrections(decisions)).groups.find((group) => group.id === daily.id)!.outdatedCorrection!.visits;
     expect(later).toBeGreaterThan(500);
     expect(document.querySelector("[data-bot-answer-outdated]")).toHaveTextContent(
-      `Marked as real people on Jun 20. It does not cover ${later} visits from Jun 21 on: they can be somebody else's, so they count as unclear. A new answer covers them too.`);
+      `Marked as real people on Jun 20. It does not cover ${later} visits on other days, the first on Jun 21: they can be somebody else's, so they count as unclear. A new answer covers them too.`);
     expect(screen.getByRole("button", { name: `Undo the answer about ${daily.name}` })).toBeInTheDocument();
     const before = count(figure("unclear"));
     press(`These are real people: ${daily.name}`);
@@ -473,6 +473,22 @@ describe("a campaign: visits from one source that read nothing", () => {
     press(`Undo the answer about ${campaign.name}`);
     expect(screen.getByRole("button", { name: `These are real people: ${campaign.name}` })).toHaveFocus();
     await waitFor(() => expect(writes()).toMatchObject([{ method: "DELETE", body: { key: earlier } }]));
+  });
+
+  it("counts as a bot only the days that an answer covers, and asks about the other ones", () => {
+    const earlier = botDecisionKey("source:news.example.net:2026-07-02");
+    const note = botMarkNote({ from: "2026-07-02", to: "2026-07-03", busiest: 600, engaged: 0, version: null, spread: null });
+    open(detail(from));
+    const before = count(figure("bots"));
+    cleanup();
+    open(detail(from, { decisions: [{ kind: "finding", key: earlier, status: "marked", decidedAt: at, updatedAt: at, note } as never] }));
+    // July 2 is part of no share, and nobody has answered about July 4.
+    expect(count(figure("bots")) - before).toBe(600);
+    expect(within(row(campaign.name)).getByText(/^Marked as a bot/).closest("p")).toHaveTextContent(
+      "It does not cover 600 visits on other days, the first on Jul 4: they can be somebody else's, so they count as unclear. A new answer covers them too.");
+    for (const ask of ["These are real people", "This is a bot", "Undo the answer about"]) {
+      expect(screen.getByRole("button", { name: ask.startsWith("Undo") ? `${ask} ${campaign.name}` : `${ask}: ${campaign.name}` })).toBeInTheDocument();
+    }
   });
 });
 
