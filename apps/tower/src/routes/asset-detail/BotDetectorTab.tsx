@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { useDecisionWriters } from "@/hooks/useDecisionWriters";
 import { useFindingDecisions } from "@/hooks/useFindingDecisions";
 import { useCanEditWorkspace } from "@/lib/browser-context";
-import { botFixHandoff, isFixable, type FixableBot } from "@/lib/bot-fix-task";
+import { botFixHandoff, coversPart, isFixable, type FixableBot } from "@/lib/bot-fix-task";
 import { formatInt, formatSeriesDate } from "@/lib/format";
 import { findingEvidenceUrl, taskHandoffPrefill } from "@/lib/task-handoff";
 import { cn } from "@/lib/utils";
@@ -30,6 +30,7 @@ const sum = (values: readonly number[]): number => values.reduce((total, value) 
 
 type Listed = BotCrowd | (BotGroup & { visitsInRange: number });
 const visitsOf = (item: Listed): number => ("visitsInRange" in item ? item.visitsInRange : item.visits);
+const nameOf = (item: Listed): string => ("title" in item ? item.title : item.name);
 const bySize = (a: Listed, b: Listed): number => visitsOf(b) - visitsOf(a);
 
 /**
@@ -87,6 +88,10 @@ function Reading({ data, saved, analyzedAt }: { data: AssetDetailFor<"bot-detect
   // so Undo is where the person looks. Everything else follows the answer.
   const [placed, setPlaced] = useState<Record<string, BotVerdict>>({});
   const standing = (item: Listed): BotVerdict => placed[item.id] ?? item.verdict;
+  // What was answered before the page was opened is always in view, so the
+  // person can find the answer and take it back.
+  const [answeredBefore] = useState(() => new Set(botCorrections(data.decisions).map((correction) => correction.id)));
+  const always = (item: Listed): boolean => answeredBefore.has(item.id);
   const growth = peopleOnlyPath(useAssetTabPath()(asset.id, "growth"));
 
   const window = botPageDays(report);
@@ -108,10 +113,12 @@ function Reading({ data, saved, analyzedAt }: { data: AssetDetailFor<"bot-detect
     return page ? `${page}/bot-detector` : undefined;
   }, [asset.id]);
 
+  const fixedOf = (group: BotGroup) => fixes.fixed.find((fix) => fix.group?.id === group.id);
   /** Whether a bot needs no fix any more: it stopped, or its fix is live. */
   const quiet = (group: BotGroup): boolean => {
-    const done = fixes.fixed.find((fix) => fix.group?.id === group.id);
-    return done ? done.result.state !== "still-here" : group.status.state === "gone";
+    const done = fixedOf(group);
+    // The same rule again would not keep out more than it already does.
+    return done ? done.result.state !== "still-here" || coversPart(group) : group.status.state === "gone";
   };
   const canFix = <T extends BotGroup>(group: T): group is T & FixableBot =>
     isFixable(group) && !filed[group.id] && !fixes.open.has(group.id) && !quiet(group);
@@ -132,16 +139,21 @@ function Reading({ data, saved, analyzedAt }: { data: AssetDetailFor<"bot-detect
   const fixedIds = new Set(fixes.fixed.map((fix) => fix.group?.id));
   const stands = (items: readonly Listed[], verdict: BotVerdict) => items.filter((item) => standing(item) === verdict);
   const bots = stands([...current.groups, ...listed.crowds], "bot").sort(bySize);
-  const unsure = [...stands(current.groups, "unclear"), ...stands(listed.crowds, "unclear")];
+  const unsure = [...stands(current.groups, "unclear"), ...stands(listed.crowds, "unclear")].sort(bySize);
   const people = stands([...listed.groups, ...listed.crowds], "people").sort(bySize);
   const earlier = stands(listed.groups, "bot").filter((group) => !inCurrent.has(group.id) && !fixedIds.has(group.id));
-  // First the bot the answer names, so the button beside the sentence never
-  // means another one, then the most visits.
-  const named = (group: BotGroup): number => Number(knownByDay(group, answer) !== null);
+  // The bot the answer names comes first, so the action beside the sentence never
+  // means another one. Without one, the largest that can be fixed does.
+  const named = (group: BotGroup): boolean => knownByDay(group, answer) !== null;
   const stillBots = current.groups.filter((group) => group.verdict === "bot")
-    .sort((a, b) => named(b) - named(a) || b.visitsInRange - a.visitsInRange);
-  const candidates = stillBots.filter(canFix);
+    .sort((a, b) => Number(named(b)) - Number(named(a)) || b.visitsInRange - a.visitsInRange);
+  const waiting = stillBots.filter((group) => !quiet(group) && !taskOf(group));
+  const fixable = waiting.find(canFix);
+  const next = waiting.find(named) ?? fixable ?? waiting[0] ?? null;
   const worked = stillBots.find((bot) => taskOf(bot));
+  const finished = stillBots.find(quiet);
+  const unanswered = unsure.filter((item) => item.verdict === "unclear").sort(bySize);
+  const [odd] = unanswered;
 
   const row = (item: Listed, range = { from, to }) => ("visitsInRange" in item ? (
     <GroupRow key={item.id} group={item} from={range.from} to={range.to} reportDays={report.days.filter((day) =>
@@ -159,9 +171,12 @@ function Reading({ data, saved, analyzedAt }: { data: AssetDetailFor<"bot-detect
         title={botHeadline(answer)}
         text={<AnswerText answer={answer} visits={listed.visits} />}
         aside={answer.state === "bots" ? <ShareStrip shares={answerShares(answer)} className="self-end" /> : undefined}
-        action={<MainAction answer={answer} candidates={candidates} working={worked ? { bot: worked, task: taskOf(worked) } : null}
-          bots={stillBots} coming={stillBots.filter((group) => !quiet(group))} canAnswer={canEdit} peopleOnly={growth}
-          unsure={unsure.filter((item) => item.verdict === "unclear").length} onFix={(bot) => setFixing({ bot, form: false })} />}
+        action={<MainAction answer={answer} product={asset.displayName} next={next} working={worked ? { bot: worked, task: taskOf(worked) } : null}
+          finished={finished ? { bot: finished, fixedOn: fixedOf(finished)?.on ?? null } : null}
+          busyTime={listed.crowds.filter((crowd) => crowd.verdict === "bot").sort(bySize)[0]?.title ?? null}
+          bots={stillBots.length} smallerFix={next && fixable && next !== fixable ? fixable : null} canAnswer={canEdit} peopleOnly={growth}
+          unsure={odd ? { groups: unanswered.length, largest: { name: nameOf(odd), visits: visitsOf(odd) } } : null}
+          onFix={(bot) => setFixing({ bot, form: false })} />}
       />
 
       {answer.parts && (answer.state === "bots" || answer.state === "none") ? <Figures parts={answer.parts} apart={botsApart(answer)} /> : null}
@@ -186,7 +201,7 @@ function Reading({ data, saved, analyzedAt }: { data: AssetDetailFor<"bot-detect
         <BotSection title={PART.bots.name}>
           <div>
             <RowHeadings />
-            <RowList items={bots} first={3} row={(item) => row(item)} rest={more("smaller bots")} />
+            <RowList items={bots} first={3} always={always} row={(item) => row(item)} rest={more("smaller bots")} />
           </div>
           {report.groupsNotListed.groups > 0 ? (
             <p className="m-0 text-xs text-muted-foreground">
@@ -198,19 +213,19 @@ function Reading({ data, saved, analyzedAt }: { data: AssetDetailFor<"bot-detect
 
       {earlier.length > 0 && window ? (
         <BotSection title="Seen earlier" caption={`Not since ${formatSeriesDate(from)}`}>
-          <RowList items={earlier} first={2} row={(item) => row(item, window)} rest={more("more")} />
+          <RowList items={earlier} first={2} always={always} row={(item) => row(item, window)} rest={more("more")} />
         </BotSection>
       ) : null}
 
       {unsure.length > 0 ? (
         <BotSection title={PART.unclear.name} id={UNSURE_ID}>
-          <RowList items={unsure} first={2} row={(item) => row(item)} rest={more("more")} />
+          <RowList items={unsure} first={2} always={always} row={(item) => row(item)} rest={more("more")} />
         </BotSection>
       ) : null}
 
       {people.length > 0 ? (
         <BotSection title="Unusual, but people">
-          <RowList items={people} first={2} row={(item) => row(item, window ?? undefined)} rest={more("more")} />
+          <RowList items={people} first={2} always={always} row={(item) => row(item, window ?? undefined)} rest={more("more")} />
         </BotSection>
       ) : null}
 
@@ -249,20 +264,26 @@ const RESULT = {
 } as const;
 
 function FixedRow({ fix, action }: { fix: BotFixed; action?: ReactNode }) {
-  const { result, task } = fix;
-  const { Icon, word, tone } = RESULT[result.state];
+  const { result, task, group } = fix;
+  // The bot's own row says when its days of absence are too few, and a result
+  // that says more would contradict it.
+  const state = result.state === "gone" && group?.status.state === "quiet" ? "too-early" : result.state;
+  const { Icon, word, tone } = RESULT[state];
+  const text = state !== result.state ? `${result.text} ${group?.status.text}`
+    : state === "still-here" && group && coversPart(group)
+      ? `${result.text} The rule covers ${formatInt(group.fix.catches)} of its ${countVisits(group.visits)}, so the others still come.` : result.text;
   const day = formatSeriesDate(fix.on);
   const side = (name: string, part: NonNullable<typeof result.before>) =>
     `${name}, ${dayRange(part.from, part.to)}: ${countVisits(part.visits)} in ${part.days} ${part.days === 1 ? "day" : "days"}`;
   const counting = result.provisionalDates;
   return (
-    <li className="grid gap-x-6 gap-y-3 border-t border-border py-4 @3xl:grid-cols-[9rem_minmax(0,1.4fr)_minmax(0,1fr)_auto]" data-bot-fixed={result.state}>
+    <li className="grid gap-x-6 gap-y-3 border-t border-border py-4 @3xl:grid-cols-[9rem_minmax(0,1.4fr)_minmax(0,1fr)_auto]" data-bot-fixed={state}>
       <span className="inline-flex h-6 w-fit items-center gap-1.5 text-sm font-semibold text-foreground">
-        <Icon aria-hidden className={cn("size-4", tone)} />{result.state === "gone" ? `${word} on ${day}` : word}
+        <Icon aria-hidden className={cn("size-4", tone)} />{state === "gone" ? `${word} on ${day}` : word}
       </span>
       <div className="min-w-0">
-        <h3 className="m-0 text-sm font-semibold text-foreground wrap-anywhere">{fix.group?.name ?? "A bot this report no longer lists"}</h3>
-        <p className="m-0 mt-1 text-sm leading-relaxed text-secondary-foreground">{result.text}</p>
+        <h3 className="m-0 text-sm font-semibold text-foreground wrap-anywhere">{group?.name ?? "A bot this report no longer lists"}</h3>
+        <p className="m-0 mt-1 text-sm leading-relaxed text-secondary-foreground wrap-anywhere">{text}</p>
       </div>
       <div className="flex min-w-0 flex-col gap-0.5 text-xs leading-relaxed text-muted-foreground">
         <span>{fix.source === "release" ? `The change was published on ${day}.` : `The task was finished on ${day}.`}</span>

@@ -4,8 +4,9 @@ import { FileTaskButton } from "@/components/TaskComposer";
 import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
 import { useCopyFlash } from "@/hooks/useCopyFlash";
-import { FIX_APPROVAL, FIX_LIMITS, botFixHandoff, botFixText, fixConditions, type FixableBot } from "@/lib/bot-fix-task";
+import { FIX_APPROVAL, FIX_LIMITS, botFixHandoff, botFixText, coversPart, fixConditions, type FixableBot } from "@/lib/bot-fix-task";
 import { copyText } from "@/lib/clipboard";
+import { formatInt } from "@/lib/format";
 import { countVisits } from "./bot-figures";
 
 function Part({ title, children }: { title: string; children: ReactNode }) {
@@ -41,10 +42,10 @@ export function BotFixSheet({ group, day, site, evidenceUrl, onClose, onCreate }
       data={{ "data-bot-fix": group.id }}
       header={<p className="m-0 min-w-0 text-sm text-muted-foreground wrap-anywhere">Fix this: {group.name}{day ? `, ${day}` : ""}</p>}
     >
-      <h2 id={heading} data-autofocus="" tabIndex={-1} className="m-0 -mt-3 text-figure-sm text-foreground outline-none">Keep this bot out of your numbers</h2>
+      <h2 id={heading} data-autofocus="" tabIndex={-1} className="m-0 -mt-3 text-figure-sm text-foreground outline-none">Keep {coversPart(group) ? "a part of " : ""}this bot out of your numbers</h2>
       <p className="m-0 text-sm leading-relaxed text-foreground">Notice prepares a task for whoever works on {site.name}. {FIX_APPROVAL}</p>
       <Part title="What changes">
-        <p className="m-0">{site.name} stops sending this bot's visits to Google Analytics: {countVisits(fix.catches)} in this report would match.</p>
+        <p className="m-0">{site.name} stops sending {coversPart(group) ? <>a part of this bot's visits to Google Analytics: {formatInt(fix.catches)} of its {countVisits(group.visits)} in this report match the rule.</> : <>this bot's visits to Google Analytics: {countVisits(fix.catches)} in this report would match.</>}</p>
         <ul className="m-0 flex list-disc flex-col gap-1 ps-5">{FIX_LIMITS.map((line) => <li key={line}>{line}</li>)}</ul>
       </Part>
       <Part title="The exact rule">

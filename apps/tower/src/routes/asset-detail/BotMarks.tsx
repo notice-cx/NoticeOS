@@ -38,7 +38,7 @@ export function SplitBar({ parts, className }: { parts: BotParts; className?: st
   );
 }
 
-const STEPS: Record<BotCertainty, number> = { high: 3, medium: 2, low: 1 };
+const STEPS: Record<BotCertainty, number> = { high: 3, medium: 2 };
 
 /** How sure Notice is: three steps and always the word. */
 export function Certainty({ level, word }: { level: BotCertainty | null; word?: string }) {
@@ -64,7 +64,7 @@ export function DecidedMark() {
   );
 }
 
-/** Likely bots as a share of each day, with the highest day named. */
+/** Likely bots as a share of each day, with the day that stands out named. */
 export function ShareStrip({ shares, className }: { shares: readonly BotShareDay[]; className?: string }) {
   const said = shareSentence(shares);
   if (!said) return null;
@@ -74,7 +74,7 @@ export function ShareStrip({ shares, className }: { shares: readonly BotShareDay
       <BarStrip
         data={shares.map((day) => ({ t: day.date, v: day.share === null ? null : day.share * 100 }))}
         tone="text-foreground"
-        highlight={said.day}
+        highlight={said.day ?? ""}
         provisionalFrom={countingFrom(shares)}
         format={(value) => `at least ${Math.floor(value)}%`}
         missingLabel="not known"
@@ -82,7 +82,7 @@ export function ShareStrip({ shares, className }: { shares: readonly BotShareDay
         className="h-20"
       />
       <p className="m-0 mt-2 text-sm leading-relaxed text-muted-foreground">
-        <strong className="font-semibold text-foreground">{said.peak}</strong>{said.rest ? ` ${said.rest}` : ""}
+        <strong className="font-semibold text-foreground">{said.main}</strong>{said.rest ? ` ${said.rest}` : ""}
       </p>
     </div>
   );

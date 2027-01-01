@@ -74,6 +74,9 @@ export interface BotShareDay {
   /** Likely bots among the day's visits. Null: no device data that day, or a
    * report that GA4 cut. */
   share: number | null;
+  visits: number;
+  /** Those Notice cannot tell although it has their details. */
+  unclear: number;
   provisional: boolean;
 }
 
@@ -89,6 +92,9 @@ export interface BotAnswer {
   /** Every likely bot visit in the range, days without device data included. */
   bots: number;
   visits: number;
+  /** The part of `visits` on finished, whole days with device data. Only these
+   * can say that there were no bots. */
+  settled: number;
   gaps: BotDayGaps;
   /** What made the day with the highest share. Without a share on any day, the
    * newest burst the detection calls large enough to change the totals. */
@@ -190,6 +196,7 @@ function largeBotThatLeft(report: BotReport, summary: BotSummary): BotGroup | nu
 const STATES: Record<BotSummary["state"], BotAnswer["state"]> = {
   "bots-found": "bots",
   "no-bots-found": "none",
+  "not-known-yet": "cannot-tell",
   "cannot-tell": "cannot-tell",
   "not-enough-data": "few",
   "no-data": "few",
@@ -202,31 +209,30 @@ export function botAnswer(report: BotReport): BotAnswer {
     return {
       state: report.state === "not-collected" ? "not-collected" : "few",
       from: days?.from ?? null, to: days?.to ?? null, left: null, parts: null,
-      bots: 0, visits: 0, gaps: { missing: [], cut: [], counting: [] }, burst: null, shares: [],
+      bots: 0, visits: 0, settled: 0, gaps: { missing: [], cut: [], counting: [] }, burst: null, shares: [],
     };
   }
   const whole = summarizeBotReport(report, days.from, days.to);
   const gone = largeBotThatLeft(report, whole);
   const from = gone ? shiftLabel(gone.lastSeen, 1) : days.from;
   const summary = gone ? summarizeBotReport(report, from, days.to) : whole;
-  const state = STATES[summary.state];
-  // Only a finished, whole day can say that there were no bots.
-  const clean = report.days.some((day) => day.date >= from && day.date <= days.to && hasShare(day) && !day.provisional);
-  const shares = report.days
-    .filter((day) => day.date >= from && day.date <= days.to)
-    .map((day) => ({
-      date: day.date,
-      share: hasShare(day) && day.bots !== null && day.visits > 0 ? day.bots / day.visits : null,
-      provisional: day.provisional,
-    }));
+  const inRange = report.days.filter((day) => day.date >= from && day.date <= days.to);
+  const shares = inRange.map((day) => ({
+    date: day.date,
+    share: hasShare(day) && day.bots !== null && day.visits > 0 ? day.bots / day.visits : null,
+    visits: day.visits,
+    unclear: day.unclear ?? 0,
+    provisional: day.provisional,
+  }));
   return {
-    state: state !== "bots" && !clean ? "cannot-tell" : state,
+    state: STATES[summary.state],
     from,
     to: days.to,
     left: gone ? { id: gone.id, name: gone.name, lastSeen: gone.lastSeen } : null,
     parts: partsOf(report, from, days.to),
     bots: summary.bots ?? 0,
     visits: summary.visits,
+    settled: inRange.reduce((sum, day) => sum + (hasShare(day) && !day.provisional ? day.visits : 0), 0),
     gaps: botDayGaps(report, from, days.to),
     burst: storyOf(report, from, days.to, shares),
     shares,

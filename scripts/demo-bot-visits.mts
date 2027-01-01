@@ -19,6 +19,7 @@ export interface ExampleVisitor {
   versions: string[];
   systems: string[];
   screen: string;
+  language?: string;
   /** Its visits on a day, 0 for none. */
   visits: (date: string) => number;
   channel?: string;
@@ -76,6 +77,8 @@ const CHANNELS: [channel: string, source: string, weight: number][] = [
 const PAGES = ['/', '/guides/getting-started', '/guides/weekly-plan', '/recipes/tomato-soup', '/recipes/lentil-curry',
   '/recipes/flatbread', '/tools/portion-calculator', '/tools/shopping-list', '/about', '/blog/what-changed'];
 
+const LANGUAGE = 'en-us';
+
 const DAY_MS = 86_400_000;
 
 /** A whole number split by weight, every visit placed. */
@@ -117,7 +120,7 @@ export function exampleVisitRows({ days, devicesFrom = '', provisionalDays = 3, 
       const described = Math.round(people[at]! * (1 - notChecked));
       split(described, DEVICES.map((device) => device[4])).forEach((count, device) => {
         const [browser, browserVersion, operatingSystem, screenResolution] = DEVICES[device]!;
-        if (count > 0) devices.push({ ...day, row_grain: 'row', browser, browserVersion, operatingSystem, screenResolution, sessionDefaultChannelGroup: channel, ...measured(count, 0.62, 2.1, 48) });
+        if (count > 0) devices.push({ ...day, row_grain: 'row', browser, browserVersion, operatingSystem, screenResolution, languageCode: LANGUAGE, sessionDefaultChannelGroup: channel, ...measured(count, 0.62, 2.1, 48) });
       });
     });
     if (withDevices) {
@@ -130,12 +133,12 @@ export function exampleVisitRows({ days, devicesFrom = '', provisionalDays = 3, 
       split(crowd.visits, pages.map(() => 1)).forEach((count, page) => acquisition.push({ ...day, landingPage: pages[page]!,
         sessionDefaultChannelGroup: 'Referral', sessionSourceMedium: `${crowd.source} / referral`, ...measured(count, 0.7, 2.6, 80) }));
       if (withDevices) devices.push({ ...day, row_grain: 'row', browser: 'Chrome', browserVersion: '142.0.7444.180', operatingSystem: 'Chrome OS',
-        screenResolution: '1366x768', sessionDefaultChannelGroup: 'Referral', ...measured(crowd.visits, 0.7, 2.6, 80) });
+        screenResolution: '1366x768', languageCode: LANGUAGE, sessionDefaultChannelGroup: 'Referral', ...measured(crowd.visits, 0.7, 2.6, 80) });
     }
     for (const visitor of visitors) {
       const total = visitor.visits(date);
       if (total <= 0) continue;
-      const { channel = 'Direct', engaged = 0, pagesPerVisit = 1, seconds = 0 } = visitor;
+      const { channel = 'Direct', engaged = 0, pagesPerVisit = 1, seconds = 0, language = LANGUAGE } = visitor;
       const byPage = new Map<string, number>();
       for (let at = 0; at < total; at += 1) {
         const page = visitor.page?.(at, date) ?? '/';
@@ -149,7 +152,7 @@ export function exampleVisitRows({ days, devicesFrom = '', provisionalDays = 3, 
       const kinds = visitor.systems.flatMap((system) => visitor.versions.map((version) => ({ system, version })));
       split(total, kinds.map(() => 1)).forEach((count, at) => {
         if (count > 0) devices.push({ ...day, row_grain: 'row', browser: visitor.browser, browserVersion: kinds[at]!.version, operatingSystem: kinds[at]!.system,
-          screenResolution: visitor.screen, sessionDefaultChannelGroup: channel, ...measured(count, engaged, pagesPerVisit, seconds) });
+          screenResolution: visitor.screen, languageCode: language, sessionDefaultChannelGroup: channel, ...measured(count, engaged, pagesPerVisit, seconds) });
       });
     }
   });
@@ -170,26 +173,27 @@ export function exampleDays(end: string, count: number, visits: number): Example
 
 const before = (end: string, days: number): string => new Date(Date.parse(`${end}T00:00:00Z`) - days * DAY_MS).toISOString().slice(0, 10);
 
-/** The kinds of visitor an example site has besides its usual people: one bot
- * that came in a burst, two that come daily, and two groups nobody can judge. */
+/** `count` shortened Chrome versions, from `first` up. */
+const shortened = (first: number, count: number): string[] => Array.from({ length: count }, (_, at) => `${first + at}.0.0.0`);
+
+/** The kinds of visitor an example site has besides its usual people: a bot that
+ * came in a burst, two that come daily, and two groups nobody can judge. */
 export function exampleVisitors(end: string, visits: number): ExampleVisitor[] {
   const burst = before(end, 5);
   // A few more or fewer each day, and never by chance: a report is the same on
   // every run.
   const about = (share: number, least: number) => (date: string) =>
     Math.max(least, Math.round(visits * share * (1 + 0.25 * Math.sin(Date.parse(date) / DAY_MS * 2.3))));
-  const changing = about(0.03, 6);
   const phone = about(0.02, 5);
-  const wrongScreen = about(0.022, 5);
   return [
     { browser: 'Chrome', versions: ['139.0.0.0'], systems: ['Macintosh'], screen: '1366x1366',
       visits: (date) => date === burst ? Math.round(visits * 0.7) : date > before(end, 12) ? 3 : 0,
-      page: (index, date) => date === burst ? `/${['de', 'fr', 'es', 'pt'][index % 4]}/recipes/page-${index}` : '/' },
-    { browser: 'Chrome', versions: ['120.0.0.0'], systems: ['Windows', 'Macintosh', 'Linux'], screen: '375x812',
-      visits: (date) => date > before(end, 20) ? phone(date) : 0 },
-    { browser: 'Safari', versions: ['17.0'], systems: ['iOS'], screen: '1920x1080', visits: wrongScreen, engaged: 0.2, seconds: 14 },
-    { browser: 'Chrome', versions: Array.from({ length: 8 }, (_, at) => `${121 + at}.0.0.0`), systems: ['Windows'], screen: '1280x1200',
-      visits: changing, page: (index) => `/recipes/archive-${index % 60}` },
+      page: (index, date) => date === burst ? `/${['de', 'fr', 'es', 'pt'][index % 4]}/recipes/page-${index}` : `/recipes/${date}-${index}` },
+    { browser: 'Chrome', versions: shortened(118, 5), systems: ['Windows', 'Macintosh', 'Linux', 'Android'], screen: '375x812',
+      visits: (date) => date > before(end, 20) ? phone(date) : 0, page: (index, date) => `/recipes/${date}-${index}` },
+    { browser: 'Chrome', versions: shortened(118, 16), systems: ['Windows'], screen: '1280x1200',
+      visits: about(0.03, 6), page: (index, date) => `/recipes/archive-${date}-${index}` },
+    { browser: 'Chrome', versions: ['139.0.0.0'], systems: ['Windows'], screen: '1800x1125', visits: about(0.012, 4) },
     { browser: 'Safari', versions: ['18.6'], systems: ['iOS'], screen: '414x896',
       visits: about(0.024, 3), engaged: 0.05, pagesPerVisit: 0.1, seconds: 1 },
   ];

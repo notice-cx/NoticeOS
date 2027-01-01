@@ -3,12 +3,12 @@ import { useId, useState, type MouseEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import type { BotCrowd, BotEvidence, BotGroup } from "@noticeos/contract/bot-detector";
 import type { FindingDecision } from "@/hooks/useFindingDecisions";
-import { isFixable, noRuleReason } from "@/lib/bot-fix-task";
+import { isFixable, mayGetRule, noRuleReason } from "@/lib/bot-fix-task";
 import { SectionLabel } from "@/components/surface/SectionLabel";
 import { Button } from "@/components/ui/button";
 import { formatInt, formatSeriesDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { CERTAINTY_WORD, countVisits, dayRange, leaningWord, whenItCame, whereItWent } from "./bot-figures";
+import { CERTAINTY_WORD, countVisits, dayList, dayRange, leaningWord, whenItCame, whereItWent } from "./bot-figures";
 import { Certainty, DecidedMark } from "./BotMarks";
 
 /** A person's answer about one group or crowd. */
@@ -43,18 +43,21 @@ export function RowHeadings() {
 
 /** Rows, the first few open to view and the rest behind one line that says
  * what they add up to. */
-export function RowList<T>({ items, first, row, rest }: {
+export function RowList<T>({ items, first, always, row, rest }: {
   items: readonly T[];
   first: number;
+  /** A row that is never behind the line. */
+  always: (item: T) => boolean;
   row: (item: T) => ReactNode;
   /** The line for those not shown. */
   rest: (hidden: readonly T[]) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const id = useId();
+  const others = items.filter((item, index) => index >= first && !always(item));
   // One more row costs less than a line about one row.
-  const shown = items.length <= first + 1 ? items : items.slice(0, first);
-  const hidden = items.slice(shown.length);
+  const hidden = others.length > 1 ? others : [];
+  const shown = items.filter((item) => !hidden.includes(item));
   return (
     <div className="border-b border-border">
       <ul className="m-0 list-none p-0">{shown.map(row)}</ul>
@@ -229,6 +232,7 @@ function Technical({ group }: { group: BotGroup }) {
     ["Browser version", technical.versions],
     ["Operating system", technical.operatingSystems],
     ["Screen", technical.screens],
+    ["Language", technical.languages],
     ["Channel", technical.channels],
     ["Pages per visit", technical.pagesPerVisit === null ? [] : [technical.pagesPerVisit.toFixed(2)]],
     ["Engaged visits", technical.engagedShare === null ? [] : [`${(technical.engagedShare * 100).toFixed(1)}%`]],
@@ -328,10 +332,12 @@ export function GroupRow({ group, from, to, reportDays, visits, answering, actio
           <div className="flex min-w-0 flex-col gap-6">
             <Pages group={group} />
             <Plain title="Is it still coming?" lines={[group.status.text,
-              ...(group.provisionalDates.length > 0 ? [`Google Analytics is still counting ${group.provisionalDates.map(formatSeriesDate).join(", ")}.`] : [])]} />
+              ...(group.provisionalDates.length > 0 ? [`Google Analytics is still counting ${dayList(group.provisionalDates)}.`] : [])]} />
             {group.verdict !== "bot" ? null : isFixable(group)
               ? <Plain title="The rule that would leave it out" lines={[group.fix.text, group.fix.affected]} />
-              : <Plain title="Why Notice offers no rule" lines={[noRuleReason(group)]} />}
+              : mayGetRule(group)
+                ? <Plain title="A rule can still follow" lines={[`${noRuleReason(group)} Google Analytics is still counting ${dayList(group.provisionalDates)}, and after that Notice checks again.`]} />
+                : <Plain title="Why Notice offers no rule" lines={[noRuleReason(group)]} />}
             <Technical group={group} />
           </div>
         </div>

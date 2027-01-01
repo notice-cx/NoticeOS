@@ -28,6 +28,21 @@ export function noRuleReason(group: BotGroup): string {
     : "Notice offers no rule: this visitor sends a device name that is not in the usual form, so a rule could not name it exactly.";
 }
 
+/** The detection's reason while it is not sure enough, and the only one of its
+ * reasons that a finished day can take away. */
+const NOT_SURE_ENOUGH = /very sure/;
+
+/** Whether a rule can still follow: Notice is not sure enough yet, and Google
+ * Analytics has not finished counting some of the bot's days. */
+export function mayGetRule(group: BotGroup): boolean {
+  return group.verdict === "bot" && !group.corrected && group.fix.conditions === null
+    && group.provisionalDates.length > 0 && NOT_SURE_ENOUGH.test(group.fix.text);
+}
+
+/** Whether the rule matches only a part of the bot's visits. The detection says
+ * so in the rule's text from one visit in ten. */
+export const coversPart = ({ fix, visits }: BotGroup): boolean => fix.conditions !== null && fix.catches < visits * 0.9;
+
 /** What stays as it is, in the sheet and in the task. */
 export const FIX_LIMITS = [
   "Nobody is blocked. The bot can still open every page.",
@@ -37,7 +52,7 @@ export const FIX_LIMITS = [
 
 export const FIX_APPROVAL = "Publishing the change needs the owner's approval.";
 
-const SURE: Record<BotCertainty, string> = { high: "very sure", medium: "fairly sure", low: "less sure" };
+const SURE: Record<BotCertainty, string> = { high: "very sure", medium: "fairly sure" };
 
 const oneOf = (values: readonly string[]): string => values.map((value) => `\`${value}\``).join(" or ");
 
@@ -112,7 +127,9 @@ export function botFixHandoff(group: FixableBot, site: { id: string; name: strin
     key: botDecisionKey(group.id),
     rule: botDecisionKey(group.id),
     title: `Leave a bot out of Google Analytics: ${name}`,
-    summary: `Stop ${site.name} from sending the visits of one bot to Google Analytics, so that its visit numbers count people. Notice calls the bot "${name}".`,
+    summary: coversPart(group)
+      ? `Stop ${site.name} from sending a part of one bot's visits to Google Analytics: ${formatInt(fix.catches)} of ${formatInt(group.visits)}. Notice calls the bot "${name}".`
+      : `Stop ${site.name} from sending the visits of one bot to Google Analytics, so that its visit numbers count people. Notice calls the bot "${name}".`,
     evidenceUrl,
     body,
     acceptance: [

@@ -97,9 +97,8 @@ describe("each state has its own answer", () => {
     expect(figure("bots")).toContain("The 900 above came on days that are in none of these four numbers.");
     expect(document.querySelector("[data-bot-detector]")!.textContent).not.toMatch(/\b0%|None found/);
     expect(document.querySelector("[data-bot-gaps]")).toHaveTextContent("Jul 2 to Jul 4 are left out");
-    // It is there now: not among those seen earlier, and with its fix.
+    // It is there now, so it is not among those seen earlier.
     expect(document.querySelector("[data-bot-section='Seen earlier']")).toBeNull();
-    expect(document.querySelector("[data-bot-fix-this]")).toBeInTheDocument();
   });
 
   it("says that there is nothing to do when most groups are unclear, and leads to them", () => {
@@ -108,10 +107,33 @@ describe("each state has its own answer", () => {
     for (const day of unsure.days) { day.unclear = day.unclear === null ? null : day.unclear + (day.bots ?? 0); day.bots = day.bots === null ? null : 0; }
     open(detail(unsure));
     expect(answer()).toBe("No clear bots found");
-    expect(document.querySelector("[data-bot-advice]")).toHaveTextContent(`Nothing to do. Notice cannot tell for ${unsure.groups.length} groups of visits.`);
+    expect(document.querySelector("[data-bot-advice]")).toHaveTextContent(`Nothing to do. ${unsure.groups.length} groups of visits look odd. If you know who they are, tell Notice, and the numbers follow your answer.`);
     Element.prototype.scrollIntoView = vi.fn();
     press("Show them");
     expect(document.activeElement!.closest("[data-bot-section]")).toHaveAttribute("data-bot-section", "Odd, but unclear");
+  });
+
+  it("never says that there is nothing to do while most visits are odd", () => {
+    const odd = report({ crowds: [], visitors: [{ ...exampleVisitors(END, 1400)[3]!, visits: () => 2000 }, { ...exampleVisitors(END, 1400)[4]!, visits: () => 40 }] });
+    open(detail(odd));
+    expect(answer()).toBe("Most visits look odd, and Notice cannot tell who made them");
+    expect(document.querySelector("[data-bot-advice]")).toHaveTextContent(
+      `Read these visit numbers with care. 2 groups of visits look odd, and the largest is "${odd.groups[0]!.name}" with 56,000 visits. If you know who they are, tell Notice, and the numbers follow your answer.`);
+    expect(document.body.textContent).not.toContain("Nothing to do");
+    Element.prototype.scrollIntoView = vi.fn();
+    press("See the 2 odd groups");
+    expect(document.activeElement!.closest("[data-bot-section]")).toHaveAttribute("data-bot-section", "Odd, but unclear");
+    // The answer is the person's to give, and everything follows it.
+    press(`This is a bot: ${odd.groups[0]!.name}`);
+    expect(answer()).toMatch(/^At least \d+% of visits look automated$/);
+  });
+
+  it("explains what it cannot tell only where there are such visits", () => {
+    open(detail(report({ notChecked: 0, visitors: [], crowds: [] })));
+    for (const part of ["notChecked", "unclear"]) {
+      expect(count(figure(part))).toBe(0);
+      expect(figure(part)).not.toContain("Notice cannot tell");
+    }
   });
 
   it("puts every visit in one of four numbers that add up, as their bar does", () => {
@@ -200,6 +222,18 @@ describe("a person's correction", () => {
     expect(screen.getByRole("button", { name: `Undo the answer about ${burst.name}` })).toBeInTheDocument();
   });
 
+  it("never folds an earlier answer away, so it can be taken back", () => {
+    const at = "2026-07-04T10:00:00.000Z";
+    const busy = structuredClone(site);
+    // Larger than the answered group, which alone would be behind "3 more".
+    for (const index of [1, 2, 3, 4]) busy.crowds.push({ ...structuredClone(crowd), id: `${crowd.id}:${index}`, title: `Busy day ${index}` });
+    open(detail(busy, { decisions: [{ kind: "finding", key: key(burst.id), status: "dismissed", decidedAt: at, updatedAt: at }] }));
+    expect(screen.getByText(/^3 more$/)).toBeInTheDocument();
+    press(`Undo the answer about ${burst.name}`);
+    // It stays where the person pressed.
+    expect(screen.getByRole("button", { name: `These are real people: ${burst.name}` })).toHaveFocus();
+  });
+
   it("takes the answer back when it could not be saved", async () => {
     open(detail(site), { status: 500 });
     const before = figure("bots");
@@ -241,7 +275,7 @@ describe("Fix this", () => {
     const { writes } = open(detail(site));
     // The button says which bot it means, and what the press does and does not do.
     expect(document.querySelector("[data-bot-fix-this]")).toHaveAccessibleDescription(
-      "Prepares a task to keep the Jun 29 bot out of Google Analytics. Nobody is blocked, and past numbers do not change.");
+      "Prepares a task for whoever works on Meadow Board: keep the Jun 29 bot out of Google Analytics. Nobody is blocked, and past numbers do not change.");
     fireEvent.click(document.querySelector("[data-bot-fix-this]")!);
     const sheet = screen.getByRole("dialog");
     for (const heading of ["The exact rule", "Who it could wrongly affect", "How to test it"]) {
@@ -262,12 +296,48 @@ describe("Fix this", () => {
     const bot = refused.groups.find((group) => group.verdict === "bot")!;
     Object.assign(bot.fix, { text: "People use this device too.", conditions: null });
     open(detail(refused));
-    expect(document.querySelector("[data-bot-advice]")).toHaveTextContent("Notice has no fix to offer for this bot. People use this device too. You can still read your visit numbers without likely bots.");
+    expect(document.querySelector("[data-bot-advice]")).toHaveTextContent(`The Jun 29 bot is "${bot.name}". Its screen is exactly square, which is rare. People use this device too.`);
     expect(document.body.textContent).not.toContain("Nothing to do");
-    expect(screen.getByRole("link", { name: /Show people only/ })).toHaveAttribute("href", "/assets/meadow.example/growth?visits=people#sessions");
+    const people = screen.getByRole("link", { name: /Show people only/ });
+    expect(people).toHaveAttribute("href", "/assets/meadow.example/growth?visits=people#sessions");
+    expect(people).toHaveAccessibleDescription("Opens your visits without the likely bots. This only changes what you see.");
     expect(screen.queryByRole("button", { name: /^Fix this/ })).toBeNull();
     press(`Evidence: ${bot.name}`);
     expect(within(row(bot.name)).getByRole("heading", { name: "Why Notice offers no rule" })).toBeInTheDocument();
+  });
+
+  it("says that a fix can follow while Google Analytics is still counting the bot's day", () => {
+    const counting = report({ crowds: [], visitors: [{ ...exampleVisitors(END, 1400)[0]!, visits: (date) => (date === "2026-07-03" ? 900 : 0) }] });
+    const bot = counting.groups[0]!;
+    open(detail(counting));
+    expect(document.querySelector("[data-bot-advice]")).toHaveTextContent(new RegExp(
+      `^The Jul 3 bot is "${bot.name}"\\. .*It can follow once Google Analytics has finished counting Jul 3, if the numbers confirm it\\.$`));
+    expect(screen.queryByRole("button", { name: /^Fix this/ })).toBeNull();
+    press(`Evidence: ${bot.name}`);
+    expect(within(row(bot.name)).getByRole("heading", { name: "A rule can still follow" })).toBeInTheDocument();
+  });
+
+  it("says how much of the bot a rule keeps out, and is done once that rule is live", () => {
+    const phone = report({ crowds: [], visitors: [exampleVisitors(END, 1400)[1]!] });
+    const bot = phone.groups[0]!;
+    const part = `${bot.fix.catches} of its ${bot.visits} visits`;
+    const { unmount } = open(detail(phone));
+    expect(document.querySelector("[data-bot-fix-this]")).toHaveAccessibleDescription(new RegExp(`keep a part of .* out of Google Analytics, ${part}\\.`));
+    unmount();
+    const id = botDecisionKey(bot.id);
+    open(detail(phone, { handoffTasks: [{ kind: "finding", key: id, rule: id, taskId: "med-12", status: "closed", closedAt: "2026-06-25T18:00:00Z" }], annotations: { items: [], olderCount: 0 } }));
+    expect(document.querySelector("[data-bot-fix-this]")).toBeNull();
+    expect(document.querySelector("[data-bot-fixed]")).toHaveTextContent(`The rule covers ${part}`);
+  });
+
+  it("calls a bot gone only when the detection does", () => {
+    // Three counted days without it: the comparison says gone, the bot's own status does not.
+    const left = report({ crowds: [], visitors: [{ ...exampleVisitors(END, 1400)[0]!, visits: (date) => (date > "2026-06-20" && date < "2026-06-29" ? 300 : 0) }] });
+    const bot = left.groups[0]!;
+    expect(bot.status.state).toBe("quiet");
+    const id = botDecisionKey(bot.id);
+    open(detail(left, { handoffTasks: [{ kind: "finding", key: id, rule: id, taskId: "med-12", status: "closed", closedAt: "2026-06-28T18:00:00Z" }], annotations: { items: [], olderCount: 0 } }));
+    expect(document.querySelector("[data-bot-fixed]")).toHaveAttribute("data-bot-fixed", "too-early");
   });
 
   it("shows the open task in place of the button, and the result once it is closed", () => {
@@ -327,5 +397,11 @@ describe("the line on Overview", () => {
     expect(screen.getByRole("link", { name: /See what to do/ })).toHaveAttribute("href", "/assets/med/bot-detector");
     unmount();
     expect(line(null).container).toBeEmptyDOMElement();
+  });
+
+  it("says so when most visits are odd", () => {
+    line(report({ crowds: [], visitors: [{ ...exampleVisitors(END, 1400)[3]!, visits: () => 2000 }] }));
+    expect(document.body.textContent).toContain("Most visits look odd, and Notice cannot tell who made them");
+    expect(screen.getByRole("link", { name: /See what to do/ })).toBeInTheDocument();
   });
 });

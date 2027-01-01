@@ -17,7 +17,6 @@ export function peopleOnlyPath(growth: string): string {
 export const CERTAINTY_WORD: Record<BotCertainty, string> = {
   high: "Very sure",
   medium: "Fairly sure",
-  low: "Less sure",
 };
 
 export const visitsWord = (visits: number): string => (visits === 1 ? "visit" : "visits");
@@ -100,8 +99,32 @@ export const answerDays = (answer: BotAnswer): string | null => {
   return range && dayRange(range.from, range.to);
 };
 
-/** The one sentence. */
+/** From one visit in five, what the odd visits turn out to be changes what the
+ * totals say. The detection raises its alert about bots from the same part of a
+ * day, so a site is not warned at one size and told that all is well at it. */
+const LARGE_ODD_SHARE = 0.2;
+
+const isLargePart = (odd: number, visits: number): boolean => visits >= BOT_MIN_VISITS_FOR_SHARE && odd >= visits * LARGE_ODD_SHARE;
+
+/** Whether so many visits are odd that the answer has to open with them. Not
+ * beside more likely bots than that: then the bots are the news. */
+export function oddIsLarge({ state, parts }: BotAnswer): boolean {
+  return (state === "none" || state === "bots") && parts !== null
+    && parts.unclear > parts.bots && isLargePart(parts.unclear, parts.visits);
+}
+
+/** The one sentence. "No bots found" would be good news, which visits that
+ * Notice cannot tell are not. */
 export function botHeadline(answer: BotAnswer): string {
+  const odd = oddIsLarge(answer) ? answer.parts : null;
+  if (odd && odd.bots === 0 && answer.state === "none") {
+    return `${odd.unclear * 2 > odd.visits ? "Most" : `${partPercents(odd).unclear} of`} visits look odd, and Notice cannot tell who made them`;
+  }
+  const found = foundHeadline(answer);
+  return odd && odd.bots > 0 ? `${found}, and ${partPercents(odd).unclear} look odd` : found;
+}
+
+function foundHeadline(answer: BotAnswer): string {
   if (answer.state === "none") return answer.parts && answer.parts.unclear > 0 ? "No clear bots found" : "No bots found";
   if (answer.state === "few") return "Too few visits to tell";
   if (answer.state === "cannot-tell" || answer.state === "not-collected") return "Not known yet";
@@ -122,12 +145,21 @@ function splitSentence({ visits, people, bots }: BotParts): string {
   return rest > 0 ? `${who}, ${found}, and Notice cannot tell for the other ${formatInt(rest)}.` : `${who}, and ${found}.`;
 }
 
+/** The same split where the odd visits are the news: they come first. */
+function oddSentence({ visits, people, notChecked, unclear, bots }: BotParts): string {
+  const odd = `${unclear === 1 ? "looks" : "look"} odd: people or bots could have made them.`;
+  const first = bots > 0 ? `At least ${formatInt(bots)} of ${countVisits(visits)} ${bots === 1 ? "looks" : "look"} automated. ${formatInt(unclear)} ${odd}`
+    : `${formatInt(unclear)} of ${countVisits(visits)} ${odd}`;
+  const unseen = `or ${formatInt(notChecked)}, Google Analytics gave no device details.`;
+  return [first, people > 0 ? `${formatInt(people)} ${people === 1 ? "looks" : "look"} like people.` : null, notChecked > 0 ? `F${unseen}` : null].filter(Boolean).join(" ");
+}
+
 /** How many visits look like people, how many look automated, and for how many
  * Notice cannot tell. */
 export function answerSentence(answer: BotAnswer): string {
   const { parts } = answer;
   const apart = botsApart(answer);
-  if (apart === 0) return parts ? splitSentence(parts) : "";
+  if (apart === 0) return !parts ? "" : oddIsLarge(answer) ? oddSentence(parts) : splitSentence(parts);
   if (parts && parts.bots > 0) {
     return `${splitSentence(parts)} Another ${countVisits(apart)} ${apart === 1 ? "looks" : "look"} automated on days that Google Analytics did not report in full.`;
   }
@@ -137,12 +169,12 @@ export function answerSentence(answer: BotAnswer): string {
 }
 
 /** The burst that explains the figures, dated. One that began before them has a
- * total of its own, which beside theirs would read as a contradiction. */
+ * total of its own, as the alert about it states it, and says so. */
 export function burstSentence(answer: BotAnswer): string | null {
   const { burst } = answer;
   const range = answerRange(answer);
-  if (!burst || !range || burst.date < range.from || burst.to > range.to) return null;
-  return `${dayRange(burst.date, burst.to)}: ${burst.text}`;
+  if (!burst || !range || burst.to < range.from || burst.date > range.to) return null;
+  return `${burst.date < range.from ? "This started earlier. " : ""}${dayRange(burst.date, burst.to)}: ${burst.text}`;
 }
 
 /** The shares of the days the answer is about, and of no other day. */
@@ -159,20 +191,47 @@ export function knownByDay(bot: Pick<BotGroup, "id">, answer: BotAnswer): string
   return burst.date === burst.to ? `the ${formatSeriesDate(burst.date)} bot` : `the bot of ${dayRange(burst.date, burst.to)}`;
 }
 
-/** The share strip in words: the highest day against the others. */
-export function shareSentence(shares: readonly BotShareDay[]): { peak: string; day: string; rest: string | null } | null {
+/** One day stands out when its share is at least twice any other day's, and by
+ * this much. */
+const STANDS_OUT = 0.05;
+/** Days without bots at the end of the strip that are worth a sentence. */
+const DAYS_WITHOUT = 3;
+
+const shareWord = (share: number): string => (share === 0 ? "0%" : share < 0.01 ? "under 1%" : `${Math.floor(share * 100)}%`);
+const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
+
+function shareRange(shares: readonly number[]): string {
+  const [low, high] = [shareWord(Math.min(...shares)), shareWord(Math.max(...shares))];
+  return low === high || high === shareWord(0.001) ? high : `${low} to ${high}`;
+}
+
+/** The share strip in words. A day is named and marked only when it stands out:
+ * a mark on one of many like it would ask what happened then. */
+export function shareSentence(shares: readonly BotShareDay[]): { day: string | null; main: string; rest: string | null } | null {
   const top = peakShare(shares);
   if (!top) return null;
-  const others = shares.filter((day) => day.share !== null && day.date !== top.date).map((day) => day.share ?? 0).sort((a, b) => a - b);
-  const said = (share: number) => (share === 0 ? "0%" : share < 0.01 ? "Under 1%" : `${Math.floor(share * 100)}%`);
-  const low = said(others[0] ?? 0);
-  const high = said(others.at(-1) ?? 0);
-  return {
-    day: top.date,
-    peak: `${said(top.share)} on ${formatSeriesDate(top.date)}.`,
-    rest: others.length === 0 ? null : high === "0%" ? "None found on the other days."
-      : low === high ? `${low} on the other days.` : `${low} to ${high === "Under 1%" ? "under 1%" : high} on the other days.`,
-  };
+  const known = shares.filter((day): day is BotShareDay & { share: number } => day.share !== null);
+  const others = known.filter((day) => day.date !== top.date).map((day) => day.share);
+  const next = Math.max(0, ...others);
+  if (next === 0 || (top.share >= next * 2 && top.share - next >= STANDS_OUT)) {
+    return {
+      day: top.date,
+      main: `${capital(shareWord(top.share))} on ${formatSeriesDate(top.date)}.`,
+      rest: others.length === 0 ? null : next === 0 ? "None found on the other days." : `${capital(shareRange(others))} on the other days.`,
+    };
+  }
+  const found = known.filter((day) => day.share > 0);
+  const range = shareRange(found.map((day) => day.share));
+  const low = Math.min(...found.map((day) => day.share));
+  const steady = top.share - low <= STANDS_OUT || top.share <= low * 1.5;
+  const since = known.slice(known.indexOf(found.at(-1)!) + 1);
+  const visits = since.reduce((sum, day) => sum + day.visits, 0);
+  const odd = since.reduce((sum, day) => sum + day.unclear, 0);
+  // Without likely bots is not yet with people only.
+  const but = isLargePart(odd, visits) ? `, but ${Math.floor((odd * 100) / visits)}% of the visits since then look odd` : "";
+  const ended = since.length >= DAYS_WITHOUT ? ` None found since ${formatSeriesDate(since[0]!.date)}${but}.` : "";
+  if (found.length < known.length) return { day: null, main: `Found on ${found.length} of ${known.length} days.`, rest: `${capital(range)} ${found.length === 1 ? "then" : "on each of them"}.${ended}` };
+  return steady ? { day: null, main: "About the same every day:", rest: `${range}.` } : { day: null, main: `${capital(range)} a day.`, rest: null };
 }
 
 /** When a group came, from its days in the range. `reportDays` is how many days
@@ -192,10 +251,11 @@ export function whenItCame(group: Pick<BotGroup, "days">, from: string, to: stri
   return low === peak.visits ? `Every day, ${countVisits(low)}` : `Every day, ${formatInt(low)} to ${countVisits(peak.visits)}`;
 }
 
+export const firstSentence = (text: string): string => /^.*?\.(?=\s|$)/s.exec(text)?.[0] ?? text;
+
 /** The first sentence of what is known about its pages. */
 export function whereItWent(pages: BotGroupPages): string {
-  if (pages.basis === "unknown") return "Pages not known";
-  return /^.*?\.(?=\s|$)/s.exec(pages.text)?.[0].replace(/\.$/, "") ?? pages.text;
+  return pages.basis === "unknown" ? "Pages not known" : firstSentence(pages.text).replace(/\.$/, "");
 }
 
 export function leaningWord(leaning: BotLeaning): string {

@@ -2,7 +2,7 @@ import { ArrowRight } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { BotAnswer } from "@shared/bot-detector";
 import { Button } from "@/components/ui/button";
-import { answerDays, answerSentence, answerShares, botHeadline, burstSentence } from "./bot-figures";
+import { answerDays, answerSentence, answerShares, botHeadline, burstSentence, oddIsLarge } from "./bot-figures";
 import { ShareStrip } from "./BotMarks";
 
 /** Overview's one line about automated visits. It speaks only when there is an
@@ -15,7 +15,7 @@ export function BotAnswerLine({ answer, to }: { answer: BotAnswer | null; to: st
       <Link to={to} className="text-accent-text underline-offset-4 hover:underline">Bot Detector</Link>{days ? ` · ${days}` : ""}
     </p>
   );
-  if (answer.state === "none") {
+  if (answer.state === "none" && !oddIsLarge(answer)) {
     return (
       <section aria-label="Bot Detector" data-bot-answer="none" className="flex flex-col gap-1">
         {eyebrow}
@@ -27,14 +27,14 @@ export function BotAnswerLine({ answer, to }: { answer: BotAnswer | null; to: st
   }
   const sentence = [answerSentence(answer), burstSentence(answer)].filter(Boolean).join(" ");
   return (
-    <section aria-label="Bot Detector" data-bot-answer="bots" className="grid gap-x-12 gap-y-5 @3xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+    <section aria-label="Bot Detector" data-bot-answer={answer.state} className="grid gap-x-12 gap-y-5 @3xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
       <div className="min-w-0">
         {eyebrow}
         <h2 className="m-0 mt-1.5 text-balance text-figure-sm text-foreground">{botHeadline(answer)}</h2>
         {sentence ? <p className="m-0 mt-2 max-w-prose text-sm leading-relaxed text-secondary-foreground wrap-anywhere">{sentence}</p> : null}
         <Button asChild className="mt-4"><Link to={to}>See what to do <ArrowRight aria-hidden /></Link></Button>
       </div>
-      <ShareStrip shares={answerShares(answer)} />
+      {answer.state === "bots" ? <ShareStrip shares={answerShares(answer)} /> : null}
     </section>
   );
 }

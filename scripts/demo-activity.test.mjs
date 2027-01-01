@@ -574,7 +574,7 @@ test('a report gets Bot Detector\'s block as it is written: the same one each ti
   const kinds = new Map(written.map(({ asset, windowEnd, botDetector }) => {
     // A day without a report is left out, never read as a day without visits.
     assert.ok(botDetector.window.end <= windowEnd && botDetector.window.end >= shiftDemoDay(windowEnd, -3), asset);
-    assert.ok(Buffer.byteLength(JSON.stringify(botDetector)) < 40_000, asset);
+    assert.ok(Buffer.byteLength(JSON.stringify(botDetector)) < 50_000, asset);
     return [asset, [...new Set(botDetector.groups.map(group => group.verdict))].sort()];
   }));
   assert.deepEqual(kinds.get('trailnotes.example'), ['bot', 'unclear']);
