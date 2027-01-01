@@ -128,7 +128,7 @@ export function botHeadline(answer: BotAnswer): string {
 }
 
 function foundHeadline(answer: BotAnswer): string {
-  if (answer.state === "none") return answer.parts && answer.parts.unclear > 0 ? "No clear bots found" : "No bots found";
+  if (answer.state === "none") return answer.unsure || (answer.parts && answer.parts.unclear > 0) ? "No clear bots found" : "No bots found";
   if (answer.state === "few") return "Too few visits to tell";
   if (answer.state === "failed") return CHECK_FAILED;
   if (answer.state === "cannot-tell" || answer.state === "not-collected") return "Not known yet";
@@ -301,6 +301,12 @@ export function whereItWent(pages: BotGroupPages): string {
  * days always have, or people who stayed. */
 export function unclearIn({ days }: Pick<BotCrowd, "days">, from = "", to = "9"): number {
   return days.reduce((sum, day) => sum + (day.date >= from && day.date <= to ? day.unclear ?? 0 : 0), 0);
+}
+
+/** The visits of a group that are counted under "No device details", and not under
+ * what the group is. */
+export function withoutDetails({ days }: Pick<BotGroup, "days">, from: string, to: string): number {
+  return days.reduce((sum, day) => sum + (day.date >= from && day.date <= to ? day.notChecked ?? 0 : 0), 0);
 }
 
 /** What stands beside "Unclear": a hint, which is often wrong, and no verdict. */

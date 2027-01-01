@@ -163,7 +163,7 @@ describe("each state has its own answer", () => {
     for (const { date, unclear: odd } of empty.crowds[0]!.days) Object.assign(empty.days.find((day) => day.date === date)!, { visits: 60_000, unclear: odd });
     open(detail(empty));
     expect(document.querySelector("[data-bot-advice]")).toHaveTextContent(`"${crowd.title}" with 37,000 visits.`);
-    expect(row(crowd.title)).toHaveTextContent(/37,000 of its visits look odd/);
+    expect(row(crowd.title)).toHaveTextContent(/37,000 of the 60,000 look odd/);
     const mark = row(crowd.title).querySelector("[data-certainty]")!;
     expect(mark.textContent).toBe("How sure: Unclear");
   });
@@ -327,6 +327,14 @@ describe("a person's correction", () => {
       expect(document.getElementById("bot-answer")).toHaveFocus();
     });
 
+    it("says so when the newest check failed, and leads to what the page says then", async () => {
+      open(detail(site), { ...refuse("check-failed"), next: { ...detail(failed), decisions: [] } });
+      press(`These are real people: ${burst.name}`);
+      expect(await screen.findByText(/^Your answer was not saved: the newest check for bots failed, .* Answer again after the next check\.$/)).toBeInTheDocument();
+      await waitFor(() => expect(answer()).toBe("The last check for bots failed"));
+      await waitFor(() => expect(document.getElementById("bot-answer")).toHaveFocus());
+    });
+
     it("uses the server's sentence for a reason it does not know", async () => {
       open(detail(site), refuse("something-new"));
       press(`These are real people: ${burst.name}`);
@@ -392,6 +400,89 @@ describe("a person's correction", () => {
     expect(within(row(burst.name)).getByText(/on Jul 3/)).toBeInTheDocument();
     for (const name of [/^Undo/, /^These are real people/, /^This is a bot/]) expect(screen.queryByRole("button", { name })).toBeNull();
     expect(writes()).toEqual([]);
+  });
+});
+
+describe("a campaign: visits from one source that read nothing", () => {
+  const from = report({ crowds: [{ from: "2026-07-02", to: END, visits: 600, source: "news.example.net", unread: true }] });
+  const campaign = from.groups.find((group) => group.kind === "campaign")!;
+  // Google Analytics described no visit of its first day.
+  Object.assign(campaign.days[0]!, { unclear: 0, notChecked: 600 });
+  const first = from.days.find((day) => day.date === "2026-07-02")!;
+  Object.assign(first, { basis: "pages", bots: null, people: null, unclear: 0, notChecked: first.visits });
+  const at = "2026-07-04T10:00:00.000Z";
+
+  it("is a row that Notice cannot tell, with both sides, no device of its own, and every day it came", () => {
+    open(detail(from));
+    const own = row(campaign.name);
+    expect(own.closest("[data-bot-section]")).toHaveAttribute("data-bot-section", "Odd, but unclear");
+    expect(own.querySelector("[data-certainty]")!.textContent).toBe("How sure: Unclear");
+    expect(own.querySelector("[data-bot-sides]")).toHaveTextContent(/^Could be a bot: .*Could be people: /);
+    expect(own).toHaveTextContent(/On 3 of 28 days.*No device details for 600 of the 1,800/);
+    press(`Evidence: ${campaign.name}`);
+    expect(own).toHaveTextContent(/They came from news\.example\.net\./);
+    expect(within(own).queryByText("Not known")).toBeNull();
+    expect(within(own).queryByText("The rule that would leave it out")).toBeNull();
+  });
+
+  it("leaves out the technical details when the reports have none", () => {
+    const bare = structuredClone(from);
+    Object.assign(bare.groups.find((group) => group.id === campaign.id)!, { technical: {
+      browsers: [], versions: [], operatingSystems: [], screens: [], languages: [], channels: [], pagesPerVisit: null, engagedShare: null, secondsPerVisit: null } });
+    open(detail(bare));
+    press(`Evidence: ${campaign.name}`);
+    expect(within(row(campaign.name)).queryByText("Technical details")).toBeNull();
+  });
+
+  it("takes both answers and gives the numbers back with Undo", async () => {
+    const { writes } = open(detail(from));
+    const all = ["people", "notChecked", "unclear", "bots"];
+    const before = all.map(figure);
+    press(`This is a bot: ${campaign.name}`);
+    // The first day is part of no share.
+    expect(count(figure("bots")) - count(before[3]!)).toBe(1200);
+    expect(document.querySelector("[data-surface-hero]")).toHaveTextContent("Another 600 visits look automated on days that Google Analytics did not report in full.");
+    expect(row(campaign.name)).not.toHaveTextContent("No device details");
+    press(`Evidence: ${campaign.name}`);
+    expect(row(campaign.name)).toHaveTextContent(/Why Notice offers no rule.*people use the same devices/);
+    expect(screen.queryByRole("button", { name: `Fix this: ${campaign.name}` })).toBeNull();
+    press(`Undo the answer about ${campaign.name}`);
+    expect(all.map(figure)).toEqual(before);
+    press(`These are real people: ${campaign.name}`);
+    expect(count(figure("people")) - count(before[0]!)).toBe(1200);
+    press(`Undo the answer about ${campaign.name}`);
+    expect(all.map(figure)).toEqual(before);
+    await waitFor(() => expect(writes().map(({ method, body }) => [method, (body as { key: string }).key])).toEqual(
+      ["POST", "DELETE", "POST", "DELETE"].map((method) => [method, botDecisionKey(campaign.id)])));
+  });
+
+  it("finds and takes back an answer that was given to the busy days of its source", async () => {
+    const earlier = botDecisionKey("source:news.example.net:2026-07-02");
+    const note = botMarkNote({ from: "2026-07-02", to: END, busiest: 600, engaged: 0.1, version: null, spread: null });
+    const { writes } = open(detail(from, { decisions: [{ kind: "finding", key: earlier, status: "dismissed", decidedAt: at, updatedAt: at, note } as never] }));
+    expect(row(campaign.name).closest("[data-bot-section]")).toHaveAttribute("data-bot-section", "Unusual, but people");
+    press(`Undo the answer about ${campaign.name}`);
+    expect(screen.getByRole("button", { name: `These are real people: ${campaign.name}` })).toHaveFocus();
+    await waitFor(() => expect(writes()).toMatchObject([{ method: "DELETE", body: { key: earlier } }]));
+  });
+});
+
+describe("a busy time", () => {
+  it("says that its visits are on top of the usual ones, and which an answer does not decide", () => {
+    const fact = "12 more visits on top of the usual number have rows of their own. An answer here does not decide them.";
+    const busy = structuredClone(site);
+    busy.crowds = [{ ...crowd, usual: 40, evidence: [...crowd.evidence, { sign: "in-other-rows", weight: "context", text: fact, detail: null, reports: ["Google Analytics visitors by device"], concluded: true }] }];
+    open(detail(busy));
+    expect(row(crowd.title)).toHaveTextContent("On top of the usual 40 visits");
+    press(`Evidence: ${crowd.title}`);
+    expect(screen.getByText(fact).closest("div")).toHaveTextContent(/^Good to know, but no proof/);
+  });
+
+  it("explains a day on the chart also when its visits have no row", () => {
+    const text = "Many visits to /, Jun 15 to Jun 17. Almost none of them stayed. Notice cannot tell who they were.";
+    const hidden = { ...site, crowds: [], notes: [{ date: "2026-06-15", to: "2026-06-17", kind: "crowd" as const, ref: null, alert: false, text }] };
+    open(detail(hidden));
+    expect(screen.getAllByText(/Many visits to \/, Jun 15 to Jun 17\./).length).toBeGreaterThan(0);
   });
 });
 

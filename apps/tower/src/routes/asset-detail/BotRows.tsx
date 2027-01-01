@@ -6,7 +6,7 @@ import { isFixable, mayGetRule, noRuleReason } from "@/lib/bot-fix-task";
 import { SectionLabel } from "@/components/surface/SectionLabel";
 import { formatInt } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { CERTAINTY_WORD, countVisits, dayList, dayRange, leaningHint, unclearIn, whenItCame, whereItWent } from "./bot-figures";
+import { CERTAINTY_WORD, countVisits, dayList, dayRange, leaningHint, unclearIn, whenItCame, whereItWent, withoutDetails } from "./bot-figures";
 import { Certainty, DecidedMark } from "./BotMarks";
 import { Reply, type Answering } from "./BotReply";
 
@@ -67,11 +67,11 @@ export function RowList<T>({ items, first, always, row, rest }: {
   );
 }
 
-function Row({ name, why, when, where, sure, visits, action, children, details, detailsLabel }: {
+function Row({ name, why, facts, sure, visits, action, children, details, detailsLabel }: {
   name: string;
   why: ReactNode;
-  when: string;
-  where?: string;
+  /** When and where, a line for each. */
+  facts: readonly (string | null)[];
   sure: ReactNode;
   visits: string;
   action?: ReactNode;
@@ -100,8 +100,7 @@ function Row({ name, why, when, where, sure, visits, action, children, details, 
           </div>
         </div>
         <div className="flex min-w-0 flex-col gap-0.5 text-xs leading-relaxed text-muted-foreground @max-3xl:sm:ps-7.5 max-sm:ps-9.5">
-          <span>{when}</span>
-          {where ? <span className="wrap-anywhere">{where}</span> : null}
+          {facts.map((fact) => fact && <span key={fact} className="wrap-anywhere">{fact}</span>)}
         </div>
         <div className="contents @max-3xl:flex @max-3xl:min-h-7.5 @max-3xl:flex-wrap @max-3xl:items-center @max-3xl:justify-between @max-3xl:gap-3 @max-3xl:sm:ps-7.5 max-sm:ps-9.5">
           <div>{sure}</div>
@@ -173,9 +172,11 @@ function Evidence({ title, evidence, missing }: { title: string; evidence: reado
   );
 }
 
+/** Only what the reports say: a campaign comes on many devices, and then no browser
+ * or screen is its own. */
 function Technical({ group }: { group: BotGroup }) {
   const { technical } = group;
-  const rows: [string, string[]][] = [
+  const all: [string, string[]][] = [
     ["Browser", technical.browsers],
     ["Browser version", technical.versions],
     ["Operating system", technical.operatingSystems],
@@ -186,6 +187,8 @@ function Technical({ group }: { group: BotGroup }) {
     ["Engaged visits", technical.engagedShare === null ? [] : [`${(technical.engagedShare * 100).toFixed(1)}%`]],
     ["Seconds per visit", technical.secondsPerVisit === null ? [] : [technical.secondsPerVisit.toFixed(1)]],
   ];
+  const rows = all.filter(([, values]) => values.length > 0);
+  if (rows.length === 0) return null;
   return (
     <details className="group/technical">
       <summary className="flex w-fit cursor-pointer list-none items-center gap-1.5 rounded-control text-sm font-semibold text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring max-sm:min-h-11 [&::-webkit-details-marker]:hidden">
@@ -195,7 +198,7 @@ function Technical({ group }: { group: BotGroup }) {
         {rows.map(([label, values]) => (
           <div key={label} className="contents">
             <dt className="text-muted-foreground">{label}</dt>
-            <dd className="m-0 font-mono text-secondary-foreground wrap-anywhere">{values.length > 0 ? values.join(", ") : "Not known"}</dd>
+            <dd className="m-0 font-mono text-secondary-foreground wrap-anywhere">{values.join(", ")}</dd>
           </div>
         ))}
       </dl>
@@ -260,14 +263,18 @@ export function GroupRow({ group, from, to, reportDays, visits, answering, actio
   // correction, and the evidence stands before the other answer. An unclear
   // group asks for both, and so does one whose earlier answer no longer holds.
   const onlyCorrects = answering.given === null && found === "bot";
+  const unseen = withoutDetails(group, from, to);
   const title = group.certainty && !settled ? `Why Notice is ${CERTAINTY_WORD[group.certainty].toLowerCase()}` : "What Notice saw";
   return (
     <Row
       name={group.name}
       why={<Why group={group} />}
-      // Its sentence can count all days of the report, and the row does not.
-      when={`${whenItCame(group, from, to, reportDays)}${group.visits > visits && group.why.includes(formatInt(group.visits)) ? `. ${countVisits(group.visits - visits)} came on other days` : ""}`}
-      where={whereItWent(group.pages)}
+      facts={[
+        // Its sentence can count all days of the report, and the row does not.
+        `${whenItCame(group, from, to, reportDays)}${group.visits > visits && group.why.includes(formatInt(group.visits)) ? `. ${countVisits(group.visits - visits)} came on other days` : ""}`,
+        whereItWent(group.pages),
+        unseen === 0 ? null : `No device details for ${unseen === visits ? "any of them" : `${formatInt(unseen)} of the ${formatInt(visits)}`}`,
+      ]}
       sure={settled ? <DecidedMark /> : <Certainty level={group.certainty} hint={group.verdict === "unclear" ? leaningHint(group.leaning) : null} />}
       visits={formatInt(visits)}
       action={action}
@@ -305,14 +312,16 @@ export function CrowdRow({ crowd, answering }: { crowd: BotCrowd; answering: Ans
   const settled = crowd.corrected !== undefined;
   const found = crowd.corrected?.from ?? crowd.verdict;
   const odd = crowd.verdict === "unclear" ? unclearIn(crowd) : 0;
-  const usual = `Usually ${crowd.usual === 0 ? "none" : countVisits(crowd.usual)}${odd > 0 ? `. ${formatInt(odd)} of its visits look odd` : ""}`;
   return (
     <Row
       name={crowd.title}
       why={crowd.why}
-      // A busy day's title already names its days.
-      when={crowd.kind === "busy-days" ? usual : dayRange(crowd.from, crowd.to)}
-      where={crowd.kind === "busy-days" ? undefined : usual}
+      facts={[
+        // A busy day's title already names its days.
+        crowd.kind === "busy-days" ? null : dayRange(crowd.from, crowd.to),
+        crowd.usual === 0 ? "Usually none" : `On top of the usual ${countVisits(crowd.usual)}`,
+        odd === 0 ? null : odd === crowd.visits ? `All ${formatInt(odd)} look odd` : `${formatInt(odd)} of the ${formatInt(crowd.visits)} look odd`,
+      ]}
       sure={settled ? <DecidedMark /> : <Certainty level={crowd.certainty} hint={crowd.verdict === "unclear" ? leaningHint(crowd.leaning) : null} />}
       visits={formatInt(crowd.visits)}
       detailsLabel="Evidence"

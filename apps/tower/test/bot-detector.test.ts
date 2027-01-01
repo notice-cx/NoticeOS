@@ -3,7 +3,7 @@ import { applyBotCorrections, type BotDay, type BotGroup, type BotReport } from 
 import { botCorrections, botDecisionKey, botMarkNote } from "@noticeos/contract/bot-corrections";
 import { planBotAlerts } from "@noticeos/contract/bot-alert";
 import { botAnswer, botsApart, isAway, partsSince, readBotAnswer, readBotDays, readBotReport, type BotAnswer, type BotShareDay } from "../shared/bot-detector";
-import { comingOf } from "../shared/bot-story";
+import { comingOf, tellNote } from "../shared/bot-story";
 import { translateAlert } from "../shared/alert-language";
 import type { AssetDecision, HandoffTask } from "../shared/asset-detail";
 import type { AnnotationItem } from "../shared/annotations";
@@ -301,9 +301,35 @@ describe("rounding and words", () => {
     });
   });
 
+  it("does not call a site clear while a group is unclear whose visits have no device details", () => {
+    const from = exampleBotReport({ ...exampleSite(END), visitors: [], devicesFrom: "2026-06-22",
+      crowds: [{ from: "2026-06-20", to: "2026-06-22", visits: 600, source: "news.example.net", unread: true }] });
+    const unseen = structuredClone(from);
+    const [campaign] = unseen.groups;
+    for (const day of campaign!.days) Object.assign(day, { unclear: 0, notChecked: day.visits });
+    for (const day of unseen.days) if (day.unclear) Object.assign(day, { notChecked: day.notChecked + day.unclear, unclear: 0 });
+    expect(botHeadline(botAnswer(unseen))).toBe("No clear bots found");
+    expect(botHeadline(botAnswer(applyBotCorrections(unseen, [{ id: campaign!.id, verdict: "people", mark: null }])))).toBe("No bots found");
+  });
+
+  it("counts a marked bot's later visits without device details as nobody's", () => {
+    const from = exampleBotReport({ ...exampleSite(END), visitors: [],
+      crowds: [{ from: "2026-07-02", to: END, visits: 600, source: "news.example.net", unread: true }] });
+    const [campaign] = from.groups;
+    // The answer covers the first two days. Of the third, half have no details.
+    Object.assign(campaign!.days[2]!, { unclear: 300, notChecked: 300 });
+    Object.assign(from.days.find((day) => day.date === END)!, { unclear: 300 });
+    const mark = { from: "2026-07-02", to: "2026-07-03", busiest: 100, engaged: 0, version: null, spread: null };
+    const marked = applyBotCorrections(from, [{ id: campaign!.id, verdict: "bot", mark }]);
+    expect(marked.groups[0]!.days.map((day) => [day.unclear, day.notChecked ?? 0])).toEqual([[0, 0], [0, 0], [300, 300]]);
+    expect(botAnswer(marked)).toMatchObject({ bots: 1200, coming: { lastSeen: "2026-07-03" } });
+    const [burst] = marked.notes.filter((note) => note.kind === "bot-burst");
+    expect(tellNote(marked, { ...burst!, to: END }, "2026-06-07", END)!.text).toMatch(/one bot made 1,200 of /i);
+  });
+
   it("does not call a site clear while some of its visits are unclear", () => {
     const answer = botAnswer(site);
-    const none = { ...answer, state: "none" as const };
+    const none = { ...answer, state: "none" as const, unsure: false };
     expect(botHeadline(none)).toBe("No clear bots found");
     expect(botHeadline({ ...none, parts: { ...answer.parts!, unclear: 0 } })).toBe("No bots found");
   });

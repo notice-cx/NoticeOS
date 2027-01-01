@@ -20,7 +20,7 @@ import { MainAction, UNSURE_ID } from "./BotMainAction";
 import { PART, ShareStrip } from "./BotMarks";
 import type { Answering } from "./BotReply";
 import { BotSection, CrowdRow, GroupRow, RowHeadings, RowList } from "./BotRows";
-import { CHECK_FAILED, answerDays, answerShares, botHeadline, countVisits, dayRange, knownByDay, oddIsLarge, peopleOnlyPath, unclearIn } from "./bot-figures";
+import { CHECK_FAILED, answerDays, answerShares, botHeadline, countVisits, dayRange, knownByDay, oddIsLarge, peopleOnlyPath, unclearIn, withoutDetails } from "./bot-figures";
 import { botFixes, type BotFixed } from "./bot-fixes";
 import { useAssetTabPath } from "./AssetTabs";
 import { useBotAnswers, useKeptFocus } from "./useBotAnswers";
@@ -179,7 +179,7 @@ function Reading({ data, reading: { id, report: saved, analyzedAt } }: { data: A
   const worked = stillBots.find((bot) => taskOf(bot));
   const finished = stillBots.find(quiet);
   const away = next || worked ? undefined : needed.find((group) => isAway(report, group));
-  const oddVisits = (item: Listed): number => ("title" in item ? unclearIn(item, from, to) : item.visitsInRange);
+  const oddVisits = (item: Listed): number => ("title" in item ? unclearIn(item, from, to) : item.visitsInRange - withoutDetails(item, from, to));
   const unanswered = unsure.filter((item) => item.verdict === "unclear").sort((a, b) => oddVisits(b) - oddVisits(a));
   const [odd] = unanswered;
   const small = report.groupsNotListed.groups;
@@ -189,7 +189,7 @@ function Reading({ data, reading: { id, report: saved, analyzedAt } }: { data: A
 
   const row = (item: Listed, range = { from, to }) => ("visitsInRange" in item ? (
     <GroupRow key={item.id} group={item} from={range.from} to={range.to} reportDays={report.days.filter((day) =>
-      day.date >= range.from && day.date <= range.to && (day.basis === "devices" || item.kind === "page-crawl")).length}
+      day.date >= range.from && day.date <= range.to && (day.basis === "devices" || item.kind !== "device")).length}
       visits={item.visitsInRange} answering={answering(item)} action={item.verdict === "bot" ? fixAction(item) : undefined} />
   ) : <CrowdRow key={rowId(item)} crowd={item} answering={answering(item)} />);
   const more = (what: string) => (hidden: readonly Listed[]) => (

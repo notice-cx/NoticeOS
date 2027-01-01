@@ -19,8 +19,9 @@ export interface BotStory {
 
 const sum = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0);
 
-/** What is a bot's own on a day: a person's answer can leave some visits open. */
-const own = (day: BotGroup["days"][number]): number => day.visits - day.unclear;
+/** What is a bot's own on a day: a person's answer can leave some visits open, and
+ * of those some have no device details. */
+const own = (day: BotGroup["days"][number]): number => day.visits - day.unclear - (day.notChecked ?? 0);
 
 /** The report's notes, and one for each crowd that a person called a bot: the
  * detection takes its note back and has no sentence for the days that are left. */

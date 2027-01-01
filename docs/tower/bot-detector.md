@@ -42,7 +42,7 @@ Every visit is in one of four numbers, and the four add up to all visits.
 |---|---|
 | **Look like people** | Visits without any sign of a bot. |
 | **No device details** | Visits that Google Analytics counted without saying which browser, system or screen they came from. It adds rare devices together in one line, so on a busy website this number can be large. Notice has nothing to check here. |
-| **Odd, but unclear** | Visits with device details where something is odd and people could still be the reason. Examples are a group of iPhones that Google Analytics counted almost without page views, and a computer with an old browser that nobody updated. Small bots are here too, and busy days on which almost nobody stayed. |
+| **Odd, but unclear** | Visits with device details where something is odd and people could still be the reason. Examples are a group of iPhones that Google Analytics counted almost without page views, and a computer with an old browser that nobody updated. Small bots are here too, and so are busy days on which almost nobody stayed and [visits from one source that read nothing](#visits-from-one-source-that-read-nothing). |
 | **Likely bots** | Visits that behave like a program. An example is 980 visits in one day from a Mac with a square screen, which is rare, each to another page and almost none long enough to read it. |
 
 ### What makes a bot
@@ -99,7 +99,17 @@ Open a row to read the evidence. Each fact names the report it comes from. Facts
 
 Many visits at once, one popular page, an old browser, the same kind of computer and a shared network are never enough to call visits a bot, not even together. Say 900 students open one page of `example.com` from Google Classroom, all on the same model of Chromebook. They came from a known place and stayed to read, so Notice counts them as people. Such days are listed under **Unusual, but people**, each with its reason.
 
-When almost nobody stayed, a busy day is no proof of people either. Its row then says **Almost none of them stayed. Notice cannot tell who they were.** It stands under **Odd, but unclear** without a hint, and says how many of its visits look odd. The same holds for 100 or more visits with one kind of device from one kind of place, such as links on other websites, when nobody stayed: a program can invent the place it comes from. The name of such a group can end in the place, such as **from Referral**.
+When almost nobody stayed, a busy day is no proof of people either. Its row then says **Almost none of them stayed. Notice cannot tell who they were.** It stands under **Odd, but unclear** without a hint, and says how many of its visits look odd, such as **4,842 of the 5,823 look odd**. For the others, Google Analytics gave no device details.
+
+The number in the row of a busy time counts only the visits **on top of the usual** ones, and the row says how many are usual. When some of those visits belong to a bot or another group, they are in that row and not in this one. The opened row then says so, for example: **12 more visits on top of the usual number have rows of their own. An answer here does not decide them.** So each visit is in one row at most, and your answer decides only the visits of its own row.
+
+### Visits from one source that read nothing
+
+A row such as **Visits from example.net that read nothing** holds the visits from one source, on all kinds of devices, when almost nobody of them stayed. It can be a program, because a program can name any source. It can also be people who tapped a link or an ad inside an app. Notice cannot tell the two apart, so this row is always **Unclear**, without a hint, until you answer. When the sources are small, one row adds them together and names the kind of place, such as **Visits from Referral that read nothing**.
+
+Google Analytics may give no device details for a part of these visits. The row then says so, such as **No device details for 2,945 of the 8,259**. At the top of the page, that part is in **No device details** and the rest in **Odd, but unclear**.
+
+Such visits never get a fix, also not after you say **This is a bot**: they use the same devices as people, and a rule about the source would leave out the people who follow the same link.
 
 ## What you can do
 
@@ -113,6 +123,8 @@ You may know something that the reports do not show.
 The numbers on this page, on **Overview** and under **People only** follow your answer at once, and Notice remembers it for this product. **Undo** in the same row takes it back. The row stays where it is until you open the page again. After that it is listed under what you said.
 
 An answer counts for the visits as you saw them. Notice can finish a new report while the page is open. When these visits are missing from it or look different there, Notice does not save the answer, says so, and shows the new report. Look at the visits again, and then answer. They look different when Notice now says something else about them, when clearly more or fewer of the visitors stay, or when they have another browser version or open other pages. More visits alone are no reason.
+
+When the newest check for bots failed, Notice does not save an answer either, because it cannot tell whether the visits still look the same. The page then says **The last check for bots failed**. Answer again after the next check.
 
 An answer changes nothing in Google Analytics. Somebody who may only view the workspace sees the answers and cannot change them.
 

@@ -98,6 +98,9 @@ export interface BotAnswer {
   /** The groups that Notice cannot tell and that the detection calls larger than
    * all known visitors together. Null without one. */
   large: { visits: number; apart: number } | null;
+  /** Whether a group or a busy time of these days is unclear. Its visits can all
+   * be counted as without device details. */
+  unsure: boolean;
   /** The part of `visits` on finished, whole days with device data. Only these
    * can say that there were no bots. */
   settled: number;
@@ -240,7 +243,7 @@ export function botAnswer(report: BotReport): BotAnswer {
     return {
       state: unread ?? "few",
       from: days?.from ?? null, to: days?.to ?? null, left: null, parts: null,
-      bots: 0, visits: 0, large: null, settled: 0, gaps: { missing: [], cut: [], counting: [] }, story: null, coming: null, shares: [],
+      bots: 0, visits: 0, large: null, unsure: false, settled: 0, gaps: { missing: [], cut: [], counting: [] }, story: null, coming: null, shares: [],
     };
   }
   const whole = summarizeBotReport(report, days.from, days.to);
@@ -271,7 +274,8 @@ export function botAnswer(report: BotReport): BotAnswer {
   const range = answerRange(answer) ?? { from, to: days.to };
   const story = storyOf(report, range.from, range.to, shares);
   const bots = summary.groups.filter((group) => group.verdict === "bot" && group.visitsInRange > 0);
-  return { ...answer, story, coming: answer.bots > 0 ? comingOf(report, bots, story?.ref ?? null) : null };
+  const unsure = [...report.groups, ...report.crowds].some((item) => item.verdict === "unclear" && item.days.some((day) => day.date >= range.from && day.date <= range.to));
+  return { ...answer, unsure, story, coming: answer.bots > 0 ? comingOf(report, bots, story?.ref ?? null) : null };
 }
 
 /** Overview's reading: the answer alone, never the whole report. */

@@ -11,6 +11,7 @@ const OUTDATED: Record<string, string> = {
   gone: "Your answer was not saved: the newest report does not have these visits any more.",
   changed: "Your answer was not saved: these visits look different in the newest report. Look at them again, and then answer.",
   "report-not-found": "Your answer was not saved: this page showed an older report, which Notice does not keep any more. Look at these visits again, and then answer.",
+  "check-failed": "Your answer was not saved: the newest check for bots failed, so Notice cannot tell whether these visits still look the same. Answer again after the next check.",
 };
 
 /** A person's answers about bots, each saved together with the report it was
@@ -34,7 +35,8 @@ export function useBotAnswers({ asset, decisions }: Pick<AssetDetailFor<"bot-det
 
 /** Keeps the keyboard where the person was when the control they used is gone: on
  * what took its place in the row, or on the answer at the top when the row is gone
- * too. An answer does that, and so does one that the store refused. */
+ * too, or the whole report. An answer does that, and so does one that the store
+ * refused. */
 export function useKeptFocus(root: RefObject<HTMLElement | null>) {
   const last = useRef<{ control: HTMLElement; row: string | null } | null>(null);
   useLayoutEffect(() => {
@@ -45,6 +47,10 @@ export function useKeptFocus(root: RefObject<HTMLElement | null>) {
     const row = [...page.querySelectorAll<HTMLElement>("[data-bot-row]")].find((entry) => entry.dataset.botRow === from.row);
     (row?.querySelector<HTMLElement>("[data-bot-answer] button") ?? row?.querySelector("button") ?? page.querySelector<HTMLElement>("h2"))?.focus();
   });
+  useLayoutEffect(() => () => {
+    // What is shown in place of the report is on the page a moment later.
+    if (last.current) queueMicrotask(() => { if (document.activeElement === document.body) document.getElementById("bot-answer")?.focus(); });
+  }, []);
   return {
     onFocus: ({ target }: { target: HTMLElement }) => {
       // A sheet over the page reports its focus here too, and takes care of it.

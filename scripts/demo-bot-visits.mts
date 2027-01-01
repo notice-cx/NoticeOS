@@ -30,7 +30,7 @@ export interface ExampleVisitor {
   page?: (index: number, date: string) => string;
 }
 
-/** People who come together: a class, a newsletter. */
+/** Visits that come together: a class, a newsletter, or a campaign that nobody reads. */
 export interface ExampleCrowd {
   from: string;
   to: string;
@@ -38,6 +38,8 @@ export interface ExampleCrowd {
   visits: number;
   source: string;
   page?: string;
+  /** Nobody stays, and they come on many kinds of device. */
+  unread?: boolean;
 }
 
 export interface ExampleVisits {
@@ -130,10 +132,12 @@ export function exampleVisitRows({ days, devicesFrom = '', provisionalDays = 3, 
     for (const crowd of crowds) {
       if (date < crowd.from || date > crowd.to) continue;
       const pages = crowd.page ? [crowd.page] : PAGES.slice(1, 6);
+      const made = (count: number): Row => (crowd.unread ? measured(count, 0, 1, 0) : measured(count, 0.7, 2.6, 80));
+      const screens = crowd.unread ? Array.from({ length: Math.ceil(crowd.visits / 40) }, (_, at) => `${1200 + at * 8}x900`) : ['1366x768'];
       split(crowd.visits, pages.map(() => 1)).forEach((count, page) => acquisition.push({ ...day, landingPage: pages[page]!,
-        sessionDefaultChannelGroup: 'Referral', sessionSourceMedium: `${crowd.source} / referral`, ...measured(count, 0.7, 2.6, 80) }));
-      if (withDevices) devices.push({ ...day, row_grain: 'row', browser: 'Chrome', browserVersion: '142.0.7444.180', operatingSystem: 'Chrome OS',
-        screenResolution: '1366x768', languageCode: LANGUAGE, sessionDefaultChannelGroup: 'Referral', ...measured(crowd.visits, 0.7, 2.6, 80) });
+        sessionDefaultChannelGroup: 'Referral', sessionSourceMedium: `${crowd.source} / referral`, ...made(count) }));
+      if (withDevices) split(crowd.visits, screens.map(() => 1)).forEach((count, at) => devices.push({ ...day, row_grain: 'row', browser: 'Chrome', browserVersion: '142.0.7444.180',
+        operatingSystem: 'Chrome OS', screenResolution: screens[at]!, languageCode: LANGUAGE, sessionDefaultChannelGroup: 'Referral', ...made(count) }));
     }
     for (const visitor of visitors) {
       const total = visitor.visits(date);
