@@ -3,7 +3,7 @@ import { BOT_MIN_VISITS_FOR_SHARE } from "@noticeos/contract/bot-detector";
 import type { BotAnswer, BotParts } from "@shared/bot-detector";
 import { formatInt } from "@/lib/format";
 import { ComingLine, PartKey, SplitBar, type Part } from "./BotMarks";
-import { answerSentence, countVisits, gapSentence, partPercents, storySentence } from "./bot-figures";
+import { answerSentence, countVisits, gapSentence, oddIsLarge, partPercents, storySentence } from "./bot-figures";
 
 /** What stands under the headline: the count behind it, what explains it, whether
  * it is over, and which days are not whole. */
@@ -20,6 +20,8 @@ export function AnswerText({ answer, visits }: { answer: BotAnswer; visits: numb
 
 function Reason({ answer, visits }: { answer: BotAnswer; visits: number }) {
   const { parts } = answer;
+  // Visits that are too many to leave out are told first, whatever is finished.
+  if (oddIsLarge(answer)) return <p className="m-0">{[answerSentence(answer), storySentence(answer.story)].filter(Boolean).join(" ")}</p>;
   if (answer.state === "few") {
     return (
       <p className="m-0">
@@ -32,7 +34,7 @@ function Reason({ answer, visits }: { answer: BotAnswer; visits: number }) {
   if (answer.state === "cannot-tell") {
     return (
       <p className="m-0">
-        {parts ? "Notice needs a day that is whole and fully counted to say whether bots came, and has none here yet."
+        {parts || answer.gaps.cut.length > 0 ? "Notice needs a day that is whole and fully counted to say whether bots came, and has none here yet."
           : "Google Analytics has not described the devices behind these visits, and Notice needs them to tell bots from people. It answers after the first days that have them."}
       </p>
     );
@@ -52,10 +54,13 @@ function Figure({ part, value, percent, children }: { part: Part; value: string;
   );
 }
 
-export function Figures({ parts, apart }: {
+export function Figures({ parts, odd, apart, oddApart }: {
   parts: BotParts;
-  /** Likely bots on days that are not among these visits. */
+  /** Whether the answer opens with the odd visits, which can be bots. */
+  odd: boolean;
+  /** Likely bots, and a large odd group, on days that are not among these visits. */
   apart: number;
+  oddApart: number;
 }) {
   const percent = partPercents(parts);
   return (
@@ -68,9 +73,10 @@ export function Figures({ parts, apart }: {
         </Figure>
         <Figure part="unclear" value={formatInt(parts.unclear)} percent={percent.unclear}>
           {parts.unclear > 0 ? "Notice cannot tell: there are details and something is odd, but these can still be people." : null}
+          {oddApart > 0 ? ` ${parts.unclear > 0 ? `Another ${formatInt(oddApart)}` : `The ${formatInt(oddApart)} above`} came on days that are in none of these four numbers.` : ""}
         </Figure>
-        <Figure part="bots" value={parts.bots > 0 ? `At least ${formatInt(parts.bots)}` : apart > 0 ? "None on these days" : "None found"} percent={percent.bots}>
-          {parts.bots > 0 ? "They behave like a program, not a person. There can be more where Notice cannot tell." : apart > 0 ? "" : "No visit shows clear signs of a bot."}
+        <Figure part="bots" value={parts.bots > 0 ? `At least ${formatInt(parts.bots)}` : apart > 0 ? "None on these days" : odd ? "None for sure" : "None found"} percent={percent.bots}>
+          {parts.bots > 0 ? "They behave like a program, not a person. There can be more where Notice cannot tell." : apart > 0 ? "" : odd ? "The odd visits can be bots too." : "No visit shows clear signs of a bot."}
           {apart > 0 ? ` ${parts.bots > 0 ? `Another ${formatInt(apart)}` : `The ${formatInt(apart)} above`} came on days that are in none of these four numbers.` : ""}
         </Figure>
       </dl>

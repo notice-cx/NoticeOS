@@ -1,4 +1,4 @@
-import { BOT_MIN_VISITS_FOR_SHARE, type BotCertainty, type BotDay, type BotGroup, type BotGroupPages, type BotLeaning } from "@noticeos/contract/bot-detector";
+import { BOT_MIN_VISITS_FOR_SHARE, type BotCertainty, type BotCrowd, type BotDay, type BotGroup, type BotGroupPages, type BotLeaning } from "@noticeos/contract/bot-detector";
 import { answerRange, botsApart, peakShare, type BotAnswer, type BotDayGaps, type BotParts, type BotShareDay } from "@shared/bot-detector";
 import type { BotComing, BotStory } from "@shared/bot-story";
 import { shiftLabel } from "@shared/surface";
@@ -100,26 +100,37 @@ const isLargePart = (odd: number, visits: number): boolean => visits >= BOT_MIN_
 export const manyAreOdd = ({ unclear, visits }: BotParts): boolean => isLargePart(unclear, visits);
 
 /** Whether so many visits are odd that the answer has to open with them. Not
- * beside more likely bots than that: then the bots are the news. */
-export function oddIsLarge({ state, parts }: BotAnswer): boolean {
+ * beside more likely bots than that: then the bots are the news. A group that is
+ * larger than all known visitors together is always named with its size, also
+ * where the finished days are too few to say anything about bots. */
+export function oddIsLarge({ state, parts, large }: BotAnswer): boolean {
+  if (large) return true;
   return (state === "none" || state === "bots") && parts !== null
     && parts.unclear > parts.bots && manyAreOdd(parts);
 }
 
+/** What the page opens with when Bot Detector stopped with an error. */
+export const CHECK_FAILED = "The last check for bots failed";
+
+const looksOdd = (visits: number): string => `${visits === 1 ? "looks" : "look"} odd`;
+
 /** The one sentence. "No bots found" would be good news, which visits that
  * Notice cannot tell are not. */
 export function botHeadline(answer: BotAnswer): string {
-  const odd = oddIsLarge(answer) ? answer.parts : null;
-  if (odd && odd.bots === 0 && answer.state === "none") {
-    return `${odd.unclear * 2 > odd.visits ? "Most" : `${partPercents(odd).unclear} of`} visits look odd, and Notice cannot tell who made them`;
-  }
   const found = foundHeadline(answer);
-  return odd && odd.bots > 0 ? `${found}, and ${partPercents(odd).unclear} look odd` : found;
+  if (!oddIsLarge(answer)) return found;
+  const { parts, large } = answer;
+  const odd = (parts?.unclear ?? 0) + (large?.apart ?? 0);
+  const share = parts && manyAreOdd(parts) ? partPercents(parts).unclear : null;
+  if (answer.state === "bots") return `${found}, and ${share ? `${share} look odd` : `${countVisits(odd)} ${looksOdd(odd)}`}`;
+  const many = !parts || !share ? countVisits(odd) : parts.unclear * 2 > parts.visits ? "Most visits" : `${share} of visits`;
+  return `${many} look odd, and Notice cannot tell who made them`;
 }
 
 function foundHeadline(answer: BotAnswer): string {
   if (answer.state === "none") return answer.parts && answer.parts.unclear > 0 ? "No clear bots found" : "No bots found";
   if (answer.state === "few") return "Too few visits to tell";
+  if (answer.state === "failed") return CHECK_FAILED;
   if (answer.state === "cannot-tell" || answer.state === "not-collected") return "Not known yet";
   const { parts } = answer;
   if (!parts || parts.bots === 0) return `At least ${countVisits(answer.bots)} ${answer.bots === 1 ? "looks" : "look"} automated`;
@@ -140,7 +151,7 @@ function splitSentence({ visits, people, bots }: BotParts): string {
 
 /** The same split where the odd visits are the news: they come first. */
 function oddSentence({ visits, people, notChecked, unclear, bots }: BotParts): string {
-  const odd = `${unclear === 1 ? "looks" : "look"} odd: people or bots could have made them.`;
+  const odd = `${looksOdd(unclear)}: people or bots could have made them.`;
   const first = bots > 0 ? `At least ${formatInt(bots)} of ${countVisits(visits)} ${bots === 1 ? "looks" : "look"} automated. ${formatInt(unclear)} ${odd}`
     : `${formatInt(unclear)} of ${countVisits(visits)} ${odd}`;
   const unseen = `or ${formatInt(notChecked)}, Google Analytics gave no device details.`;
@@ -150,6 +161,17 @@ function oddSentence({ visits, people, notChecked, unclear, bots }: BotParts): s
 /** How many visits look like people, how many look automated, and for how many
  * Notice cannot tell. */
 export function answerSentence(answer: BotAnswer): string {
+  const { parts, large } = answer;
+  const odd = large?.apart ?? 0;
+  if (odd === 0) return splitInWords(answer);
+  if (botsApart(answer) > 0 || (parts && parts.unclear > 0)) {
+    return `${splitInWords(answer)} Another ${countVisits(odd)} ${looksOdd(odd)} on days that Google Analytics did not report in full.`;
+  }
+  const alone = `${countVisits(odd)} ${looksOdd(odd)}: people or bots could have made them. They came on days that Google Analytics did not report in full, so Notice cannot say what share that is.`;
+  return parts ? `${alone} On the other days, ${splitSentence(parts).replace(/^All/, "all")}` : alone;
+}
+
+function splitInWords(answer: BotAnswer): string {
   const { parts } = answer;
   const apart = botsApart(answer);
   if (apart === 0) return !parts ? "" : oddIsLarge(answer) ? oddSentence(parts) : splitSentence(parts);
@@ -275,18 +297,15 @@ export function whereItWent(pages: BotGroupPages): string {
   return pages.basis === "unknown" ? "Pages not known" : firstSentence(pages.text).replace(/\.$/, "");
 }
 
+/** The visits of a busy time that count as unclear. The others are those that the
+ * days always have, or people who stayed. */
+export function unclearIn({ days }: Pick<BotCrowd, "days">, from = "", to = "9"): number {
+  return days.reduce((sum, day) => sum + (day.date >= from && day.date <= to ? day.unclear ?? 0 : 0), 0);
+}
+
 /** What stands beside "Unclear": a hint, which is often wrong, and no verdict. */
 export function leaningHint(leaning: BotLeaning): string | null {
   return leaning === "bot" ? "maybe a bot" : leaning === "people" ? "maybe people" : null;
-}
-
-/** Both sides of a group that Notice cannot tell. The detection states what is
- * odd first, and then how people could be the reason. Null where its second part
- * is not about people. */
-export function bothSides({ verdict, why }: Pick<BotGroup, "verdict" | "why">): { bot: string; people: string } | null {
-  const bot = firstSentence(why);
-  const people = why.slice(bot.length).trim().replace(/^But /, "");
-  return verdict === "unclear" && /\bpeople\b/i.test(people) ? { bot, people: capital(people) } : null;
 }
 
 /** The first day of the unbroken run up to the newest one that Google Analytics

@@ -16,15 +16,19 @@ export function useDecisionWriters(assetId: string) {
     queryClient.invalidateQueries({ queryKey: ["asset-detail", assetId] });
 
   return {
-    /** Mark, dismiss, or (with `null`) restore one finding. */
+    /** Read the page again, when a refused write shows that it is out of date. */
+    refresh,
+    /** Mark, dismiss, or (with `null`) restore one finding. An answer about a bot
+     * names the `report` that the person saw. */
     async decideFinding(
       key: string,
       status: FindingDecision | null,
+      report?: string,
     ): Promise<void> {
       if (status === null) {
         await clearDecision(assetId, "finding", key);
       } else {
-        await recordDecision(assetId, { kind: "finding", key, status });
+        await recordDecision(assetId, { kind: "finding", key, status, ...(report === undefined ? {} : { report }) });
       }
       await refresh();
     },

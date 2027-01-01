@@ -1942,8 +1942,8 @@ async function assembleAssetDetail(
     wantsAnalysis || wantsBots
       ? (async () => {
           const [row] = await store.read((tx) =>
-            tx.query<{ payload: string | null; bots: string | null; generatedAt: string }>(
-              `SELECT CASE WHEN $2 THEN payload::text END AS payload,
+            tx.query<{ id: string; payload: string | null; bots: string | null; generatedAt: string }>(
+              `SELECT snapshot_id AS id, CASE WHEN $2 THEN payload::text END AS payload,
                       CASE WHEN $3 OR ($4 AND EXISTS (SELECT 1 FROM noticeos.item_dispositions d
                              WHERE d.asset_id = $1 AND d.kind = 'finding' AND starts_with(d.item_key, $5)))
                            THEN (payload -> 'botDetector')::text END AS bots,
@@ -1958,7 +1958,7 @@ async function assembleAssetDetail(
           );
           const executive = wants("executive") ? parseExecutiveSnapshot(row?.payload ?? null, id) : null;
           return {
-            bots: { report: readBotReport(row?.bots), analyzedAt: row ? javascriptInstant(row.generatedAt) : null },
+            bots: { report: readBotReport(row?.bots), stored: row ? { id: row.id, analyzedAt: javascriptInstant(row.generatedAt) } : null },
             sections: {
               ...(wants("executive") ? {
                 executive,
@@ -2263,7 +2263,7 @@ async function assembleAssetDetail(
     ...(wants("hygiene") ? { hygiene } : {}),
     ...(wants("fetchFailures") ? { fetchFailures } : {}),
     ...(codeLines ? { codeLines } : {}),
-    ...(wants("botReading") ? { botReading: bots?.report && bots.analyzedAt ? { report: bots.report, analyzedAt: bots.analyzedAt } : null } : {}),
+    ...(wants("botReading") ? { botReading: bots?.report && bots.stored ? { ...bots.stored, report: bots.report } : null } : {}),
     ...(wants("botAnswer") ? { botAnswer: readBotAnswer(bots?.report ?? null, decisions ?? []) } : {}),
     ...(wants("botDays") ? { botDays: readBotDays(bots?.report ?? null, decisions ?? []) } : {}),
     integrations: integrationsSection,

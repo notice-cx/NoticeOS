@@ -71,7 +71,15 @@ const ToUnsure = ({ main, children }: { main: boolean; children: ReactNode }) =>
   }}>{children}</Button>
 );
 
-interface UnsureGroups { groups: number; largest: { name: string; visits: number } }
+interface UnsureGroups {
+  groups: number;
+  largest: {
+    name: string;
+    visits: number;
+    /** What stands out about one that is larger than all known visitors. */
+    fact?: string;
+  };
+}
 
 /** The groups nobody can name yet, and the person who may know them. */
 function Unsure({ groups, largest, canAnswer, lead, main = false }: UnsureGroups & {
@@ -85,7 +93,7 @@ function Unsure({ groups, largest, canAnswer, lead, main = false }: UnsureGroups
     <>
       <Advice>
         {lead ? <><Strong>{lead}</Strong> </> : null}
-        {many ? `${formatInt(groups)} groups of visits look odd` : "One group of visits looks odd"}{main ? <>{many ? ", and the largest is " : ": "}<Name of={largest.name} /> with {countVisits(largest.visits)}</> : null}.
+        {many ? `${formatInt(groups)} groups of visits look odd` : "One group of visits looks odd"}{main ? <>{many ? ", and the largest is " : ": "}<Name of={largest.name} /> with {countVisits(largest.visits)}</> : null}.{main && largest.fact ? ` ${largest.fact}` : ""}
         {canAnswer ? ` If you know who ${many ? "they are" : "it is"}, tell Notice, and the numbers follow your answer.` : ""}
       </Advice>
       <ToUnsure main={main}>{main ? (groups === 1 ? "See the odd group" : `See the ${formatInt(groups)} odd groups`) : groups === 1 ? "Show it" : "Show them"}</ToUnsure>
@@ -155,9 +163,9 @@ export function MainAction({ answer, product, next, working, away, finished, bus
   peopleOnly: string;
   onFix: (bot: FixableBot) => void;
 }) {
-  if (answer.state !== "bots" && answer.state !== "none") return null;
   const odd = oddIsLarge(answer);
-  if (answer.state === "none") {
+  if (answer.state !== "bots" && answer.state !== "none" && !odd) return null;
+  if (answer.state !== "bots") {
     const lead = odd ? "Read these visit numbers with care." : "Nothing to do.";
     return unsure ? <Unsure {...unsure} canAnswer={canAnswer} lead={lead} main={odd} /> : <Advice><Strong>{lead}</Strong></Advice>;
   }

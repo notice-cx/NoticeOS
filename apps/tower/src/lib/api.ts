@@ -7,6 +7,7 @@ import { CLOUDFLARE_D1_PATH, D1_FAILURE_LABELS, type D1Selection, type D1Status,
 import { BING_AI_EXPORTS_PATH, bingAiExportTooLarge, type BingAiExportBatch, type BingAiExportRebuilds, type BingAiExportResult, type BingAiExportsHeld } from '@noticeos/contract/bing-ai-export-files';
 import type { TaskCard } from '@noticeos/contract/task-card';
 import type { TaskChangeClass } from '@noticeos/contract/task-change-class';
+import { BOT_ANSWER_OUTDATED } from '@noticeos/contract/bot-corrections';
 import { responseJson } from './response-value';
 import { decodeWallMoney, decodeAssetMoney, decodeFinancials, bankingValue } from './money-response';
 import { DEMO_PRESENTATION_PATH, decodeDemoPresentation, type DemoPresentation } from '@shared/demo-presentation';
@@ -365,6 +366,14 @@ export class ApiError extends Error {
   ) {
     super(message);
     this.name = "ApiError";
+  }
+}
+
+/** An answer about a bot that the store refused, because the newest report does
+ * not show what the person saw. Nothing was saved. */
+export class BotAnswerOutdatedError extends ApiError {
+  constructor(message: string, status: number, readonly reason: string | null) {
+    super(message, status, BOT_ANSWER_OUTDATED);
   }
 }
 
@@ -788,7 +797,11 @@ function decisionsUrl(asset: string): string {
  * checking what is already stored. */
 async function recordDecisionRequest(fetch: ApiTransport,
   asset: string,
-  input: { kind: DecisionKind; key: string; status: DecisionStatus; note?: string },
+  input: {
+    kind: DecisionKind; key: string; status: DecisionStatus; note?: string;
+    /** The stored analysis that the page showed. An answer about a bot needs it. */
+    report?: string;
+  },
 ): Promise<void> {
   const res = await fetch(decisionsUrl(asset), {
     method: "POST",
@@ -798,12 +811,12 @@ async function recordDecisionRequest(fetch: ApiTransport,
     },
     body: JSON.stringify(input),
   });
-  if (!res.ok) {
-    throw new ApiError(
-      `POST ${decisionsUrl(asset)} failed: ${res.status}`,
-      res.status,
-    );
-  }
+  if (res.ok) return;
+  const body = await refusalBody(res);
+  const fallback = `POST ${decisionsUrl(asset)} failed: ${res.status}`;
+  if (body.error !== BOT_ANSWER_OUTDATED) throw refusalOf(body, res.status, fallback);
+  throw new BotAnswerOutdatedError(typeof body.message === "string" ? body.message : fallback, res.status,
+    typeof body.reason === "string" ? body.reason : null);
 }
 
 /** Record one timeline event the operator did (a deploy, a config change, an

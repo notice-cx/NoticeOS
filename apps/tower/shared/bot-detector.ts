@@ -37,6 +37,9 @@ export function readBotReport(value: string | null | undefined): BotReport | nul
 
 /** What the site's Bot Detector tab is drawn from. */
 export interface BotReading {
+  /** The stored analysis it comes from. An answer about a bot names it, so that it
+   * counts only for what the person saw. */
+  id: string;
   /** When the reports behind it were last analyzed. */
   analyzedAt: string;
   report: BotReport;
@@ -80,7 +83,8 @@ export interface BotShareDay {
 }
 
 export interface BotAnswer {
-  state: "bots" | "none" | "cannot-tell" | "few" | "not-collected";
+  /** `failed`: Bot Detector stopped with an error, which says nothing about bots. */
+  state: "bots" | "none" | "cannot-tell" | "few" | "not-collected" | "failed";
   /** The days the figures are about. */
   from: string | null;
   to: string | null;
@@ -91,6 +95,9 @@ export interface BotAnswer {
   /** Every likely bot visit in the range, days without device data included. */
   bots: number;
   visits: number;
+  /** The groups that Notice cannot tell and that the detection calls larger than
+   * all known visitors together. Null without one. */
+  large: { visits: number; apart: number } | null;
   /** The part of `visits` on finished, whole days with device data. Only these
    * can say that there were no bots. */
   settled: number;
@@ -105,15 +112,15 @@ export interface BotAnswer {
   shares: BotShareDay[];
 }
 
-type Ranged = Pick<BotAnswer, "state" | "from" | "to" | "parts" | "bots">;
+type Ranged = Pick<BotAnswer, "state" | "from" | "to" | "parts" | "bots" | "large">;
 
 /** Likely bots on days that cannot be part of a share. */
 export const botsApart = (answer: Pick<BotAnswer, "parts" | "bots">): number => Math.max(0, answer.bots - (answer.parts?.bots ?? 0));
 
-/** The days an answer is about: those with a share, unless bots came on others
- * or no day can answer. */
+/** The days an answer is about: those with a share, unless bots or a large odd
+ * group came on others or no day can answer. */
 export function answerRange(answer: Ranged): { from: string; to: string } | null {
-  const { from, to } = answer.parts && botsApart(answer) === 0 && answer.state !== "cannot-tell" ? answer.parts : answer;
+  const { from, to } = answer.parts && botsApart(answer) === 0 && !answer.large?.apart && answer.state !== "cannot-tell" ? answer.parts : answer;
   return from && to ? { from, to } : null;
 }
 
@@ -205,7 +212,18 @@ function largeBotThatLeft(report: BotReport, summary: BotSummary): BotGroup | nu
   return (since.share?.days ?? 0) >= MIN_DAYS_SINCE ? left : null;
 }
 
+/** The part of the large odd groups' visits that came in a range, and the part of
+ * those on days that are in no share. */
+function largeOdd(report: BotReport, { groups, from, to }: BotSummary): BotAnswer["large"] {
+  const large = groups.filter((group) => group.verdict === "unclear" && group.evidence.some((fact) => fact.sign === "larger-than-all-known"));
+  const shared = new Set(report.days.filter(hasShare).map((day) => day.date));
+  const days = large.flatMap((group) => group.days).filter((day) => day.date >= from && day.date <= to);
+  const sum = (part: typeof days) => part.reduce((total, day) => total + day.visits, 0);
+  return large.length > 0 ? { visits: sum(days), apart: sum(days.filter((day) => !shared.has(day.date))) } : null;
+}
+
 const STATES: Record<BotSummary["state"], BotAnswer["state"]> = {
+  failed: "failed",
   "bots-found": "bots",
   "no-bots-found": "none",
   "not-known-yet": "cannot-tell",
@@ -217,11 +235,12 @@ const STATES: Record<BotSummary["state"], BotAnswer["state"]> = {
 /** The site's current answer. Pass the report with its corrections applied. */
 export function botAnswer(report: BotReport): BotAnswer {
   const days = botPageDays(report);
-  if (report.state === "not-collected" || !days) {
+  const unread = report.state === "not-collected" || report.state === "failed" ? report.state : null;
+  if (unread || !days) {
     return {
-      state: report.state === "not-collected" ? "not-collected" : "few",
+      state: unread ?? "few",
       from: days?.from ?? null, to: days?.to ?? null, left: null, parts: null,
-      bots: 0, visits: 0, settled: 0, gaps: { missing: [], cut: [], counting: [] }, story: null, coming: null, shares: [],
+      bots: 0, visits: 0, large: null, settled: 0, gaps: { missing: [], cut: [], counting: [] }, story: null, coming: null, shares: [],
     };
   }
   const whole = summarizeBotReport(report, days.from, days.to);
@@ -244,6 +263,7 @@ export function botAnswer(report: BotReport): BotAnswer {
     parts: partsOf(report, from, days.to),
     bots: summary.bots ?? 0,
     visits: summary.visits,
+    large: largeOdd(report, summary),
     settled: inRange.reduce((sum, day) => sum + (hasShare(day) && !day.provisional ? day.visits : 0), 0),
     gaps: botDayGaps(report, from, days.to),
     shares,

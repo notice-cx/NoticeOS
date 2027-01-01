@@ -5,22 +5,25 @@ import { Button } from "@/components/ui/button";
 import { answerDays, answerSentence, answerShares, botHeadline, oddIsLarge, storySentence } from "./bot-figures";
 import { ComingLine, ShareStrip } from "./BotMarks";
 
-/** Overview's one line about automated visits. It speaks only when there is an
- * answer: without one the Bot Detector tab says what is missing. */
+/** Overview's one line about automated visits. It speaks when there is an answer,
+ * when many visits are odd, and when the check failed: silence would read as
+ * "none" then. Otherwise the Bot Detector tab says what is missing. */
 export function BotAnswerLine({ answer, to }: { answer: BotAnswer | null; to: string }) {
-  if (!answer || (answer.state !== "bots" && answer.state !== "none")) return null;
+  if (!answer) return null;
+  const odd = oddIsLarge(answer);
+  if (answer.state !== "bots" && answer.state !== "none" && answer.state !== "failed" && !odd) return null;
   const days = answerDays(answer);
   const eyebrow = (
     <p className="m-0 text-sm font-medium text-muted-foreground">
       <Link to={to} className="text-accent-text underline-offset-4 hover:underline">Bot Detector</Link>{days ? ` · ${days}` : ""}
     </p>
   );
-  if (answer.state === "none" && !oddIsLarge(answer)) {
+  if (answer.state !== "bots" && !odd) {
     return (
-      <section aria-label="Bot Detector" data-bot-answer="none" className="flex flex-col gap-1">
+      <section aria-label="Bot Detector" data-bot-answer={answer.state} className="flex flex-col gap-1">
         {eyebrow}
         <p className="m-0 text-base text-secondary-foreground">
-          <strong className="font-semibold text-foreground">{botHeadline(answer)}.</strong> {answerSentence(answer)}
+          <strong className="font-semibold text-foreground">{botHeadline(answer)}.</strong> {answer.state === "failed" ? "Notice does not know whether bots came. It tries again with the next analysis." : answerSentence(answer)}
         </p>
       </section>
     );

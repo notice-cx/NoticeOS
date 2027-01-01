@@ -6,7 +6,7 @@ import { isFixable, mayGetRule, noRuleReason } from "@/lib/bot-fix-task";
 import { SectionLabel } from "@/components/surface/SectionLabel";
 import { formatInt } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { CERTAINTY_WORD, bothSides, countVisits, dayList, dayRange, leaningHint, whenItCame, whereItWent } from "./bot-figures";
+import { CERTAINTY_WORD, countVisits, dayList, dayRange, leaningHint, unclearIn, whenItCame, whereItWent } from "./bot-figures";
 import { Certainty, DecidedMark } from "./BotMarks";
 import { Reply, type Answering } from "./BotReply";
 
@@ -119,13 +119,12 @@ function Row({ name, why, when, where, sure, visits, action, children, details, 
 
 /** The detection's sentence about a group. Where it cannot tell, each side has a
  * line of its own, so what speaks for a bot never stands alone. */
-function Why({ group }: { group: BotGroup }) {
-  const sides = bothSides(group);
-  if (!sides) return group.why;
+function Why({ group: { verdict, why, couldBeBot, couldBePeople } }: { group: BotGroup }) {
+  if (verdict !== "unclear" || !couldBeBot || !couldBePeople) return why;
   return (
     <dl className="m-0 flex flex-col gap-0.5" data-bot-sides="">
-      <div><dt className="inline text-muted-foreground">Could be a bot:</dt> <dd className="m-0 inline">{sides.bot}</dd></div>
-      <div><dt className="inline text-muted-foreground">Could be people:</dt> <dd className="m-0 inline">{sides.people}</dd></div>
+      <div><dt className="inline text-muted-foreground">Could be a bot:</dt> <dd className="m-0 inline">{couldBeBot}</dd></div>
+      <div><dt className="inline text-muted-foreground">Could be people:</dt> <dd className="m-0 inline">{couldBePeople}</dd></div>
     </dl>
   );
 }
@@ -266,7 +265,8 @@ export function GroupRow({ group, from, to, reportDays, visits, answering, actio
     <Row
       name={group.name}
       why={<Why group={group} />}
-      when={whenItCame(group, from, to, reportDays)}
+      // Its sentence can count all days of the report, and the row does not.
+      when={`${whenItCame(group, from, to, reportDays)}${group.visits > visits && group.why.includes(formatInt(group.visits)) ? `. ${countVisits(group.visits - visits)} came on other days` : ""}`}
       where={whereItWent(group.pages)}
       sure={settled ? <DecidedMark /> : <Certainty level={group.certainty} hint={group.verdict === "unclear" ? leaningHint(group.leaning) : null} />}
       visits={formatInt(visits)}
@@ -304,7 +304,8 @@ export function GroupRow({ group, from, to, reportDays, visits, answering, actio
 export function CrowdRow({ crowd, answering }: { crowd: BotCrowd; answering: Answering }) {
   const settled = crowd.corrected !== undefined;
   const found = crowd.corrected?.from ?? crowd.verdict;
-  const usual = `Usually ${crowd.usual === 0 ? "none" : countVisits(crowd.usual)}`;
+  const odd = crowd.verdict === "unclear" ? unclearIn(crowd) : 0;
+  const usual = `Usually ${crowd.usual === 0 ? "none" : countVisits(crowd.usual)}${odd > 0 ? `. ${formatInt(odd)} of its visits look odd` : ""}`;
   return (
     <Row
       name={crowd.title}

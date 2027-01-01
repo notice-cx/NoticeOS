@@ -12,7 +12,7 @@ import { botFixHandoff, botFixText, coversPart, isFixable, mayGetRule, noRuleRea
 import { ruleTests, rulesInCode } from "@/lib/bot-fix-rule";
 import { taskHandoffPrefill } from "@/lib/task-handoff";
 import {
-  answerDays, answerSentence, answerShares, bothSides, botHeadline, comingLine, dayList, floorPercent, gapSentence, knownByDay, oddIsLarge, partPercents,
+  answerDays, answerSentence, answerShares, botHeadline, comingLine, dayList, floorPercent, gapSentence, knownByDay, oddIsLarge, partPercents,
   peopleOnlyPath, shareSentence, storySentence, whenItCame, withoutBots,
 } from "@/routes/asset-detail/bot-figures";
 import { botFixes } from "@/routes/asset-detail/bot-fixes";
@@ -187,6 +187,14 @@ describe("the site's current answer", () => {
     expect(readBotDays(null, [])).toBeNull();
   });
 
+  it("says that the check failed, and nothing about bots, when Bot Detector stopped with an error", () => {
+    const failed: BotReport = { ...site, state: "failed", detail: "Bot Detector stopped with an error.", window: null, days: [], groups: [], crowds: [], notes: [], missing: [] };
+    const answer = readBotAnswer(readBotReport(JSON.stringify(failed)), [decision(burst.id, "marked")])!;
+    expect([answer.state, answer.parts]).toEqual(["failed", null]);
+    expect(botHeadline(answer)).toBe("The last check for bots failed");
+    expect(readBotDays(failed, [])).toBeNull();
+  });
+
   it("reads only a report it understands", () => {
     expect(readBotReport(JSON.stringify(site))).toEqual(JSON.parse(JSON.stringify(site)));
     for (const bad of [null, "", "{", "null", JSON.stringify({ ...site, version: 2 }), JSON.stringify({ ...site, groups: null })]) {
@@ -317,15 +325,48 @@ describe("rounding and words", () => {
     expect(oddIsLarge(of(60, 0, 30))).toBe(false);
   });
 
-  it("gives an unclear group both sides, in the detection's words", () => {
-    const sides = site.groups.filter((group) => group.verdict === "unclear").map((group) => [group.leaning, bothSides(group)] as const);
-    for (const [leaning, both] of sides) if (leaning === "bot") expect(both!.people).toMatch(/people/i);
-    expect(bothSides(byScreen(site, "1280x1200"))).toEqual({
-      bot: "One rare screen came with 16 browser versions, and almost nobody stayed to read.", people: "People can have such a device too.",
+  describe("with a group that is larger than all known visitors together", () => {
+    const wave = (visits: (date: string) => number) => ({
+      browser: "Chrome", versions: [118, 121, 124, 127, 130, 133, 136, 139, 142, 145, 148, 151].map((version) => `${version}.0.0.0`), systems: ["Windows"], screen: "1280x1200",
+      visits, engaged: 0.01, pagesPerVisit: 1, seconds: 0.2, page: (index: number, date: string) => `/archive/${date}-${index}`,
     });
-    // No second side to name, and a verdict that is not open.
-    expect(bothSides(byScreen(site, "414x896"))).toBeNull();
-    expect(bothSides(burst)).toBeNull();
+    const isLargest = (from: BotReport) => from.groups.filter((group) => group.verdict === "unclear" && group.evidence.some((fact) => fact.sign === "larger-than-all-known"));
+
+    it("says how large it is, also where it is a small part of all visits", () => {
+      const part = report({ crowds: [], notChecked: 0.9, visitors: [wave(() => 150)] });
+      expect(isLargest(part)).toHaveLength(1);
+      const answer = botAnswer(part);
+      expect([answer.state, answer.large]).toEqual(["none", { visits: 4200, apart: 0 }]);
+      expect(answer.parts!.unclear / answer.parts!.visits).toBeLessThan(0.2);
+      expect(botHeadline(answer)).toBe("4,200 visits look odd, and Notice cannot tell who made them");
+      expect(answerSentence(answer)).toMatch(/^4,200 of [\d,]+ visits look odd: people or bots could have made them\./);
+      // Without the detection's word for it, this is no more than a hint.
+      const plain = { ...part, groups: part.groups.map((group) => ({ ...group, evidence: group.evidence.filter((fact) => fact.sign !== "larger-than-all-known") })) };
+      expect(botHeadline(botAnswer(plain))).toBe("No clear bots found");
+      // And a person's answer settles it.
+      expect(readBotAnswer(part, [decision(part.groups[0]!.id, "dismissed")])!.large).toBeNull();
+      expect(botHeadline({ ...answer, state: "bots", bots: 500, parts: { ...answer.parts!, bots: 500, people: answer.parts!.people - 500 } }))
+        .toMatch(/^At least 1% of visits look automated, and 4,200 visits look odd$/);
+    });
+
+    it("says so before too few finished days do", () => {
+      const early = botAnswer(exampleBotReport({ days: exampleDays(END, 45, 90), devicesFrom: "2026-07-01", visitors: [wave((date) => (date === "2026-07-03" ? 900 : 0))] }));
+      expect(early.state).toBe("few");
+      expect(botHeadline(early)).toBe("Most visits look odd, and Notice cannot tell who made them");
+    });
+
+    it("names its visits on days that are in no share", () => {
+      const cut = report({ crowds: [], visitors: [wave((date) => (date > "2026-06-27" && date < "2026-07-02" ? 9000 : 0))] });
+      for (const day of cut.days) day.truncated = day.date > "2026-06-27" && day.date < "2026-07-02";
+      const answer = botAnswer(cut);
+      expect(answer.large).toEqual({ visits: 36_000, apart: 36_000 });
+      expect(botHeadline(answer)).toBe("36,000 visits look odd, and Notice cannot tell who made them");
+      expect(answerSentence(answer)).toMatch(/^36,000 visits look odd: people or bots could have made them\. They came on days that Google Analytics did not report in full, so Notice cannot say what share that is\. On the other days, [\d,]+ of [\d,]+ visits look like people\./);
+      expect(answerDays(answer)).toBe("Jun 7 to Jul 4");
+      const partly = structuredClone(cut);
+      partly.days.find((day) => day.date === "2026-07-01")!.truncated = false;
+      expect(answerSentence(botAnswer(partly))).toMatch(/^9,000 of [\d,]+ visits look odd: .* Another 27,000 visits look odd on days that Google Analytics did not report in full\.$/);
+    });
   });
 
   it("tells a burst from a daily visitor", () => {
@@ -383,11 +424,8 @@ describe("the fix task", () => {
 
   it("keeps test visits out of the owner's numbers, and names the task before anything is published", () => {
     const { body = "" } = handoff;
-    expect(body.slice(body.indexOf("## How to test it"))).toMatch(/^## How to test it\n\nTest a copy before you publish\. .*block the requests/);
+    expect(body.slice(body.indexOf("## How to test it"))).toMatch(/^## How to test it\n\nTest a copy before you publish\. .*every other counter on the page\. Block the requests to all of them/);
     expect(body).toContain("Before you publish, write `Refs: <this task's ID>` in the commit message or the release note.");
-    // The task's key ends in the bot's language, which is no condition.
-    expect(handoff.key).toMatch(/:en-us$/);
-    expect(body).toContain("This task's key ends in the language only to tell bots apart.");
   });
 
   it("carries the whole text and the checks into the task form", () => {

@@ -1,6 +1,5 @@
 import { Bot, Undo2, UserRound } from "lucide-react";
 import { useId, type MouseEvent } from "react";
-import { flushSync } from "react-dom";
 import type { OutdatedCorrection } from "@noticeos/contract/bot-detector";
 import { Button } from "@/components/ui/button";
 import type { FindingDecision } from "@/hooks/useFindingDecisions";
@@ -41,13 +40,9 @@ export function Reply({ name, answering, settled, outdated, offer, question, qui
 }) {
   const { given, on, answer } = answering;
   const said = useId();
-  const press = (next: FindingDecision | null) => ({ currentTarget: pressed }: MouseEvent<HTMLButtonElement>) => {
-    const row = pressed.closest("[data-bot-row]");
-    flushSync(() => answer?.(next));
-    // The pressed button gives way to the ones that answer it, and takes the
-    // keyboard's place with it unless they are focused here.
-    if (!pressed.isConnected) (row?.querySelector<HTMLElement>("[data-bot-answer] button") ?? row?.querySelector("button"))?.focus();
-  };
+  // Safari does not focus a button that is clicked, and the keyboard's place is
+  // kept from there once the button has given way to the other ones.
+  const press = (next: FindingDecision | null) => ({ currentTarget }: MouseEvent<HTMLButtonElement>) => { currentTarget.focus(); answer?.(next); };
   const buttons = offer.map((next) => {
     const { Icon, ask } = ANSWER[next];
     return <Button key={next} type="button" variant="outline" size="sm" className={cn(quiet && "bg-transparent font-normal text-secondary-foreground shadow-none")} aria-label={`${ask}: ${name}`} onClick={press(next)}><Icon aria-hidden />{ask}</Button>;

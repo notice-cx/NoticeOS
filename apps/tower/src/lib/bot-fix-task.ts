@@ -60,10 +60,6 @@ function strongestFacts({ evidence, pages }: BotGroup) {
   return evidence.filter((fact) => fact.weight === "strong" && !addresses.some((address) => `${fact.text} ${fact.detail ?? ""}`.includes(address))).slice(0, 3);
 }
 
-/** Whether the id under which Notice keeps this bot ends in its language, which
- * no rule uses. */
-const endsInLanguage = ({ id, technical }: BotGroup): boolean => technical.languages.some((entry) => id.endsWith(`:${entry.split(" ")[0]!}`));
-
 /** The conditions in the words Google Analytics reports them in. */
 export function fixConditions({ browsers, operatingSystems, screens }: Conditions): { label: string; values: string[] }[] {
   return [
@@ -85,7 +81,7 @@ export function botFixHandoff(group: FixableBot, site: { id: string; name: strin
     "",
     ...rulesInCode(fix.conditions).map((line) => `- ${line}`),
     "",
-    `Do not add the browser version or the language: people's browsers report the same ones.${endsInLanguage(group) ? " This task's key ends in the language only to tell bots apart." : ""}`,
+    "Do not add the browser version or the language: people's browsers report the same ones.",
     "",
     "The simplest way is not to start Google Analytics for such a visit. Google's script may still load where something else on the page needs it.",
     "",
@@ -103,7 +99,7 @@ export function botFixHandoff(group: FixableBot, site: { id: string; name: strin
     "",
     "## How to test it",
     "",
-    "Test a copy before you publish. It reports to the same Google Analytics as the published product, so block the requests whose path ends in `/g/collect`, or answer them yourself. Otherwise every test adds a visit to the owner's numbers. A blocked request means that the visit would be counted.",
+    "Test a copy before you publish. A copy reports to the same Google Analytics as the published product, and to every other counter on the page. Block the requests to all of them, or answer them yourself. Otherwise every test adds a visit to the owner's numbers. Google's requests have a path that ends in `/g/collect`. A blocked one means that Google would count the visit.",
     "",
     ...ruleTests(fix.conditions).map((test, index) => `${index + 1}. ${test}`),
     "",

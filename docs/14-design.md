@@ -245,7 +245,10 @@ redirect intact.
   sentence under the headline repeats them. “At least” is rounded down. From
   one visit in five the headline names the odd visits that Notice cannot tell,
   unless more than that look automated (`oddIsLarge`): “No clear bots found”
-  would be good news there. The opening is about one period and one bot: the
+  would be good news there. A group that the detection calls larger than all known
+  visitors together is named with its size at any part of the visits. A check that
+  failed is its own state (`failed`), on the tab and on **Overview**, and never
+  reads as “none”. The opening is about one period and one bot: the
   sentence, the small chart and the action name the same one. Every number in
   the opening and in the chart's notes counts the days that are shown
   (`tellNote`), so one bot never has more visits than all bots together; its
@@ -266,16 +269,19 @@ redirect intact.
   visits. **These are real people** is in the row of every likely bot, outlined
   and never filled. An answered row stays in its place until the page is opened
   again, and is never behind a line such as “2 more” after that; the numbers and
-  the opening follow the answer at once.
+  the opening follow the answer at once. An answer that the store refuses, because
+  the newest report shows something else, is taken back. The page then loads that
+  report, and the reason stays on the screen until the person closes it or answers
+  again (`useBotAnswers`).
 - **The text of “Fix this”** is for an agent that knows nothing of Notice. The
   browser, the system and the screen each have a line that says how code sees
   them, and a test that differs in nothing else (`bot-fix-rule.ts`). It asks for
-  tests on a copy that send nothing to Google Analytics, and for the task's ID
+  tests on a copy that send nothing to Google Analytics or any other counter, and for the task's ID
   before the change is published.
 - **Unclear is not a small “bot”.** An unclear row says **Unclear**, with “maybe
   a bot” or “maybe people” beside it in the quiet text colour and no steps
   filled. Its sentence is split into **Could be a bot** and **Could be people**
-  (`bothSides`), both in the detection's words, and the section says that none
+  (`couldBeBot`, `couldBePeople`), both in the detection's words, and the section says that none
   of its visits is counted as a bot.
 - **Text from visitors.** Page addresses and browser names are what visitors
   sent: they are plain text, never a link, and the task text leaves page

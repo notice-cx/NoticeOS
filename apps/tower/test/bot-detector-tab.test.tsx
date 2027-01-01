@@ -1,6 +1,7 @@
-import { QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
+import { Toaster, toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { applyBotCorrections, type BotReport } from "@noticeos/contract/bot-detector";
 import type { AssetDetailPayload } from "@shared/asset-detail";
@@ -22,6 +23,10 @@ const NOW = Date.parse("2026-07-05T14:00:00Z");
 const ID = "11111111-1111-4111-8111-111111111111";
 const report = (over: Partial<ExampleVisits> = {}) => exampleBotReport({ ...exampleSite(END), ...over });
 const site = report();
+const failed: BotReport = {
+  ...site, state: "failed", window: null, days: [], groups: [], crowds: [], notes: [],
+  detail: "Bot Detector stopped with an error, so Notice does not know whether bots came.", missing: ["Notice tries again with the next analysis."],
+};
 const burst = site.groups.find((group) => group.technical.screens.some((screen) => screen.startsWith("1366x1366")))!;
 const unclear = site.groups.find((group) => group.verdict === "unclear")!;
 const crowd = site.crowds.find((entry) => entry.verdict === "people")!;
@@ -30,6 +35,7 @@ const runtimes: ReturnType<typeof createBrowserRuntime>[] = [];
 beforeEach(() => { vi.spyOn(Date, "now").mockReturnValue(NOW); });
 afterEach(() => {
   for (const runtime of runtimes.splice(0)) runtime.retire();
+  toast.dismiss();
   window.localStorage.clear();
   vi.restoreAllMocks();
 });
@@ -38,33 +44,42 @@ function detail(from: BotReport | null, over: Partial<AssetDetailPayload> = {}):
   const decisions = over.decisions ?? [];
   return {
     ...everyTabPayload(), decisions, handoffTasks: [], ...over,
-    botReading: from && { analyzedAt: "2026-07-05T09:00:00.000Z", report: from },
+    botReading: from && { id: "insight:shown", analyzedAt: "2026-07-05T09:00:00.000Z", report: from },
   } as unknown as AssetDetailFor<"bot-detector">;
 }
 
+const frame = () => new Promise((done) => { requestAnimationFrame(done); });
+
 /** The tab in a workspace whose server answers every write with `status`. */
-function open(data: AssetDetailFor<"bot-detector">, { role = "owner", status = 200 }: { role?: "owner" | "viewer"; status?: number } = {}) {
+function open(data: AssetDetailFor<"bot-detector">, { role = "owner", status = 200, refusal = {}, next = data }: {
+  role?: "owner" | "viewer"; status?: number; refusal?: object;
+  /** What the server sends when the page reads it again. */
+  next?: AssetDetailFor<"bot-detector">;
+} = {}) {
   const reads: Record<string, unknown> = {
     "/api/tasks/capabilities": { live: true, reason: null },
     "/api/tasks/service": { connected: true, origin: "https://ntasks.example.com", projects: [], required: true },
   };
   const fetch = vi.fn<typeof globalThis.fetch>(async (url, init) => (init?.method ?? "GET") === "GET"
-    ? Response.json(reads[new URL(String(url), window.location.origin).pathname] ?? {}) : Response.json({}, { status }));
+    ? Response.json(reads[new URL(String(url), window.location.origin).pathname] ?? {}) : frame().then(() => Response.json(refusal, { status })));
   const runtime = createBrowserRuntime<(keepalive: boolean) => Promise<void>>(
     { mode: "hosted", principalId: ID, sessionId: ID, workspaceId: ID, clientGeneration: 1 },
     { origin: window.location.origin, fetch, storage: window.localStorage, sendAnswer: async () => {} },
   );
   runtimes.push(runtime);
+  const reading = vi.fn(async () => next);
+  const Page = () => <BotDetectorTab data={useQuery({ queryKey: ["asset-detail", data.asset.id, "bot-detector"], queryFn: reading, initialData: data, staleTime: Infinity }).data} nowMs={NOW} />;
   const view = render(
     <BrowserRuntimeProvider value={{ runtime, workspaceLabel: "Workspace", workspaceRole: role }}>
       <QueryClientProvider client={runtime.queries}>
-        <MemoryRouter><BotDetectorTab data={data} nowMs={NOW} /></MemoryRouter>
+        <MemoryRouter><Page /></MemoryRouter>
+        <Toaster />
       </QueryClientProvider>
     </BrowserRuntimeProvider>,
   );
   const writes = () => fetch.mock.calls.filter(([, init]) => (init?.method ?? "GET") !== "GET")
     .map(([url, init]) => ({ url: String(url), method: init!.method, body: JSON.parse(String(init!.body)) as unknown }));
-  return { ...view, writes };
+  return { ...view, writes, reading };
 }
 
 const answer = () => document.getElementById("bot-answer")!.textContent!;
@@ -78,6 +93,7 @@ describe("each state has its own answer", () => {
     ["no analysis yet", null, /Nothing to check yet/, /has not analyzed any/],
     ["too few visits", exampleBotReport({ days: exampleDays(END, 45, 2), visitors: [] }), /Too few visits to tell/, /Notice needs 100/],
     ["no device data", report({ devicesFrom: "2027-01-01", visitors: [] }), /Not known yet/, /has not described the devices/],
+    ["a failed check", failed, /^The last check for bots failed$/, /stopped with an error, so Notice does not know whether bots came\. Notice tries again with the next analysis\./],
     ["no bots", report({ visitors: [], crowds: [] }), /No bots found|No clear bots found/, /look like people\. Notice cannot tell for the other [\d,]+, so bots could still be among them/],
   ])("%s", (_name, from, headline, text) => {
     open(detail(from));
@@ -126,11 +142,37 @@ describe("each state has its own answer", () => {
     expect(answer()).toMatch(/^At least \d+% of visits look automated$/);
   });
 
+  it("names the largest odd group, with what stands out about one larger than all known visitors", () => {
+    const wave = { ...exampleVisitors(END, 1400)[2]!, versions: [118, 124, 130, 136, 142, 148].map((version) => `${version}.0.0.0`), visits: () => 150, engaged: 0.01, pagesPerVisit: 1, seconds: 0.2 };
+    const from = report({ crowds: [], notChecked: 0.9, visitors: [wave] });
+    open(detail(from));
+    expect(answer()).toBe("4,200 visits look odd, and Notice cannot tell who made them");
+    expect(document.querySelector("[data-bot-advice]")).toHaveTextContent(
+      `Read these visit numbers with care. One group of visits looks odd: "${from.groups[0]!.name}" with 4,200 visits. Almost nobody stayed to read. If you know who it is, tell Notice`);
+    expect(document.body.textContent).not.toMatch(/No (?:clear )?bots found|None found|Nothing to do/);
+    // Its sentence is about all days of the report, and the row about those shown.
+    expect(row(from.groups[0]!.name)).toHaveTextContent(/It made 5,250 visits.*Every day, 150 visits\. 1,050 visits came on other days/);
+  });
+
+  it("counts of a busy time without people only the visits that look odd", () => {
+    const empty = structuredClone(site);
+    empty.groups = [];
+    empty.crowds = [{ ...crowd, verdict: "unclear", certainty: null, leaning: null, why: "Almost none of them stayed. Notice cannot tell who they were.", visits: 60_000,
+      days: [{ date: "2026-06-15", extra: 20_000, unclear: 19_000 }, { date: "2026-06-16", extra: 20_000, unclear: 18_000 }] }];
+    for (const day of empty.days) Object.assign(day, { bots: day.bots === null ? null : 0, unclear: day.unclear === null ? null : 0 });
+    for (const { date, unclear: odd } of empty.crowds[0]!.days) Object.assign(empty.days.find((day) => day.date === date)!, { visits: 60_000, unclear: odd });
+    open(detail(empty));
+    expect(document.querySelector("[data-bot-advice]")).toHaveTextContent(`"${crowd.title}" with 37,000 visits.`);
+    expect(row(crowd.title)).toHaveTextContent(/37,000 of its visits look odd/);
+    const mark = row(crowd.title).querySelector("[data-certainty]")!;
+    expect(mark.textContent).toBe("How sure: Unclear");
+  });
+
   it("shows both sides of a group it cannot tell, and no leaning as a verdict", () => {
     open(detail(site));
     const maybe = site.groups.find((group) => group.verdict === "unclear" && group.leaning === "bot")!;
     expect(row(maybe.name).closest("[data-bot-section]")).toHaveTextContent("None of these visits is counted as a bot");
-    expect(row(maybe.name).querySelector("[data-bot-sides]")).toHaveTextContent(/^Could be a bot: .+Could be people: .+$/);
+    expect(row(maybe.name).querySelector("[data-bot-sides]")).toHaveTextContent(`Could be a bot: ${maybe.couldBeBot!} Could be people: ${maybe.couldBePeople!}`.replace(" Could be people", "Could be people"));
     const mark = row(maybe.name).querySelector("[data-certainty]")!;
     expect(mark).toHaveAttribute("data-certainty", "none");
     expect(mark).toHaveTextContent("How sure: Unclear, maybe a bot");
@@ -186,7 +228,7 @@ describe("a person's correction", () => {
     expect(count(figure("bots"))).toBeLessThan(count(before.bots));
     expect(screen.queryByRole("button", { name: `Fix this: ${burst.name}` })).toBeNull();
     await waitFor(() => expect(writes()).toHaveLength(1));
-    expect(writes()[0]).toMatchObject({ method: "POST", body: { kind: "finding", key: key(burst.id), status: "dismissed" } });
+    expect(writes()[0]).toMatchObject({ method: "POST", body: { kind: "finding", key: key(burst.id), status: "dismissed", report: "insight:shown" } });
     expect(writes()[0]!.url).toContain("/api/assets/meadow.example/");
 
     press(`Undo the answer about ${burst.name}`);
@@ -249,6 +291,47 @@ describe("a person's correction", () => {
     expect(figure("bots")).not.toBe(before);
     await waitFor(() => expect(figure("bots")).toBe(before));
     expect(screen.getByRole("button", { name: `This is a bot: ${unclear.name}` })).toBeInTheDocument();
+  });
+
+  describe("when the newest report no longer shows what the person saw", () => {
+    const newest = (over: Partial<BotReport>) => ({ ...detail({ ...site, ...over }), botReading: { id: "insight:newest", analyzedAt: "2026-07-06T09:00:00.000Z", report: { ...site, ...over } } });
+    const messages = () => [...document.querySelectorAll("[data-sonner-toast]")].filter((entry) => entry.getAttribute("data-removed") !== "true");
+    const frames = () => new Promise((done) => { setTimeout(done, 60); });
+    const refuse = (reason: string) => ({ status: 409, refusal: { error: "bot_answer_outdated", reason, message: `The server's words for ${reason}. Reload the page.` } });
+
+    it("takes the answer back, says why, shows the newest report, and saves the next answer with that one", async () => {
+      const people = { ...burst, verdict: "people" as const, certainty: null };
+      const { writes, reading } = open(detail(site), { ...refuse("changed"), next: newest({ groups: site.groups.map((group) => (group.id === burst.id ? people : group)) }) });
+      press(`These are real people: ${burst.name}`);
+      expect(await screen.findByText("Your answer was not saved: these visits look different in the newest report. Look at them again, and then answer.")).toBeInTheDocument();
+      await waitFor(() => expect(row(burst.name).closest("[data-bot-section]")).toHaveAttribute("data-bot-section", "Unusual, but people"));
+      expect(reading).toHaveBeenCalledTimes(1);
+      expect(document.querySelector("[data-bot-answered]")).toBeNull();
+      // Undo went with the answer, and the keyboard is still in the row.
+      expect(document.activeElement!.closest("[data-bot-row]")).toBe(row(burst.name));
+      // It stays, also when the answer came while an earlier message was closing.
+      await frames();
+      expect(messages()).toHaveLength(1);
+      press(`This is a bot: ${burst.name}`);
+      await waitFor(() => expect(writes()).toHaveLength(2));
+      await frames();
+      expect(messages()).toHaveLength(1);
+      expect(writes().map(({ body }) => (body as { report: string }).report)).toEqual(["insight:shown", "insight:newest"]);
+    });
+
+    it("leads back to the answer when the visits are not there any more", async () => {
+      open(detail(site), { ...refuse("gone"), next: newest({ groups: site.groups.filter((group) => group.id !== burst.id) }) });
+      press(`These are real people: ${burst.name}`);
+      expect(await screen.findByText("Your answer was not saved: the newest report does not have these visits any more.")).toBeInTheDocument();
+      await waitFor(() => expect(row(burst.name)).toBeNull());
+      expect(document.getElementById("bot-answer")).toHaveFocus();
+    });
+
+    it("uses the server's sentence for a reason it does not know", async () => {
+      open(detail(site), refuse("something-new"));
+      press(`These are real people: ${burst.name}`);
+      expect(await screen.findByText("The server's words for something-new. Reload the page.")).toBeInTheDocument();
+    });
   });
 
   it("keeps an answer that covers only some of the visits, says which not, and takes a new one for all", async () => {
@@ -482,6 +565,11 @@ describe("the line on Overview", () => {
     expect(screen.getByRole("link", { name: /See what to do/ })).toHaveAttribute("href", "/assets/med/bot-detector");
     unmount();
     expect(line(null).container).toBeEmptyDOMElement();
+  });
+
+  it("says that the check failed, and not that nothing was found", () => {
+    const { container } = line(failed);
+    expect(container.querySelector("[data-bot-answer='failed']")).toHaveTextContent("The last check for bots failed. Notice does not know whether bots came. It tries again with the next analysis.");
   });
 
   it("says so when most visits are odd", () => {

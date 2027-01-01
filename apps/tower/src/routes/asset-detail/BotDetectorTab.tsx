@@ -1,15 +1,13 @@
 import { CircleCheck, CircleHelp, Clock, RotateCcw } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
-import { applyBotCorrections, summarizeBotReport, type BotCrowd, type BotGroup, type BotReport, type BotVerdict } from "@noticeos/contract/bot-detector";
+import { useMemo, useRef, useState, type ReactNode } from "react";
+import { applyBotCorrections, summarizeBotReport, type BotCrowd, type BotGroup, type BotVerdict } from "@noticeos/contract/bot-detector";
 import { botCorrections, botDecisionKey } from "@noticeos/contract/bot-corrections";
 import type { AssetDetailFor } from "@shared/asset-detail-views";
-import { answerRange, botAnswer, botPageDays, botsApart, isAway, partsSince } from "@shared/bot-detector";
+import { answerRange, botAnswer, botPageDays, botsApart, isAway, partsSince, type BotReading } from "@shared/bot-detector";
 import { shiftLabel } from "@shared/surface";
 import { HandoffTaskBadge } from "@/components/HandoffTaskBadge";
 import { TaskComposer } from "@/components/TaskComposer";
 import { Button } from "@/components/ui/button";
-import { useDecisionWriters } from "@/hooks/useDecisionWriters";
-import { useFindingDecisions } from "@/hooks/useFindingDecisions";
 import { useCanEditWorkspace } from "@/lib/browser-context";
 import { botFixHandoff, coversPart, isFixable, mayGetRule, type FixableBot } from "@/lib/bot-fix-task";
 import { formatInt, formatSeriesDate } from "@/lib/format";
@@ -22,9 +20,10 @@ import { MainAction, UNSURE_ID } from "./BotMainAction";
 import { PART, ShareStrip } from "./BotMarks";
 import type { Answering } from "./BotReply";
 import { BotSection, CrowdRow, GroupRow, RowHeadings, RowList } from "./BotRows";
-import { answerDays, answerShares, botHeadline, countVisits, dayRange, knownByDay, peopleOnlyPath } from "./bot-figures";
+import { CHECK_FAILED, answerDays, answerShares, botHeadline, countVisits, dayRange, knownByDay, oddIsLarge, peopleOnlyPath, unclearIn } from "./bot-figures";
 import { botFixes, type BotFixed } from "./bot-fixes";
 import { useAssetTabPath } from "./AssetTabs";
+import { useBotAnswers, useKeptFocus } from "./useBotAnswers";
 import { ReportSourceNext } from "./ReportSourceNext";
 import { chartDay } from "./shared";
 
@@ -36,6 +35,10 @@ const nameOf = (item: Listed): string => ("title" in item ? item.title : item.na
 /** The id under which the person's answer about it is stored. */
 const answerId = (item: Listed): string => ("answeredAs" in item && item.answeredAs) || item.id;
 const bySize = (a: Listed, b: Listed): number => visitsOf(b) - visitsOf(a);
+/** What the detection says about who stayed, for a group that is larger than all
+ * known visitors together. */
+const emptiness = ({ evidence }: Listed): string | undefined =>
+  evidence.some((fact) => fact.sign === "larger-than-all-known") ? evidence.find((fact) => fact.sign === "nobody-read")?.text : undefined;
 
 /**
  * The Bot Detector tab answers one question: how many of this site's visits
@@ -53,7 +56,13 @@ export function BotDetectorTab({ data, nowMs }: { data: AssetDetailFor<"bot-dete
         action={<ReportSourceNext report="audience" assetTab="bot-detector" data={data} nowMs={nowMs} />} />
     );
   }
-  return <Reading key={data.asset.id} data={data} saved={reading.report} analyzedAt={reading.analyzedAt} />;
+  if (reading.report.state === "failed") {
+    return (
+      <Opening eyebrow={`Google Analytics visits, analyzed on ${formatSeriesDate(chartDay(reading.analyzedAt, data.osTimeZone))}`} title={CHECK_FAILED}
+        text={[reading.report.detail, ...reading.report.missing].join(" ")} />
+    );
+  }
+  return <Reading key={data.asset.id} data={data} reading={reading} />;
 }
 
 function Opening({ eyebrow, title, text, action, aside }: {
@@ -67,7 +76,7 @@ function Opening({ eyebrow, title, text, action, aside }: {
     <section data-surface-hero="" aria-labelledby="bot-answer" className={cn("grid gap-x-12 gap-y-6 pt-2", aside && "@3xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]")}>
       <div className="min-w-0">
         <p className="m-0 text-sm font-medium text-muted-foreground">{eyebrow}</p>
-        <h2 id="bot-answer" className="m-0 mt-2 max-w-2xl text-balance text-display text-foreground max-sm:text-[2.1rem]">{title}</h2>
+        <h2 id="bot-answer" tabIndex={-1} className="m-0 mt-2 max-w-2xl text-balance text-display text-foreground outline-none max-sm:text-[2.1rem]">{title}</h2>
         <div className="mt-3 max-w-prose text-base leading-relaxed text-secondary-foreground wrap-anywhere">{text}</div>
         {action ? <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-3">{action}</div> : null}
       </div>
@@ -76,10 +85,12 @@ function Opening({ eyebrow, title, text, action, aside }: {
   );
 }
 
-function Reading({ data, saved, analyzedAt }: { data: AssetDetailFor<"bot-detector">; saved: BotReport; analyzedAt: string }) {
+function Reading({ data, reading: { id, report: saved, analyzedAt } }: { data: AssetDetailFor<"bot-detector">; reading: BotReading }) {
   const { asset, osTimeZone } = data;
   const canEdit = useCanEditWorkspace();
-  const decisions = useFindingDecisions(data.decisions, useDecisionWriters(asset.id).decideFinding, "Not saved. Your answer is unchanged.");
+  const page = useRef<HTMLDivElement>(null);
+  const keptFocus = useKeptFocus(page);
+  const decisions = useBotAnswers(data, id);
   const answered = JSON.stringify(botCorrections(decisions.current));
   const report = useMemo(() => applyBotCorrections(saved, JSON.parse(answered) as ReturnType<typeof botCorrections>), [saved, answered]);
   const answer = useMemo(() => botAnswer(report), [report]);
@@ -113,7 +124,10 @@ function Reading({ data, saved, analyzedAt }: { data: AssetDetailFor<"bot-detect
       answer: canEdit ? (next) => {
         setPlaced((before) => ({ [rowId(item)]: item.verdict, ...before }));
         // A new answer belongs to the visits as they are named now.
-        decisions.decide(next === null ? key : botDecisionKey(item.id), next);
+        void decisions.decide(next === null ? key : botDecisionKey(item.id), next).then((kept) => {
+          // A row without the answer stands where its verdict belongs.
+          if (!kept && next !== null) setPlaced(({ [rowId(item)]: _, ...others }) => others);
+        });
       } : undefined,
     };
   };
@@ -165,7 +179,8 @@ function Reading({ data, saved, analyzedAt }: { data: AssetDetailFor<"bot-detect
   const worked = stillBots.find((bot) => taskOf(bot));
   const finished = stillBots.find(quiet);
   const away = next || worked ? undefined : needed.find((group) => isAway(report, group));
-  const unanswered = unsure.filter((item) => item.verdict === "unclear").sort(bySize);
+  const oddVisits = (item: Listed): number => ("title" in item ? unclearIn(item, from, to) : item.visitsInRange);
+  const unanswered = unsure.filter((item) => item.verdict === "unclear").sort((a, b) => oddVisits(b) - oddVisits(a));
   const [odd] = unanswered;
   const small = report.groupsNotListed.groups;
   // The action already names the days that its fix waits for.
@@ -176,13 +191,13 @@ function Reading({ data, saved, analyzedAt }: { data: AssetDetailFor<"bot-detect
     <GroupRow key={item.id} group={item} from={range.from} to={range.to} reportDays={report.days.filter((day) =>
       day.date >= range.from && day.date <= range.to && (day.basis === "devices" || item.kind === "page-crawl")).length}
       visits={item.visitsInRange} answering={answering(item)} action={item.verdict === "bot" ? fixAction(item) : undefined} />
-  ) : <CrowdRow key={item.id} crowd={item} answering={answering(item)} />);
+  ) : <CrowdRow key={rowId(item)} crowd={item} answering={answering(item)} />);
   const more = (what: string) => (hidden: readonly Listed[]) => (
     <><strong className="font-semibold text-foreground">{hidden.length} {what}</strong>, together {countVisits(sum(hidden.map(visitsOf)))}</>
   );
 
   return (
-    <div className="@container flex flex-col gap-10" data-bot-detector={answer.state}>
+    <div ref={page} {...keptFocus} className="@container flex flex-col gap-10" data-bot-detector={answer.state}>
       <Opening
         eyebrow={answerDays(answer) ?? "Google Analytics visits"}
         title={botHeadline(answer)}
@@ -193,11 +208,11 @@ function Reading({ data, saved, analyzedAt }: { data: AssetDetailFor<"bot-detect
           finished={finished ? { bot: finished, fixedOn: fixedOf(finished)?.on ?? null, since: partsSince(report, finished) } : null}
           busyTime={listed.crowds.filter((crowd) => crowd.verdict === "bot").sort(bySize)[0]?.title ?? null}
           bots={stillBots.length} smallerFix={next && fixable && next !== fixable ? fixable : null} canAnswer={canEdit} peopleOnly={growth}
-          unsure={odd ? { groups: unanswered.length, largest: { name: nameOf(odd), visits: visitsOf(odd) } } : null}
+          unsure={odd ? { groups: unanswered.length, largest: { name: nameOf(odd), visits: oddVisits(odd), fact: emptiness(odd) } } : null}
           onFix={(bot) => setFixing({ bot, form: false })} />}
       />
 
-      {answer.parts && (answer.state === "bots" || answer.state === "none") ? <Figures parts={answer.parts} apart={botsApart(answer)} /> : null}
+      {answer.parts && (answer.state === "bots" || answer.state === "none") ? <Figures parts={answer.parts} odd={oddIsLarge(answer)} apart={botsApart(answer)} oddApart={answer.large?.apart ?? 0} /> : null}
 
       {fixes.fixed.length > 0 ? (
         <BotSection title="After a fix">

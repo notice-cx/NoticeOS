@@ -110,7 +110,7 @@ let exampleBots: BotReport | undefined;
 export function everyTabPayload(): AssetDetailPayload {
   const bots = (exampleBots ??= exampleBotReport(exampleSite("2026-07-04")));
   return {
-    botReading: { analyzedAt: "2026-07-05T09:00:00.000Z", report: bots },
+    botReading: { id: "insight:shown", analyzedAt: "2026-07-05T09:00:00.000Z", report: bots },
     botAnswer: readBotAnswer(bots, []),
     botDays: readBotDays(bots, []),
     stripeSubscriptions: null,

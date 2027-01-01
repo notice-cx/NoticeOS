@@ -20,7 +20,8 @@ export type FindingDecisionWriter = (
 export function useFindingDecisions(
   recorded: readonly AssetDecision[],
   onDecide: FindingDecisionWriter,
-  notSaved = "Not saved — this finding is unchanged",
+  /** Says why a decision was not saved. It is rolled back by then. */
+  onRefused?: (error: unknown) => void,
 ) {
   const demoReadonly = useDemoReadonly();
   const toast = useOwnerToast();
@@ -38,13 +39,21 @@ export function useFindingDecisions(
   const decided = new Map<string, FindingDecision | null>([...stored, ...Object.entries(local)]);
   const decisionOf = (key: string): FindingDecision | null => decided.get(key) ?? null;
 
-  function decide(key: string, next: FindingDecision | null, previous = decisionOf(key)) {
-    if (demoReadonly) return;
+  /** Resolves to whether it was saved. */
+  async function decide(key: string, next: FindingDecision | null, previous = decisionOf(key)): Promise<boolean> {
+    if (demoReadonly) return false;
     setLocal((current) => ({ ...current, [key]: next }));
-    onDecide(key, next).catch(() => {
-      setLocal((current) => ({ ...current, [key]: previous }));
-      toast.error(notSaved);
-    });
+    try {
+      await onDecide(key, next);
+      return true;
+    } catch (error) {
+      // What the store has shows through again, and a newer read of it with it.
+      const before = new Map(stored).get(key) ?? null;
+      setLocal(({ [key]: _refused, ...others }) => (previous === before ? others : { ...others, [key]: previous }));
+      if (onRefused) onRefused(error);
+      else toast.error("Not saved — this finding is unchanged");
+      return false;
+    }
   }
 
   return {
@@ -62,16 +71,15 @@ export function useFindingDecisions(
       for (const [key, status] of entries) await onDecide(key, status);
       setLocal((current) => ({ ...Object.fromEntries(entries), ...current }));
     },
-    toggleMarked: (key: string) =>
-      decide(key, decisionOf(key) === "marked" ? null : "marked"),
-    restore: (key: string) => decide(key, null),
+    toggleMarked: (key: string) => void decide(key, decisionOf(key) === "marked" ? null : "marked"),
+    restore: (key: string) => void decide(key, null),
     // Reversible, and shown to be: the dismissal answers with Undo.
     dismiss(key: string) {
       if (demoReadonly) return;
       const before = decisionOf(key);
-      decide(key, "dismissed");
+      void decide(key, "dismissed");
       toast.success("Finding dismissed", {
-        action: { label: "Undo", onClick: () => decide(key, before, "dismissed") },
+        action: { label: "Undo", onClick: () => void decide(key, before, "dismissed") },
       });
     },
   };

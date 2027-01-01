@@ -3846,13 +3846,13 @@ describe("buildAssetDetailView — Bot Detector and a person's answer", () => {
       return { answer: overview.botAnswer!, chart: growth.botDays!.reduce((total, day) => total + (day.bots ?? 0), 0) };
     };
     const tab = (await buildAssetDetailView(ctx.call, "meadow.example", DEPS, "bot-detector"))! as AssetDetailFor<"bot-detector">;
-    expect(tab.botReading!.analyzedAt).toBe("2026-07-04T11:30:00.000Z");
+    expect(tab.botReading).toMatchObject({ id: "meadow.example-1", analyzedAt: "2026-07-04T11:30:00.000Z" });
     const bot = tab.botReading!.report.groups.find((group) => group.verdict === "bot")!;
     const before = await read("meadow.example");
     expect(before.answer.parts!.bots).toBeGreaterThan(0);
 
     const key = botDecisionKey(bot.id);
-    await recordDecision(ctx.call, "meadow.example", { kind: "finding", key, status: "dismissed" }, NOW.toISOString());
+    await recordDecision(ctx.call, "meadow.example", { kind: "finding", key, status: "dismissed", report: tab.botReading!.id }, NOW.toISOString());
     const corrected = await read("meadow.example");
     expect(corrected.answer.parts!.bots).toBeLessThan(before.answer.parts!.bots);
     expect(corrected.chart).toBeLessThan(before.chart);
@@ -3883,7 +3883,7 @@ describe("buildAssetDetailView — Bot Detector and a person's answer", () => {
     expect(before).toContain(words.summary);
 
     const bot = report.groups.find((group) => group.verdict === "bot" && group.kind === "device" && group.direct.visits > 0)!;
-    await recordDecision(ctx.call, "meadow.example", { kind: "finding", key: botDecisionKey(bot.id), status: "dismissed" }, NOW.toISOString());
+    await recordDecision(ctx.call, "meadow.example", { kind: "finding", key: botDecisionKey(bot.id), status: "dismissed", report: "snapshot-direct" }, NOW.toISOString());
     const after = await read("overview");
     expect(after).not.toBe(before);
     for (const view of ["growth", "search", "health", "sources"] as const) expect(await read(view), view).toBe(after);
