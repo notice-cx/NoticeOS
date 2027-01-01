@@ -269,8 +269,8 @@ export interface BotCorrection {
   verdict: 'bot' | 'people';
   /** What it looked like when the person answered. Left out, the answer is about
    * this very report, as on a page that has not saved it yet. Null for an answer
-   * that was saved without: of a device it is always applied, and "a bot" about
-   * anything else then decides nothing. */
+   * that was saved without, or whose note is damaged: "a bot" then decides nothing,
+   * and "real people" everything, because neither may call a person a bot. */
   mark?: BotMark | null;
 }
 
@@ -289,9 +289,9 @@ export interface BotMark {
    * answered about, so the answer never moves to them. Absent when there is none,
    * and `ANY_ROW` alone when there are too many to keep. */
   beside?: string[];
-  /** For a row without a device: how many visits it showed on each day, without a
-   * gap, the last of them on `to`. Nothing tells such visitors apart, so "a bot"
-   * decides these visits and no others. */
+  /** How many visits it showed on each day, without a gap, the last of them on
+   * `to`. Ordinary readers can look the same, so "a bot" decides these visits and
+   * no others. Absent for a device that goes on, see `GOES_ON`. */
   shown?: number[];
 }
 
@@ -429,7 +429,9 @@ const NO_FIX_FOR_PEOPLE: BotFix = {
  * person named with a school. So the two answers are not treated alike:
  *   - "real people" goes on, however many come and whatever they are updated to,
  *     until nobody stays any more, or each visit opens a page of its own;
- *   - "a bot" goes on only without a break, and while nothing about it changes.
+ *   - "a bot" goes on only for a device in `GOES_ON`, without a break, and while
+ *     nothing about it changes. Everywhere else it decides the visits it was given
+ *     for.
  */
 const LATER = {
   /** So many visits at once, to compare rates at all. Whole days are added up. */
@@ -441,11 +443,24 @@ const LATER = {
   /** A bot: this many more are engaged, its busiest day is three times as large
    * and by 50 visits, its version went back by three, or its pages changed. */
   moreStay: 0.15, size: 3, growth: 50, versions: 3, spread: 40,
-  /** What "a bot" leaves out of a row without a device is asked about again from so
-   * many visits on. No smaller group gets a row of its own, and each morning's
+  /** What "a bot" leaves out of a row that does not go on is asked about again from
+   * so many visits on. No smaller group gets a row of its own, and each morning's
    * usual number moves a busy day's by a few. */
   askAgain: 20,
 };
+
+/**
+ * The signs of a device that ordinary readers do not have, as its evidence names
+ * them. Only such a device is still the same visitor on a day that the person did
+ * not see. An old or a hidden browser version is no such sign: the laptops of a
+ * school have them too. A row without one of these signs does not go on, and that
+ * includes every kind of row that is not made yet.
+ */
+const GOES_ON: ReadonlySet<string> = new Set(['square-screen', 'phone-screen', 'page-long-screen', 'changes-system']);
+
+/** Reads a stored report, so the evidence can be missing. */
+const goesOn = ({ kind, evidence }: BotGroup | BotCrowd): boolean =>
+  kind === 'device' && Array.isArray(evidence) && evidence.some(({ sign }) => GOES_ON.has(sign));
 
 interface LookDay { date: string; visits: number; engaged: number | null; version: number | null; spread: number | null }
 
@@ -480,7 +495,7 @@ function markOf(item: BotGroup | BotCrowd, { groups }: BotReport): BotMark | nul
   return !first || !last ? null : {
     from: first.date, to: last.date, busiest: Math.max(...days.map((day) => day.visits)),
     engaged: rate(days), version: versionOf(days), spread: spreadOf(days), ...(beside.length > 0 ? { beside } : {}),
-    ...(item.kind === 'device' ? {} : { shown: shownBy(days, first.date, last.date) }),
+    ...(goesOn(item) ? {} : { shown: shownBy(days, first.date, last.date) }),
   };
 }
 
@@ -555,9 +570,9 @@ function couldBeOthers(days: LookDay[], mark: BotMark): boolean {
 function notCovered(item: BotGroup | BotCrowd, { id, verdict, mark }: BotCorrection): Map<string, number> {
   const left = new Map<string, number>();
   const leave = ({ date, visits }: LookDay) => left.set(date, visits);
-  // Without a device, real people who come later, or on a day in between, look the
-  // same as the bot. So only what the person saw is a bot.
-  if (verdict === 'bot' && item.kind !== 'device' && mark !== undefined) {
+  // Real people who come later, or on a day in between, can look the same as the
+  // bot. So only what the person saw is a bot.
+  if (verdict === 'bot' && mark !== undefined && (mark === null || !goesOn(item))) {
     const before = mark?.shown ? mark.shown.length - 1 : 0;
     for (const day of lookOf(item)) {
       const open = day.visits - (mark?.shown?.[before - daysFrom(day.date, mark.to)] ?? 0);
@@ -567,8 +582,9 @@ function notCovered(item: BotGroup | BotCrowd, { id, verdict, mark }: BotCorrect
   }
   if (!mark) return left;
   const later = lookOf(item).filter((day) => day.date > mark.to);
-  // An answer about some busy days of a source says nothing about earlier ones.
-  if (item.kind === 'campaign' && id !== item.id) for (const day of lookOf(item)) if (day.date < mark.from) leave(day);
+  // A report that looks back further shows days before those of "a bot", and an
+  // answer about some busy days of a source says nothing about earlier ones.
+  if (verdict === 'bot' || (item.kind === 'campaign' && id !== item.id)) for (const day of lookOf(item)) if (day.date < mark.from) leave(day);
   // Visits that nothing but their pages describe can belong to anybody. People
   // who share a page come on days that follow each other.
   if (item.kind === 'page-crawl') {
@@ -693,8 +709,8 @@ export function applyBotCorrections(report: BotReport, corrections: readonly Bot
     const [from] = [...left.keys()].sort();
     return from === undefined ? {} : { outdatedCorrection: { verdict, from, visits: sum([...left.values()]) } };
   };
-  const isFew = (left: Map<string, number>, { kind }: BotGroup | BotCrowd, verdict: 'bot' | 'people'): boolean =>
-    verdict === 'bot' && kind !== 'device' && sum([...left.values()]) < LATER.askAgain;
+  const isFew = (left: Map<string, number>, item: BotGroup | BotCrowd, verdict: 'bot' | 'people'): boolean =>
+    verdict === 'bot' && !goesOn(item) && sum([...left.values()]) < LATER.askAgain;
   // No report says which visits were Direct on a day, so what an answer covers is
   // the least that can be.
   const directBy = (left: Map<string, number>, direct: BotGroup['direct']): BotGroup['direct'] =>

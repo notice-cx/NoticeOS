@@ -85,15 +85,44 @@ function kindsThatFollow({ between, pick }, busy) {
   };
 }
 
-/** The reports of a made-up site, and how many of its usual readers came on a day. */
+const COMPUTER = { screenResolution: '1600x900' };
+/** What a bot has, and what the real people have who come after it. */
+const ORDINARY = [
+  [COMPUTER], [{ ...COMPUTER, browserVersion: '109.0.5414.120' }], [{ ...COMPUTER, browserVersion: '148.0.0.0' }],
+  [{ ...COMPUTER, browserVersion: '148.0.0.0' }, COMPUTER], [{ ...COMPUTER, browserVersion: '109.0.5414.120' }, COMPUTER], [COMPUTER, COMPUTER, 0.05],
+];
+const ODD = [
+  [{ operatingSystem: 'Macintosh', screenResolution: '1366x1366' }], [{ screenResolution: '390x844' }], [{ screenResolution: '1280x9000' }],
+  SYSTEMS.flatMap((operatingSystem) => [118, 120, 122, 124].map((version) => ({ operatingSystem, screenResolution: '375x812', browserVersion: `${version}.0.0.0` }))),
+];
+/** A bot, and then a real crowd with the same device. */
+function crowdAfterBot({ between }, busy, [bot, crowd, views], stay) {
+  const start = between(10, 15);
+  const pause = start + between(1, 6);
+  const [size, people] = [between(100, busy + 200), between(20, busy * 2 + 200)];
+  const both = { froms: [DIRECT], page: () => '/', views };
+  return [
+    { ...both, who: 'bot', on: (index) => (index >= start && index < pause ? size : 0), devices: bot, stay: 0 },
+    { ...both, who: 'crowd', on: (index) => (index >= pause + 1 ? people : 0), devices: crowd, stay },
+  ];
+}
+const kindsOnOneComputer = (random, busy) => ({
+  school: () => { const [bot, crowd = bot, views = 1] = random.pick(ORDINARY); return crowdAfterBot(random, busy, [[bot], [crowd], views], random.pick([0, 0.03, 0.1])); },
+});
+const kindsOnOddDevices = (random, busy) => ({
+  readers: () => { const devices = random.pick(ODD); return crowdAfterBot(random, busy, [devices, devices, 1], 0.6); },
+});
+
+/** The reports of a made-up site, how many of its usual readers came on a day, and
+ * the visits of its named streams. */
 function madeUp(seed, kindsOf = kinds) {
   const random = numbers(seed);
   const { next, between, pick, chance } = random;
   const busy = pick([80, 200, 500]);
   const readers = { on: (index) => Math.round(busy * (index % 7 < 5 ? 1 : 0.6) * (0.9 + next() * 0.2)), devices: USUAL, froms: [SEARCH, SEARCH, SEARCH, DIRECT], page: () => pick(['/', '/', '/guides/one', '/guides/two', '/recipes/soup', '/lessons/stars']), stay: 0.65 };
   const all = kindsOf(random, busy);
-  const names = range(1, between(1, 4)).map(() => pick(Object.keys(all)));
-  const streams = [readers, ...names.map((name) => all[name]())];
+  const names = Object.keys(all).length === 1 ? Object.keys(all) : range(1, between(1, 4)).map(() => pick(Object.keys(all)));
+  const streams = [readers, ...names.flatMap((name) => all[name]())];
   // Google adds up what does not fit its list, leaves days out, and is late.
   const listed = pick([150, 150, 40, 12]);
   const noDevices = chance(0.2) ? between(5, 20) : 0;
@@ -105,26 +134,28 @@ function madeUp(seed, kindsOf = kinds) {
   const lostPart = lost.chance(0.25) ? 0.15 : 0;
   const rows = { devices: [], landings: [], sources: [] };
   const usual = [];
+  const came = { bot: [], crowd: [] };
   for (const index of range(0, DAYS - 1)) {
     const maps = { devices: new Map(), landings: new Map(), sources: new Map() };
-    const add = (map, key, over, stayed) => {
+    const add = (map, key, over, stayed, views = 1) => {
       const row = map.get(key) ?? { ...over, sessions: 0, engagedSessions: 0, screenPageViews: 0, userEngagementDuration: 0 };
       map.set(key, row);
       row.sessions += 1;
       row.engagedSessions += stayed ? 1 : 0;
-      row.screenPageViews += stayed ? 2 : 1;
+      row.screenPageViews += stayed ? 2 : views;
       row.userEngagementDuration += stayed ? 70 : 0;
     };
-    for (const [step, { on, devices, froms, page, stay }] of streams.entries()) {
+    for (const [step, { on, devices, froms, page, stay, who, views }] of streams.entries()) {
       const visits = on(index);
       if (step === 0) usual.push(visits);
+      if (who) came[who].push(visits);
       for (const visit of range(1, visits)) {
         const [one, origin, landingPage] = [pick(devices), pick(froms), page(visit)];
         const stayed = next() < (typeof stay === 'function' ? stay(one) : stay);
         add(maps.sources, JSON.stringify([landingPage, origin]), { landingPage, ...origin }, stayed);
         if (step > 0 && lost.next() < lostPart) continue;
         const shown = one ?? { browser: '(not set)', browserVersion: '(not set)', operatingSystem: '(not set)', screenResolution: '(not set)' };
-        add(maps.devices, JSON.stringify([shown, origin]), { ...shown, ...origin }, stayed);
+        add(maps.devices, JSON.stringify([shown, origin]), { ...shown, ...origin }, stayed, views);
         add(maps.landings, JSON.stringify([shown.screenResolution ?? '', landingPage, origin]), { landingPage, screenResolution: shown.screenResolution ?? '1920x1080', ...origin }, stayed);
       }
     }
@@ -146,7 +177,7 @@ function madeUp(seed, kindsOf = kinds) {
     .filter((row) => row.report_date <= day(last) && row.report_date > day(last - WINDOW))
     .map((row) => (row.report_date < day(last) ? row : { ...row, provisional: 1, ...Object.fromEntries(
       ['sessions', 'engagedSessions', 'screenPageViews', 'userEngagementDuration'].filter((field) => field in row).map((field) => [field, Math.ceil(row[field] * 0.6)])) }))])));
-  return { names, until, morningAfter, usual };
+  return { names, until, morningAfter, usual, came };
 }
 
 const PLACES = ['bots', 'unclear', 'people', 'notChecked'];
@@ -305,17 +336,21 @@ test('on later days an answer still decides its own visits, and no row that stoo
 /** What a row or a card showed on each day, as the person saw it. */
 const visitsOf = (item) => new Map(item.days.map((entry) => [entry.date, entry.visits ?? entry.extra]));
 
-test('"a bot" about a row without a device never decides a visit that the row did not show', () => {
-  const followed = [...sites.filter(({ seed }) => seed <= 50), ...range(1, 50).map((seed) => ({ seed, ...madeUp(seed, kindsThatFollow) }))];
+/** The kind of a row. A device is named after what is odd about it, and `odd` is one
+ * that ordinary readers do not have. */
+const kindOf = ({ kind, id }) => (kind !== 'device' ? kind : ['unread', 'short-version', 'old-version', 'no-pages'].find((name) => id.endsWith(`:${name}`)) ?? 'odd');
+const MORNINGS = [13, 14, 15, 17, 20, 21, 24, 27];
+
+test('"a bot" never decides a visit that the row did not show, whatever row it is, unless ordinary readers do not have the device', () => {
+  const followed = [...sites.filter(({ seed }) => seed <= 50), ...[kindsThatFollow, kindsOnOneComputer].flatMap((kindsOf) => range(1, kindsOf === kindsThatFollow ? 50 : 30).map((seed) => ({ seed, ...madeUp(seed, kindsOf) })))];
   const tried = new Map();
   onEverySite(({ morningAfter }) => {
-    const mornings = [13, 14, 15, 17, 20, 21, 24, 27];
-    const reports = mornings.map(morningAfter);
-    for (const [index, then] of reports.entries()) for (const item of itemsOf(then).filter(({ kind }) => kind !== 'device')) {
+    const reports = MORNINGS.map(morningAfter);
+    for (const [index, then] of reports.entries()) for (const item of itemsOf(then).filter((one) => kindOf(one) !== 'odd')) {
       const word = answer(then, item, 'bot');
       const shown = visitsOf(item);
       for (const [later, report] of reports.slice(index).entries()) {
-        const ahead = mornings[index + later] - mornings[index];
+        const ahead = MORNINGS[index + later] - MORNINGS[index];
         const corrected = applyBotCorrections(report, [word]);
         const now = itemsOf(report).find(({ id }) => id === item.id);
         for (const [position, entry] of corrected.days.entries()) {
@@ -326,7 +361,7 @@ test('"a bot" about a row without a device never decides a visit that the row di
           // What it did show stays decided, as far as the row still has it.
           if (now) assert.equal(called, Math.min(most, visitsOf(now).get(entry.date) ?? 0), `${ahead} days after "bot" about ${item.id}, on ${entry.date}`);
           assert.equal(sum(PLACES.map((place) => entry[place] ?? 0)), entry.visits);
-          if (called > 0 && ahead > 0) tried.set(item.kind, (tried.get(item.kind) ?? 0) + 1);
+          if (called > 0 && ahead > 0) tried.set(kindOf(item), (tried.get(kindOf(item)) ?? 0) + 1);
         }
         if (!now) continue;
         // The person can answer again about the visits left out, unless they are few.
@@ -336,5 +371,28 @@ test('"a bot" about a row without a device never decides a visit that the row di
       }
     }
   }, followed);
-  for (const kind of ['campaign', 'page-crawl', 'page', 'source', 'busy-days']) assert.ok(tried.get(kind) > 0, `no ${kind} was followed`);
+  for (const kind of ['campaign', 'page-crawl', 'page', 'source', 'busy-days', 'unread', 'short-version', 'old-version', 'no-pages']) assert.ok(tried.get(kind) > 0, `no ${kind} was followed`);
+});
+
+test('"a bot" about an odd device goes on, and leaves out the people who begin to use it and read', () => {
+  const goesOn = new Map();
+  onEverySite(({ morningAfter, came }) => {
+    const firstReader = came.crowd.findIndex((visits) => visits > 0);
+    const reports = MORNINGS.map(morningAfter);
+    for (const [index, then] of reports.entries()) for (const item of itemsOf(then).filter((one) => kindOf(one) === 'odd' && one.verdict !== 'bot')) {
+      // The person saw the bot alone.
+      if (item.days.some(({ date }) => date >= day(firstReader))) continue;
+      const word = answer(then, item, 'bot');
+      for (const report of reports.slice(index)) {
+        const corrected = applyBotCorrections(report, [word]);
+        const called = corrected.days.map(({ date, bots }) => [date, bots ?? 0]);
+        // Fewer than 50 visits at once are too few to compare how many stay.
+        const readers = sum(called.map(([date, bots]) => (date >= day(firstReader) ? bots : 0)));
+        assert.ok(readers < 50, `${readers} readers on ${item.id} became bots`);
+        const [sign] = item.evidence;
+        if (called.some(([date, bots]) => bots > 0 && date > word.mark.to)) goesOn.set(sign.sign, (goesOn.get(sign.sign) ?? 0) + 1);
+      }
+    }
+  }, range(1, 40).map((seed) => ({ seed, ...madeUp(seed, kindsOnOddDevices) })));
+  for (const sign of ['square-screen', 'phone-screen', 'page-long-screen', 'changes-system']) assert.ok(goesOn.get(sign) > 0, `no ${sign} went on`);
 });

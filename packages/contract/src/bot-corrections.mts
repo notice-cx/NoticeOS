@@ -54,13 +54,23 @@ function readShown(text: unknown, to: string): number[] | null {
   return text.split(',').map((visits) => (visits === '' ? 0 : Number.parseInt(visits, 36)));
 }
 
+/** Tells a whole note from a damaged one, which could make an answer cover more than
+ * it was given for. It keeps nobody out who writes to the store on purpose. */
+function checkOf(looks: object): string {
+  let check = 0x811c9dc5;
+  for (const sign of JSON.stringify(looks)) check = Math.imul(check ^ (sign.codePointAt(0) ?? 0), 0x01000193);
+  return (check >>> 0).toString(36);
+}
+
 /** The note that goes with a person's answer: what the group or crowd looked like
  * to them. Only the server writes it, from the stored report that the page showed.
  * What does not fit makes the answer cover less, and never more: it loses the
  * oldest days, and with too many rows beside it, it moves to no other row. */
 export function botMarkNote({ shown, beside, ...looks }: BotMark): string {
-  const write = (others: string[] | undefined, days: number[]) =>
-    `${MARK}${JSON.stringify({ ...looks, ...(others ? { beside: others } : {}), ...(shown ? { shown: writeShown(days) } : {}) })}`;
+  const write = (others: string[] | undefined, days: number[]) => {
+    const kept = { ...looks, ...(others ? { beside: others } : {}), ...(shown ? { shown: writeShown(days) } : {}) };
+    return `${MARK}${JSON.stringify({ ...kept, check: checkOf(kept) })}`;
+  };
   const others = write(beside, []).length > NOTE_LENGTH ? [ANY_ROW] : beside;
   const days = [...(shown ?? [])];
   while (days.length > 0 && write(others, days).length > NOTE_LENGTH) days.shift();
@@ -70,8 +80,8 @@ export function botMarkNote({ shown, beside, ...looks }: BotMark): string {
 function readMark(note: string | null | undefined): BotMark | null {
   if (!note?.startsWith(MARK)) return null;
   try {
-    const mark = JSON.parse(note.slice(MARK.length)) as (Partial<Omit<BotMark, 'shown'>> & { shown?: unknown }) | null;
-    if (typeof mark?.from !== 'string' || typeof mark.to !== 'string' || typeof mark.busiest !== 'number') return null;
+    const { check, ...mark } = JSON.parse(note.slice(MARK.length)) as Partial<Omit<BotMark, 'shown'>> & { shown?: unknown; check?: unknown };
+    if (check !== checkOf(mark) || typeof mark.from !== 'string' || typeof mark.to !== 'string' || typeof mark.busiest !== 'number') return null;
     const { from, to, busiest, engaged = null, version = null, spread = null, beside } = mark;
     const shown = readShown(mark.shown, to);
     return { from, to, busiest, engaged, version, spread, ...(Array.isArray(beside) ? { beside } : {}), ...(shown ? { shown } : {}) };
