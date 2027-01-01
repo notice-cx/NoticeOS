@@ -588,14 +588,16 @@ Windows and not on a Mac.
   when the newest report no longer has the group, or shows it with another verdict,
   size, version, engagement or other pages. So `POST /api/assets/:id/decisions`
   needs the id of the report on the page, the `snapshot_id` of the stored analysis,
-  in `report`. The replies are:
+  in `report`. The `key` of an answer has a code of the same id before the id of the
+  group or crowd (`botAnswerKey`). The replies are:
   - `409 bot_answer_outdated` with the `reason` and a `message` for the person.
     Nothing was stored. The reasons are `gone`, `changed`, `report-not-found`, and
     `check-failed` when Bot Detector could not read the newest visits, so that
     nobody knows whether these are gone.
   - `422 invalid_decision` with `field: "report"` when no report is named, and with
-    `field: "key"` when that report has no such group or crowd.
-  - Taking an answer back needs no report.
+    `field: "key"` when that report has no such group or crowd, or the key has the
+    code of another report or none.
+  - Taking an answer back needs its `key` and no report.
 - **An answer belongs to kinds and days, and not to a row.** `kinds` of a group or
   crowd lists what GA4 names in its visits, the largest first: a kind of device
   (browser, system, screen and language), a source or, without one, a page. Each has
@@ -607,7 +609,9 @@ Windows and not on a Mac.
     those that GA4 adds later. Of a busy page or day it decides in other rows at most
     as many as it showed.
   - "Bot" decides on each day at most as many visits of a kind as the row showed, and
-    in all rows together at most as many as the row showed.
+    in all rows together at most as many as the row showed. Only a device in `GOES_ON`
+    (see "Later days") also gets, in its own row, the visits that GA4 adds to such a
+    day later, when no other answer is about them.
   - A row that the person saw beside the answered one had other visits. Of each of its
     kinds an answer gets only what came since. `beside` in the stored answer has the
     number for each kind.
@@ -615,18 +619,26 @@ Windows and not on a Mac.
     answer in `earlierAnswers`. The days of the row have the decided visits in `people`
     or `bots`. A bot with visits of people has at most the certainty `medium` and no
     rule.
+- **A second answer about the same row** is stored beside the first one when it is
+  given on a later report. It decides what the row has on that report. The first one
+  goes on deciding the visits that are in other rows by then, and it holds for the row
+  again when the second one is taken back. An answer on the same report replaces the
+  one before it. `replacedBotAnswers` names the answers that say nothing any more
+  beside a newer one about the same row, and that keep no older one, which says the
+  other thing, from going on to later days. They are removed when the person answers
+  again.
 - **No report says which device opened which page.** So when visits that a person
   called people are in no row of their kind any more, they can be in the row of a bot
   that is new or has more visits than on the page that the person saw (`near` in the
   stored answer). The missing ones are counted for each kind by itself. As many visits
   of that row are `unclear` and not a bot, until a person answers about it. `unsure` in
-  `earlierAnswers` is their number.
+  `earlierAnswers` is their number. The same holds for visits without a name in the row
+  that the person answered about.
 - **Later days** are treated differently for the two answers:
   - "People" goes on when more come, when their browser is updated, and when the
-    same kind of device is in another group within five days (`answeredAs` has the id
-    of the answer when it decides all of that group). It ends on days on which
-    nobody stays any more, or on which each visit opens its own page, if that was
-    different before. It does not go on in a row that the person saw beside it.
+    same kind of device is in another group within five days. It ends on days on
+    which nobody stays any more, or on which each visit opens its own page, if that
+    was different before. It does not go on in a row that the person saw beside it.
   - "Bot" goes on only in its own row, and only for a device with a sign that
     ordinary readers do not have: a square screen, a phone's screen on Windows or
     Chrome OS, a screen as long as a page, or one screen that names several systems.
@@ -642,20 +654,25 @@ Windows and not on a Mac.
     is asked again when such a bot goes on.
   - The `id` of a crowd has its first day, and newer numbers can move that day. So an
     answer about a crowd is found by its page, source or kind and its days. When one
-    crowd becomes two, both follow the answer, and the second names it in
-    `answeredAs`. When two answered crowds become one, each answer keeps its days,
-    and the row follows the newest.
+    crowd becomes two, both follow the answer. When two answered crowds become one,
+    each answer keeps its days, and the row follows the newest. `answeredAs` of a
+    group or crowd has the id of the answer that it follows.
 - **What an answer leaves out.** Visits of a group that the answer does not cover are
   `unclear`, and those of a crowd stay where they were. `outdatedCorrection` has the
-  first day with any and how many they are, and a new answer covers them too. When
-  "Bot" leaves out fewer than 20 visits of a row that does not go on, nobody is asked
-  about them: the usual number of a busy day moves by a few each morning.
+  first day with any and how many they are. A new answer covers them too, except when
+  `tooLong` says that the note has no room for their days. The page then offers only
+  **Undo**, also when the row has none of the saved days any more. When "Bot" leaves
+  out fewer than 20 visits of a row that does not go on, nobody is asked about them:
+  the usual number of a busy day moves by a few each morning.
 - **The stored answer** is a note of at most 2,000 characters. It has codes and no
   names, and it leaves out each kind with fewer than five visits, because one person
   can make that many. Their number is in `rest`, and they are decided only in the
-  answered row. When the note is too long, it loses `near`, then the codes of the
+  answered row. When the note is too long, it loses `near`, then the numbers of the
   smallest kinds, and then the oldest days (`fitBotMark`). Each step makes the answer
-  cover less. `onlyHere` is the number of visits whose code it does not have, and
+  cover less. Kinds that have a code and no number are decided only in the answered
+  row, together at most as many as the other kinds and `rest` leave of `shown`. With
+  one such kind, that is its exact number, so it is found in other rows too.
+  `onlyHere` is the number of visits that the answer decides only in its own row, and
   `outdatedCorrection.tooLong` says that days are missing. "Bot" decides nothing when
   its note is missing or damaged, which `check` in the note shows. "People" then
   still decides its row.

@@ -6,7 +6,7 @@
 // count calls these functions, so no two places can count differently.
 
 import { GONE_DAYS, absenceOf, burstNotes, certain } from './bot-bursts.mts';
-import { botCode, fitBotMark, readBotSeries, type BotAnswerOutdated } from './bot-corrections.mts';
+import { botAnsweredRow, botCode, fitBotMark, readBotSeries, type BotAnswerOutdated } from './bot-corrections.mts';
 
 export type BotCertainty = 'high' | 'medium';
 
@@ -180,6 +180,8 @@ export interface BotGroup {
   ruled?: Pick<BotGroup, 'visits' | 'firstSeen' | 'lastSeen' | 'status'> & { days: { date: string; visits: number }[] };
   /** The group's Direct visits, and how many of them GA4 counted as engaged. */
   direct: { visits: number; engaged: number | null };
+  /** As many of the visits in `bots` of its days were Direct at least. */
+  directBots?: number;
   technical: {
     browsers: string[];
     versions: string[];
@@ -193,13 +195,12 @@ export interface BotGroup {
   };
   /** Set once a person has spoken: what Notice says. It can be the same. */
   corrected?: { from: BotVerdict };
-  /** The id under which a person gave the answer that is used here, when these
-   * visits had another one then. Taking the answer back has to name this id. */
+  /** The id of the newest answer about it. Taking that back has to name this id. */
   answeredAs?: string;
   outdatedCorrection?: OutdatedCorrection;
   /** Newest first. Absent when there is none. */
   earlierAnswers?: BotEarlierAnswer[];
-  /** `BotMark.unnamed` of the answer that is used here. */
+  /** As many visits as the answer that is used here decides in this row only. */
   onlyHere?: number;
 }
 
@@ -235,9 +236,10 @@ export interface BotCrowd {
   kinds?: BotKind[];
   /** The Direct part of those visits, and how many of them were engaged. */
   direct: { visits: number; engaged: number | null };
+  directBots?: number;
   provisional: boolean;
   corrected?: { from: BotVerdict };
-  /** As for a group: the busy time of one answer can become two. */
+  /** As for a group. The busy time of one answer can become two. */
   answeredAs?: string;
   outdatedCorrection?: OutdatedCorrection;
   earlierAnswers?: BotEarlierAnswer[];
@@ -317,7 +319,8 @@ export function readBotReport(json: string | null | undefined): BotReport | null
 }
 
 export interface BotCorrection {
-  /** The `id` of a group or a crowd. */
+  /** The id of the answer, as `botAnswerKey` has it: a group or a crowd, and the report
+   * on which it was given. The id of a group or a crowd alone will do too. */
   id: string;
   verdict: 'bot' | 'people';
   /** What it looked like when the person answered. Left out, the answer is about
@@ -343,8 +346,8 @@ export interface BotMark {
    * Every list below ends on that day too. */
   shown?: number[];
   /** The codes of its `BotKind`s, the largest first, and how many visits each had on
-   * those days. Without them it had all visits of the row. Absent when the row has no
-   * kinds. */
+   * those days. The ones without numbers share what the others and `rest` leave of
+   * `shown`. Absent when the row has no kinds. */
   kinds?: { code: string; shown?: number[] }[];
   /** The visits of no listed kind. Absent when none. */
   rest?: number[];
@@ -354,8 +357,8 @@ export interface BotMark {
   /** All visits of the other rows on those days. A row that got more since then can
    * have visits that this one lost. */
   near?: { code: string; shown?: number[] }[];
-  /** The visits whose kind the report does not name, or whose code had no room in the
-   * stored answer. It decides them in this row, and in no other one. */
+  /** The visits whose kind the report does not name. It decides them in this row, and
+   * in no other one. */
   unnamed?: number;
 }
 
@@ -547,6 +550,7 @@ const isDevice = (row: Row): boolean => row.kind === 'device';
 const goesOn = ({ kind, evidence }: Row): boolean =>
   kind === 'device' && Array.isArray(evidence) && evidence.some(({ sign }) => GOES_ON.has(sign));
 
+const dayBefore = (date: string, days: number): string => new Date(Date.parse(`${date}T00:00:00Z`) - days * 86_400_000).toISOString().slice(0, 10);
 const daysFrom = (from: string, to: string): number => (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000;
 
 interface LookDay { date: string; visits: number; engaged: number | null; version: number | null; spread: number | null }
@@ -626,7 +630,8 @@ function markOf(row: Row, { groups, crowds }: BotReport, verdict: 'bot' | 'peopl
   const rest = dates.map((date) => visitsIn(own.get(date), (code) => !isNamed(code)));
   const hasRest = rest.some((visits) => visits > 0);
   const unnamed = visitsIn(all, (code) => code === null);
-  const isCounted = codes.length > 1 || hasRest;
+  // The number of a single one is what `rest` leaves.
+  const isCounted = codes.length > 1;
   const others = [...groups, ...crowds].filter((other) => rowName(other.id) !== rowName(row.id)).map((other) => ({ other, cells: cellsOf(other) }));
   const listed = (list: typeof others, is: (code: string | null) => boolean = () => true) => [...new Set(list.map(({ other }) => rowName(other.id)))]
     .map((name) => ({ code: botCode(name), shown: dates.map((date) => sum(list.filter(({ other }) => rowName(other.id) === name).map(({ cells }) => visitsIn(cells.get(date), is)))) }));
@@ -697,33 +702,45 @@ function couldBeOthers(days: LookDay[], mark: BotMark): boolean {
     (spread !== null && (mark.spread === null ? spread < LATER.fewPages : Math.abs(spread - mark.spread) >= LATER.spread));
 }
 
-/** A person's answer, ready to be laid over a report. */
-interface Answer { id: string; verdict: 'bot' | 'people'; name: string; at: number; mark: BotMark | null }
+/** A person's answer about a row, ready to be laid over a report. */
+interface Answer { id: string; row: string; name: string; verdict: 'bot' | 'people'; at: number; mark: BotMark | null }
 
 /** The newest first. One that is not saved yet is the newest, and is about this very
  * report, as the store is going to keep it. */
 function answersOf(report: BotReport, corrections: readonly BotCorrection[]): Answer[] {
   return corrections.flatMap(({ id, verdict, mark, at = '' }): Answer[] => {
-    if (mark !== undefined) return [{ id, verdict, name: rowName(id), at: Date.parse(at) || 0, mark }];
-    const row = rowIn(report, id);
+    const about = botAnsweredRow(id);
+    const answer = { id, row: about, name: rowName(about), verdict };
+    if (mark !== undefined) return [{ ...answer, at: Date.parse(at) || 0, mark }];
+    const row = rowIn(report, about);
     const seen = row && markOf(row, report, verdict);
-    return seen ? [{ id, verdict, name: rowName(id), at: Number.MAX_SAFE_INTEGER, mark: fitBotMark(seen) }] : [];
+    return seen ? [{ ...answer, at: Number.MAX_SAFE_INTEGER, mark: fitBotMark(seen) }] : [];
   }).sort((a, b) => b.at - a.at || b.verdict.localeCompare(a.verdict) || a.id.localeCompare(b.id));
 }
 
 /** Whether an answer was given about this row. One about a busy time is about every
  * part of it that has one of its days. */
-const isOwn = ({ id, name, mark }: Answer, row: Row): boolean => rowName(row.id) === name &&
-  (!isCrowd(row) || (mark ? row.days.some(({ date }) => date >= mark.from && date <= mark.to) : row.id === id));
+const isOwn = ({ row: about, name, mark }: Answer, row: Row): boolean => rowName(row.id) === name &&
+  (!isCrowd(row) || (mark ? row.days.some(({ date }) => date >= mark.from && date <= mark.to) : row.id === about));
 
 /** A number of a list in a mark, which ends on its last day. */
 const onDay = (list: readonly number[] | undefined, { to }: BotMark, date: string): number => list?.[list.length - 1 - daysFrom(date, to)] ?? 0;
 const shownOn = (mark: BotMark, date: string): number => onDay(mark.shown, mark, date);
 const codesOf = ({ mark }: Answer): string[] => mark?.kinds?.map(({ code }) => code) ?? [];
-/** Without numbers of its own, a kind had at most the visits of the row. */
-function kindOn(mark: BotMark, code: string | null, date: string): number {
-  const kind = mark.kinds?.find((one) => one.code === code);
-  return !kind ? 0 : kind.shown ? onDay(kind.shown, mark, date) : shownOn(mark, date);
+/** How many visits of these kinds together a row had on a day. Of several without
+ * numbers, each can have had all that the others leave. */
+function kindsOn(mark: BotMark, codes: readonly (string | null)[], date: string): number {
+  const all = mark.kinds ?? [];
+  const numbered = (list: typeof all) => sum(list.map(({ shown }) => onDay(shown, mark, date)));
+  const own = all.filter(({ code }) => codes.includes(code));
+  return numbered(own) + (own.some(({ shown }) => !shown) ? Math.max(0, shownOn(mark, date) - onDay(mark.rest, mark, date) - numbered(all)) : 0);
+}
+const kindOn = (mark: BotMark, code: string | null, date: string): number => kindsOn(mark, [code], date);
+/** The kinds whose numbers had no room in the stored answer. So it decides them in its
+ * own row only. The number of a single one is what the others leave. */
+function unnumberedIn({ kinds = [] }: BotMark): string[] {
+  const codes = kinds.filter(({ shown }) => !shown).map(({ code }) => code);
+  return codes.length > 1 ? codes : [];
 }
 const besideOf = ({ mark }: Answer, name: string, code?: string) => mark?.beside?.find((row) => row.code === botCode(name) && (code === undefined || row.kind === code));
 /** How many visits of a kind a row had on a day while the person looked at the other
@@ -789,7 +806,7 @@ interface Place {
   /** How many of a day's visits without a decision can be real people's. */
   heldOn: (date: string) => number;
 }
-interface Share { answer: Answer; date: string; visits: number }
+interface Share { answer: Answer; date: string; visits: number; code?: string | null }
 
 /** The days of one kind in a row, or of the whole row when it has no other. */
 function daysOfKind({ row, on }: Place, code: string): LookDay[] {
@@ -829,7 +846,7 @@ function take(place: Place, answer: Answer, date: string, cell: Cell, most: numb
   const visits = Math.max(0, Math.min(most, cell.free, open));
   if (visits === 0) return 0;
   cell.free -= visits;
-  place.taken.push({ answer, date, visits });
+  place.taken.push({ answer, date, visits, code: cell.code });
   return visits;
 }
 
@@ -838,8 +855,10 @@ interface Laid { answer: Answer; mark: BotMark; newer: readonly Answer[]; own: P
 /** Gives back what has to wait for the older answers: a device that goes on gets more
  * visits than the person saw, and these can be people of an older answer. */
 function lay({ answer, mark, newer, older, own, others, begins }: Laid & { older: readonly Answer[]; begins: string }): (() => void)[] {
-  const { verdict, name, id } = answer;
+  const { verdict, name, row: about } = answer;
   const codes = new Set(codesOf(answer));
+  const unnumbered = unnumberedIn(mark);
+  const isFollowed = (code: string) => codes.has(code) && !unnumbered.includes(code);
   const isPeople = verdict === 'people';
   const isSeen = (date: string) => date >= mark.from && date <= mark.to;
   /** Whether a newer answer says the other thing. Then this one does not come back for
@@ -852,15 +871,19 @@ function lay({ answer, mark, newer, older, own, others, begins }: Laid & { older
   const isApart = (date: string) => older.some((other) => other.name === name && other.verdict !== verdict &&
     other.mark !== null && other.mark.from > mark.to && date >= other.mark.from && date <= other.mark.to);
   const alike = newer.filter((other) => other.verdict === verdict);
-  /** As many visits of a kind as this answer showed and no newer one. */
-  const shownOf = (code: string, date: string) => {
+  /** As many visits of these kinds as this answer showed and no newer one. */
+  const shownOf = (kinds: readonly string[], date: string) => {
     const byRow = new Map<string, number>();
-    for (const other of alike) if (other.mark) byRow.set(other.name, Math.max(byRow.get(other.name) ?? 0, kindOn(other.mark, code, date)));
-    return Math.max(0, kindOn(mark, code, date) - sum([...byRow.values()]));
+    for (const other of alike) if (other.mark) byRow.set(other.name, Math.max(byRow.get(other.name) ?? 0, kindsOn(other.mark, kinds, date)));
+    return Math.max(0, kindsOn(mark, kinds, date) - sum([...byRow.values()]));
   };
 
+  /** The same of those without a name. Only answers about one row can have the same. */
+  const restOf = (date: string) => Math.max(0, onDay(mark.rest, mark, date) -
+    Math.max(0, ...alike.flatMap((other) => (other.mark && other.name === name ? [onDay(other.mark.rest, other.mark, date)] : []))));
+
   // In other rows first, where only the kinds tell whose visits they are.
-  const isPart = isPeople && /^(?:busy|page):/.test(id);
+  const isPart = isPeople && /^(?:busy|page):/.test(about);
   const left = new Map<string, number>();
   const followed = new Map<string, number>();
   /** The last day without a longer break since the answer. */
@@ -874,7 +897,7 @@ function lay({ answer, mark, newer, older, own, others, begins }: Laid & { older
     return last;
   };
   for (const place of others) {
-    const here = new Set(place.row.kinds?.flatMap(({ code }) => (codes.has(code) ? [code] : [])));
+    const here = new Set(place.row.kinds?.flatMap(({ code }) => (isFollowed(code) ? [code] : [])));
     if (here.size === 0) continue;
     const goOn = new Map(isPeople && isDevice(place.row) ? [...here].filter((code) => !besideOf(answer, place.name, code)).map((code) => {
       const last = lastOf(code);
@@ -883,16 +906,18 @@ function lay({ answer, mark, newer, older, own, others, begins }: Laid & { older
     for (const [date, cells] of place.on) {
       for (const cell of cells) {
         const { code } = cell;
-        if (code === null || !codes.has(code) || isOver(code, date, false)) continue;
-        // Of a row that stood beside this one, only what it got since then.
-        const more = cell.visits - stoodOn(answer, mark, place.name, code, date);
+        if (code === null || !isFollowed(code) || isOver(code, date, false)) continue;
+        // Of a row that stood beside this one, only what it got since then. A newer
+        // answer that saw both rows has its visits from there too.
+        const given = sum(place.taken.filter((share) => share.date === date && share.code === code && besideOf(share.answer, place.name, code)).map(({ visits }) => visits));
+        const more = cell.visits - stoodOn(answer, mark, place.name, code, date) - given;
         if (isPeople && !isPart) {
           const isIn = date <= mark.to ? isSeen(date) || isDevice(place.row) : goOn.get(code)?.has(date);
           if (isIn) take(place, answer, date, cell, more);
           continue;
         }
         const key = `${code}|${date}`;
-        const most = left.get(key) ?? shownOf(code, date) - sum(own.map(({ on }) => visitsIn(on.get(date), (one) => one === code)));
+        const most = left.get(key) ?? shownOf([code], date) - sum(own.map(({ on }) => visitsIn(on.get(date), (one) => one === code)));
         const taken = take(place, answer, date, cell, Math.min(most, more));
         left.set(key, most - taken);
         followed.set(date, (followed.get(date) ?? 0) + taken);
@@ -924,8 +949,9 @@ function lay({ answer, mark, newer, older, own, others, begins }: Laid & { older
       } else if (isPeople && isWhole) giveEach(Infinity, open);
       else if (isWhole) giveEach(shownOn(mark, date) - shownAgain(answer, alike, date) - (followed.get(date) ?? 0), open);
       else {
-        for (const cell of open) if (cell.code !== null && codes.has(cell.code)) take(place, answer, date, cell, isPeople ? cell.free : shownOf(cell.code, date));
-        giveEach(onDay(mark.rest, mark, date), open.filter(({ code }) => code === null || !codes.has(code)));
+        for (const cell of open) if (cell.code !== null && (isPeople ? codes.has(cell.code) : isFollowed(cell.code))) take(place, answer, date, cell, isPeople ? cell.free : shownOf([cell.code], date));
+        if (!isPeople) giveEach(shownOf(unnumbered, date), open.filter(({ code }) => code !== null && unnumbered.includes(code)));
+        giveEach(restOf(date), open.filter(({ code }) => code === null || !codes.has(code)));
       }
     }
   }
@@ -935,27 +961,34 @@ function lay({ answer, mark, newer, older, own, others, begins }: Laid & { older
 /**
  * No report says which page a device opened. So when visits that somebody called real
  * people are in none of their rows any more, they can be in a row that has grown since
- * then. As many of it must not count as a bot, unless a newer answer says so.
+ * then, or among those of their own row that have no name now. As many of these must
+ * not count as a bot, unless a newer answer says so.
  */
 function hold({ answer, mark, newer, own, others, bots }: Laid & { bots: readonly Answer[] }): void {
   const codes = new Set<string | null>(codesOf(answer));
-  const isAboutDevice = answer.id.startsWith('device:');
+  const unnumbered = unnumberedIn(mark);
+  const isAboutDevice = answer.name.startsWith('device:');
   const canBeBot = ({ row }: Place) => row.verdict === 'bot' ||
     bots.some((other) => isOwn(other, row) || row.kinds?.some(({ code }) => codesOf(other).includes(code)));
   for (const [back] of (mark.shown ?? []).entries()) {
-    const date = new Date(Date.parse(`${mark.to}T00:00:00Z`) - back * 86_400_000).toISOString().slice(0, 10);
+    const date = dayBefore(mark.to, back);
     const inOwn = (is: (code: string | null) => boolean) => sum(own.map(({ on }) => visitsIn(on.get(date), is)));
-    const gone = codesOf(answer).map((code) => kindOn(mark, code, date) - inOwn((one) => one === code) -
+    const gone = codesOf(answer).filter((code) => !unnumbered.includes(code)).map((code) => kindOn(mark, code, date) - inOwn((one) => one === code) -
       sum(others.map(({ name, on }) => Math.max(0, visitsIn(on.get(date), (one) => one === code) - stoodOn(answer, mark, name, code, date)))));
     const hadUnnamed = mark.kinds ? onDay(mark.rest, mark, date) : shownOn(mark, date);
-    gone.push(hadUnnamed - inOwn((code) => code !== null && !codes.has(code)));
-    // Those in its own row that have no name now can be any of them.
-    const missing = sum(gone.map((visits) => Math.max(0, visits))) - inOwn((code) => code === null);
-    let lost = Math.min(missing, shownOn(mark, date) - shownAgain(answer, newer, date));
+    gone.push(hadUnnamed - inOwn((code) => code !== null && !codes.has(code)), kindsOn(mark, unnumbered, date) - inOwn((code) => code !== null && unnumbered.includes(code)));
+    const missing = sum(gone.map((visits) => Math.max(0, visits)));
+    const most = shownOn(mark, date) - shownAgain(answer, newer, date);
+    // Only one row with the name of the answer can have this day.
+    for (const { on, held } of own) {
+      const visits = Math.min(missing, most, freeIn(on.get(date)?.filter(({ code }) => code === null)));
+      if (visits > 0) held.push({ answer, date, visits });
+    }
+    let lost = Math.min(missing - inOwn((code) => code === null), most);
     if (lost <= 0) continue;
     const rows = others.filter(canBeBot).map((place) => {
       const cells = place.on.get(date) ?? [];
-      const can = cells.filter(({ code }) => isDevice(place.row) !== isAboutDevice || code === null || (hadUnnamed > 0 && !codes.has(code)));
+      const can = cells.filter(({ code }) => isDevice(place.row) !== isAboutDevice || code === null || unnumbered.includes(code) || (hadUnnamed > 0 && !codes.has(code)));
       const grown = visitsIn(cells) - onDay(mark.near?.find(({ code }) => code === botCode(place.name))?.shown, mark, date);
       return { place, can, grown };
     }).filter(({ can, grown }) => can.length > 0 && grown > 0)
@@ -1012,6 +1045,7 @@ function wordOn({ row, on, taken, held, heldOn: heldIn }: Place, answers: readon
   const isTold = own && first && last && (word === own || !word) && (visits >= LATER.askAgain || (own.verdict === 'bot' && goesOn(row)));
   const { mark } = own ?? {};
   const isTooLong = mark?.shown && last && first && first.date >= mark.from && daysFrom(last.date, mark.to) >= mark.shown.length;
+  const onlyHere = mark ? (mark.unnamed ?? 0) + sum((mark.shown ?? []).map((_, back) => kindsOn(mark, unnumberedIn(mark), dayBefore(mark.to, back)))) : 0;
   const unsure = new Map<Answer, number>();
   for (const date of on.keys()) {
     let left = heldOn(date);
@@ -1030,10 +1064,10 @@ function wordOn({ row, on, taken, held, heldOn: heldIn }: Place, answers: readon
     word, isAgreed, heldOn, isTouched: taken.length > 0 || unsure.size > 0 || word !== undefined,
     on: (date, verdict) => sum(taken.filter((share) => share.date === date && share.answer.verdict === verdict).map((share) => share.visits)),
     more: {
-      ...(told && told.id !== row.id ? { answeredAs: told.id } : {}),
+      ...(told ? { answeredAs: told.id } : {}),
       ...(isTold ? { outdatedCorrection: { verdict: own.verdict, from: first.date, visits, ...(isTooLong ? { tooLong: true } : {}) } } : {}),
       ...(earlier.length > 0 ? { earlierAnswers: earlier } : {}),
-      ...(word === own && mark?.unnamed && mark.unnamed >= LATER.askAgain ? { onlyHere: mark.unnamed } : {}),
+      ...(word && word === own && onlyHere >= LATER.askAgain ? { onlyHere } : {}),
     },
   };
 }
@@ -1058,6 +1092,13 @@ export function applyBotCorrections(report: BotReport, corrections: readonly Bot
   // the least that can be.
   const directBy = (apart: number, direct: BotGroup['direct']): BotGroup['direct'] =>
     (apart === 0 ? direct : { visits: Math.max(0, direct.visits - apart), engaged: null });
+  /** The same of the bots in a row that is none as a whole. */
+  const botsBy = (verdict: BotVerdict, { direct }: Row, now: readonly { visits?: number; extra?: number; bots?: number }[]): Pick<BotGroup, 'directBots'> => {
+    const bots = sum(now.map((day) => day.bots ?? 0));
+    if (verdict === 'bot' || bots === 0) return {};
+    const least = direct.visits - (sum(now.map((day) => day.visits ?? day.extra ?? 0)) - bots);
+    return least > 0 ? { directBots: least } : {};
+  };
   const days = new Map(report.days.map((day) => [day.date, { ...day }]));
   /** `fromPages`: the page report found these visits, and not their device. */
   const move = (date: string, was: Parts, now: Parts, fromPages: boolean) => {
@@ -1087,7 +1128,7 @@ export function applyBotCorrections(report: BotReport, corrections: readonly Bot
       return after;
     });
     const isMixed = verdict === 'bot' && groupDays.some((day, index) => day.people || (heldOn(day.date) > 0 && day.unclear > (group.days[index]?.unclear ?? 0)));
-    const row = { ...group, ...more, days: groupDays, direct: directBy(apart, group.direct), ...(isMixed ? { fix: NO_FIX_BESIDE_PEOPLE } : {}) };
+    const row = { ...group, ...more, days: groupDays, direct: directBy(apart, group.direct), ...botsBy(verdict, group, groupDays), ...(isMixed ? { fix: NO_FIX_BESIDE_PEOPLE } : {}) };
     if (word) {
       return {
         ...row, verdict, certainty: null, leaning: null, corrected: { from: group.verdict },
@@ -1122,7 +1163,7 @@ export function applyBotCorrections(report: BotReport, corrections: readonly Bot
       return after;
     });
     return {
-      ...crowd, ...more, days: crowdDays, direct: directBy(apart, crowd.direct),
+      ...crowd, ...more, days: crowdDays, direct: directBy(apart, crowd.direct), ...botsBy(verdict, crowd, crowdDays),
       ...(word ? { verdict, certainty: null, leaning: null, corrected: { from: crowd.verdict } } : {}),
     };
   });
@@ -1135,6 +1176,44 @@ export function applyBotCorrections(report: BotReport, corrections: readonly Bot
     (note.ref === null || !wanted.has(note.ref) || wanted.get(note.ref) === (note.kind === 'crowd' ? 'people' : 'bot')) &&
     !(note.kind === 'page-crawl' && bursts.some((burst) => burst.date <= note.date && burst.to >= note.date)));
   return { ...corrected, notes: [...kept, ...bursts].sort((left, right) => left.date.localeCompare(right.date)) };
+}
+
+/** Whether a newer answer about the same row says all that this one does, in this report
+ * and in later ones: it showed as many visits, of each kind and day that the report
+ * still has, and no more rows beside them. */
+function saysAll({ mark: newer }: Answer, { mark }: Answer, { days: [first] }: BotReport): boolean {
+  if (!mark?.shown || !newer?.shown) return false;
+  const { shown, kinds = [], beside = [] } = mark;
+  const unnumbered = unnumberedIn(mark);
+  return kinds.every(({ code }) => newer.kinds?.some((kind) => kind.code === code) && (unnumbered.includes(code) || !unnumberedIn(newer).includes(code)) &&
+    (newer.beside ?? []).every((row) => row.kind !== code || beside.some((known) => known.kind === code && known.code === row.code))) &&
+    shown.every((visits, index) => {
+      const date = dayBefore(mark.to, shown.length - 1 - index);
+      return (first && date < first.date) || (visits <= shownOn(newer, date) && onDay(mark.rest, mark, date) <= onDay(newer.rest, newer, date) &&
+        kinds.every(({ code }) => kindOn(mark, code, date) <= kindOn(newer, code, date)));
+    });
+}
+
+/**
+ * The ids of the answers that a newer one about the same row has replaced: it shows all
+ * that they show, and the report is the same without them. The others say something
+ * about visits that have left the row, so they are kept.
+ */
+export function replacedBotAnswers(report: BotReport, corrections: readonly BotCorrection[]): string[] {
+  const answers = answersOf(report, corrections);
+  const replaced = new Set<string>();
+  const read = () => JSON.stringify(applyBotCorrections(report, corrections.filter(({ id }) => !replaced.has(id))));
+  const now = read();
+  /** Whether an older answer that stays says the other thing about the same row or kind.
+   * It could go on to later days without this one. */
+  const holdsBack = (answer: Answer, index: number) => answers.slice(index + 1).some((older) => older.verdict !== answer.verdict && !replaced.has(older.id) &&
+    (older.name === answer.name || codesOf(older).some((code) => codesOf(answer).includes(code))));
+  for (const [index, answer] of [...answers.entries()].reverse()) {
+    if (holdsBack(answer, index) || !answers.slice(0, index).some((newer) => newer.name === answer.name && saysAll(newer, answer, report))) continue;
+    replaced.add(answer.id);
+    if (read() !== now) replaced.delete(answer.id);
+  }
+  return [...replaced];
 }
 
 /** One side of a fix: the counted days, and the group's visits on them. */
@@ -1259,15 +1338,14 @@ const unclearInCrowds = (crowds: BotCrowd[]): number =>
 export function directVisitReading(report: BotReport): DirectVisitReading | null {
   const { direct } = report;
   if (!direct || direct.visits === 0) return null;
-  const items = [...report.groups, ...report.crowds.filter((crowd) => crowd.verdict === 'bot')].filter((item) => item.direct.visits > 0);
-  const isDevice = (item: BotGroup | BotCrowd) => item.kind === 'device';
-  const bots = items.filter((item) => item.verdict === 'bot');
-  const total = (list: typeof items) => sum(list.map((item) => item.direct.visits));
+  const botsOf = (item: Row) => (item.verdict === 'bot' ? item.direct.visits : item.directBots ?? 0);
+  const bots = [...report.groups, ...report.crowds].filter((item) => botsOf(item) > 0);
+  const total = (list: typeof bots) => sum(list.map(botsOf));
   const botVisits = total(bots.filter(isDevice));
   // The page report can count more extra visits than its day has in the device
   // report. The days hold what was there, and no finding may say more than they.
   const fromPages = Math.min(total(bots) - botVisits, sum(report.days.map((day) => day.botsFromPages ?? (day.basis === 'pages' ? day.bots ?? 0 : 0))));
-  const botEngaged = bots.filter(isDevice).reduce((all: number | null, item) => (all === null || item.direct.engaged === null ? null : all + item.direct.engaged), 0);
+  const botEngaged = bots.filter(isDevice).reduce((all: number | null, { direct: { engaged } }) => (all === null || engaged === null ? null : all + engaged), 0);
   const rest = direct.visits - botVisits;
   return {
     from: direct.from,
@@ -1276,8 +1354,8 @@ export function directVisitReading(report: BotReport): DirectVisitReading | null
     bots: botVisits + fromPages,
     botsFromPages: fromPages,
     botGroups: bots.length,
-    botDays: [...new Set(bots.flatMap((item) => item.days.filter((day) => ('extra' in day ? day.extra : certain(day)) > 0).map((day) => day.date)))].sort(),
-    unclear: total(items.filter((item) => item.verdict === 'unclear')) + unclearInCrowds(report.crowds),
+    botDays: [...new Set(bots.flatMap((item) => item.days.filter((day) => (item.verdict !== 'bot' ? day.bots ?? 0 : 'extra' in day ? day.extra : certain(day)) > 0).map((day) => day.date)))].sort(),
+    unclear: sum(report.groups.filter((group) => group.verdict === 'unclear').map((group) => group.direct.visits)) + unclearInCrowds(report.crowds),
     engagedShare: direct.engaged === null ? null : direct.engaged / direct.visits,
     engagedShareWithoutBots: rest > 0 && direct.engaged !== null && botEngaged !== null ? (direct.engaged - botEngaged) / rest : null,
   };

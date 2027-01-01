@@ -21,7 +21,7 @@ import { TOWER_CONFIG_FILES } from '../packages/contract/src/configuration.mts';
 import { CLOUDFLARE_D1_PATH, CLOUDFLARE_D1_BACKUP_PATH } from '../packages/contract/src/cloudflare-d1.mts';
 import { REPO_ROOT } from './test-config-isolation.mts';
 import { bundleWorkerFixture as bundle, Miniflare } from './worker-entry-test-fixture.mjs';
-import { botCorrections, botDecisionKey } from '../packages/contract/src/bot-corrections.mts';
+import { botAnswerKey, botCorrections } from '../packages/contract/src/bot-corrections.mts';
 import { applyBotCorrections } from '../packages/contract/src/bot-detector.mts';
 import { campaign, day as botDay, range, report as botReport, together, walker } from './test-fixtures/bot-visits.mjs';
 
@@ -1511,7 +1511,7 @@ test('original config HTTP and private RPC select fresh authorized workspaces in
         await admin.query(`INSERT INTO noticeos.asset_insight_snapshots(workspace_id,snapshot_id,asset_id,generated_at,source_archive_count,content_sha256,payload)
           VALUES($1,$2,$3,now(),1,$4,$5)`, [workspace, `insight:bots:${workspace}`, site, createHash('sha256').update(payload).digest('hex'), payload]);
       }
-      const answer = { kind: 'finding', key: botDecisionKey(id), status: 'dismissed', report: `insight:bots:${a}` };
+      const answer = { kind: 'finding', key: botAnswerKey(id, `insight:bots:${a}`), status: 'dismissed', report: `insight:bots:${a}` };
       const saved = await mutate(a, path, 'POST', answer);
       assert.equal(saved.status, 200, await saved.clone().text());
       const stored = async workspace => (await admin.query('SELECT status,note FROM noticeos.item_dispositions WHERE workspace_id=$1 AND asset_id=$2', [workspace, site])).rows;
@@ -1537,7 +1537,7 @@ test('original config HTTP and private RPC select fresh authorized workspaces in
       const payload = JSON.stringify({ botDetector: site(then) });
       await admin.query(`INSERT INTO noticeos.asset_insight_snapshots(workspace_id,snapshot_id,asset_id,generated_at,source_archive_count,content_sha256,payload)
         VALUES($1,'insight:campaign','mutation.test',now()+interval '1 minute',1,$2,$3)`, [a, createHash('sha256').update(payload).digest('hex'), payload]);
-      const answer = { kind: 'finding', key: botDecisionKey(JSON.parse(payload).botDetector.groups[0].id), status: 'marked', report: 'insight:campaign' };
+      const answer = { kind: 'finding', key: botAnswerKey(JSON.parse(payload).botDetector.groups[0].id, 'insight:campaign'), status: 'marked', report: 'insight:campaign' };
       // A list of days from the browser is refused.
       assert.equal((await mutate(a, path, 'POST', { ...answer, shown: '1' })).status, 403);
       const saved = await mutate(a, path, 'POST', answer);

@@ -21,7 +21,7 @@ import {
   viewCovers,
 } from "../shared/asset-detail-views";
 import { exampleBotReport, exampleSite } from "../../../scripts/demo-bot-visits.mts";
-import { botDecisionKey } from "@noticeos/contract/bot-corrections";
+import { botAnswerKey } from "@noticeos/contract/bot-corrections";
 import { directVisitReading, directVisitWords } from "@noticeos/contract/bot-detector";
 import { clearDecision, recordDecision } from "../worker/decision-actions";
 import { ASSET_TABS } from "@/routes/asset-detail/AssetTabs";
@@ -3855,7 +3855,7 @@ describe("buildAssetDetailView — Bot Detector and a person's answer", () => {
     const before = await read("meadow.example");
     expect(before.answer.parts!.bots).toBeGreaterThan(0);
 
-    const key = botDecisionKey(bot.id);
+    const key = botAnswerKey(bot.id, tab.botReading!.id);
     await recordDecision(ctx.call, "meadow.example", { kind: "finding", key, status: "dismissed", report: tab.botReading!.id }, NOW.toISOString());
     const corrected = await read("meadow.example");
     expect(corrected.answer.parts!.bots).toBeLessThan(before.answer.parts!.bots);
@@ -3890,14 +3890,14 @@ describe("buildAssetDetailView — Bot Detector and a person's answer", () => {
     expect(before).toContain(words.summary);
 
     const bot = report.groups.find((group) => group.verdict === "bot" && group.kind === "device" && group.direct.visits > 0)!;
-    await recordDecision(ctx.call, "meadow.example", { kind: "finding", key: botDecisionKey(bot.id), status: "dismissed", report: "snapshot-direct" }, NOW.toISOString());
+    await recordDecision(ctx.call, "meadow.example", { kind: "finding", key: botAnswerKey(bot.id, "snapshot-direct"), status: "dismissed", report: "snapshot-direct" }, NOW.toISOString());
     const after = await read("overview");
     expect(after).not.toContain(words.summary);
     for (const view of ["growth", "search", "health", "sources"] as const) expect(await read(view), view).toBe(after);
     // Health draws no decision, so it is sent none.
     expect(await buildAssetDetailView(ctx.call, "meadow.example", DEPS, "health")).not.toHaveProperty("decisions");
 
-    await clearDecision(ctx.call, "meadow.example", "finding", botDecisionKey(bot.id), NOW.toISOString());
+    await clearDecision(ctx.call, "meadow.example", "finding", botAnswerKey(bot.id, "snapshot-direct"), NOW.toISOString());
     for (const view of ["overview", "health"] as const) expect(await read(view), view).toBe(before);
   });
 

@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type RefObject } from "react";
-import { botDecisionId } from "@noticeos/contract/bot-corrections";
+import { botAnsweredRow, botDecisionId } from "@noticeos/contract/bot-corrections";
 import type { AssetDetailFor } from "@shared/asset-detail-views";
 import { useDecisionWriters } from "@/hooks/useDecisionWriters";
 import { useFindingDecisions } from "@/hooks/useFindingDecisions";
@@ -28,7 +28,7 @@ export function useBotAnswers({ asset, decisions }: Pick<AssetDetailFor<"bot-det
   return useFindingDecisions(decisions, (key, status) => {
     if (refusal.current !== undefined) toast.dismiss(refusal.current);
     return decideFinding(key, status, report).catch((error: unknown) => {
-      if (error instanceof BotAnswerOutdatedError) onRefused(botDecisionId(key));
+      if (error instanceof BotAnswerOutdatedError) onRefused(botAnsweredRow(botDecisionId(key)));
       throw error;
     });
   }, (error) => {

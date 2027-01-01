@@ -7,8 +7,8 @@
 // `workers/ingest/src/alert-store.ts` describes the tables.
 
 import { BOT_BURST_RULE_ID, botAlertWords, planBotAlerts, readBotAlertFacts, type BotAlertFacts, type StoredBotAlert } from '@noticeos/contract/bot-alert';
-import { botCorrections, botDecisionId, botMarkNote, type BotAnswerOutdated } from '@noticeos/contract/bot-corrections';
-import { botAnswer, readBotReport, type BotCorrection, type BotReport } from '@noticeos/contract/bot-detector';
+import { botAnswerKey, botAnsweredRow, botCorrections, botDecisionId, botDecisionKey, botMarkNote, type BotAnswerOutdated } from '@noticeos/contract/bot-corrections';
+import { botAnswer, readBotReport, replacedBotAnswers, type BotCorrection, type BotReport } from '@noticeos/contract/bot-detector';
 import type { Transaction } from './store.mts';
 
 /** Alerts read back, the open ones first. More than a site gets in a year. */
@@ -42,16 +42,25 @@ async function corrections(tx: Transaction, asset: string): Promise<BotCorrectio
 /**
  * What to keep with an answer that a person gives now: how the group or crowd
  * looked in the report `seen`, which their page showed. Later reports are compared
- * with it, so the answer is not used for other visits. Or why the answer must not
- * be kept: the person saw something that the newest report no longer has.
+ * with it, so the answer is not used for other visits. `replaced` has the keys of
+ * earlier answers that say nothing any more beside another one. This answer is not
+ * counted there, so that taking it back restores what was there before. Or why the
+ * answer must not be kept: the person saw something that the newest report no longer
+ * has.
  */
-export async function botDecisionNote(tx: Transaction, asset: string, key: string, verdict: BotCorrection['verdict'], seen: string): Promise<{ note: string } | { refused: BotAnswerOutdated | 'unknown' }> {
+export async function botDecisionNote(tx: Transaction, asset: string, key: string, verdict: BotCorrection['verdict'], seen: string): Promise<{ note: string; replaced: string[] } | { refused: BotAnswerOutdated | 'unknown' }> {
+  const id = botDecisionId(key);
+  const row = botAnsweredRow(id);
+  // A key without this report could take the place of an earlier answer.
+  if (key !== botAnswerKey(row, seen)) return { refused: 'unknown' };
   const newest = await newestReport(tx, asset);
   const shown = newest?.id === seen ? newest.report : await reportById(tx, asset, seen);
   if (!shown) return { refused: 'report-not-found' };
   if (!newest?.report || newest.report.state === 'failed') return { refused: 'check-failed' };
-  const answer = botAnswer(shown, newest.report, botDecisionId(key), verdict);
-  return 'mark' in answer ? { note: botMarkNote(answer.mark) } : answer;
+  const answer = botAnswer(shown, newest.report, row, verdict);
+  if ('refused' in answer) return answer;
+  const others = (await corrections(tx, asset)).filter((correction) => correction.id !== id);
+  return { note: botMarkNote(answer.mark), replaced: replacedBotAnswers(newest.report, others).map(botDecisionKey) };
 }
 
 async function storedAlerts(tx: Transaction, asset: string): Promise<Kept[]> {

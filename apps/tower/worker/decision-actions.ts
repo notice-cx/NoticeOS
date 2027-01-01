@@ -2,8 +2,8 @@
 // (`noticeos.item_dispositions`): display state, keyed by the item's own text
 // key, never joined to anything.
 
-import { isBotDecisionKey, type BotAnswerOutdated } from "@noticeos/contract/bot-corrections";
-import { javascriptInstant, type WorkspaceStore } from "@noticeos/postgres";
+import { botDecisionKey, isBotDecisionKey, type BotAnswerOutdated } from "@noticeos/contract/bot-corrections";
+import { javascriptInstant, type Transaction, type WorkspaceStore } from "@noticeos/postgres";
 import { botDecisionNote, settleBotBurstAlerts } from "@noticeos/postgres/bot-burst-alerts";
 import { recordMutation, type MutationActor } from "@noticeos/postgres/mutation-audit";
 import type {
@@ -62,6 +62,11 @@ const DISPOSITION_COLUMNS = `kind, item_key AS "key", status, decided_at AS "dec
 
 export const isAboutBots = ({ kind, key }: { kind: DecisionKind; key: string }): boolean => kind === "finding" && isBotDecisionKey(key);
 
+/** Set and clear wait for each other, including for a row that is not there yet. An
+ * answer about a bot can remove earlier ones, so all of a site's wait together. */
+const lockName = (tx: Transaction, asset: string, kind: DecisionKind, key: string): string =>
+  `noticeos.decision:${tx.workspaceId}:${JSON.stringify([asset, kind, isAboutBots({ kind, key }) ? botDecisionKey("") : key])}`;
+
 function asDecision({ note, ...row }: DispositionRow): AssetDecision {
   return {
     ...row, decidedAt: javascriptInstant(row.decidedAt), updatedAt: javascriptInstant(row.updatedAt),
@@ -92,7 +97,8 @@ async function settleAlerts(store: WorkspaceStore, asset: string, decision: { ki
  *
  * An answer about a bot keeps what the group looked like in the report that the
  * person saw, as this Worker reads it and not as the browser says. It is refused
- * when the newest report shows something else.
+ * when the newest report shows something else. Its key names that report, so an
+ * answer about the same group on an earlier one stays (`botAnswerKey`).
  */
 export async function recordDecision(
   store: WorkspaceStore,
@@ -102,14 +108,14 @@ export async function recordDecision(
   actor: MutationActor | null = null,
 ): Promise<AssetDecision | RefusedDecision | null> {
   const row = await store.write(async (tx): Promise<DispositionRow | RefusedDecision | undefined> => {
-    // Set and clear serialize on the same identity, including an absent row.
     // Concurrent identical decisions retain one event and their first time.
-    await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [
-      `noticeos.decision:${tx.workspaceId}:${JSON.stringify([asset, kind, key])}`,
-    ]);
-    const answer = isAboutBots({ kind, key }) ? await botDecisionNote(tx, asset, key, status === "marked" ? "bot" : "people", report ?? "") : { note: given };
+    await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [lockName(tx, asset, kind, key)]);
+    const answer = isAboutBots({ kind, key }) ? await botDecisionNote(tx, asset, key, status === "marked" ? "bot" : "people", report ?? "") : { note: given, replaced: [] };
     if ("refused" in answer) return answer;
-    const { note } = answer;
+    const { note, replaced } = answer;
+    if (replaced.length > 0) {
+      await tx.execute("DELETE FROM noticeos.item_dispositions WHERE asset_id = $1 AND kind = $2 AND item_key = ANY($3::text[])", [asset, kind, replaced]);
+    }
     const [prior] = await tx.query<{ status: DecisionStatus; note: string | null }>(
       `SELECT status, note FROM noticeos.item_dispositions
         WHERE asset_id = $1 AND kind = $2 AND item_key = $3 FOR UPDATE`, [asset, kind, key],
@@ -156,9 +162,7 @@ export async function clearDecision(
   actor: MutationActor | null = null,
 ): Promise<{ removed: boolean }> {
   const removed = await store.write(async (tx) => {
-    await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [
-      `noticeos.decision:${tx.workspaceId}:${JSON.stringify([asset, kind, key])}`,
-    ]);
+    await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [lockName(tx, asset, kind, key)]);
     const count = await tx.execute(
       `DELETE FROM noticeos.item_dispositions
         WHERE asset_id = $1 AND kind = $2 AND item_key = $3`,

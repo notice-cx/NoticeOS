@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { applyBotCorrections, type BotMark, type BotReport } from "@noticeos/contract/bot-detector";
 import type { AssetDetailPayload } from "@shared/asset-detail";
 import type { AssetDetailFor } from "@shared/asset-detail-views";
-import { botCode, botCorrections, botDecisionKey, botMarkNote, readBotSeries } from "@noticeos/contract/bot-corrections";
+import { botAnswerKey, botCode, botCorrections, botDecisionKey, botMarkNote, readBotSeries, writeBotSeries } from "@noticeos/contract/bot-corrections";
 import { readBotAnswer, readBotDays } from "@shared/bot-detector";
 import { BrowserRuntimeProvider } from "@/lib/browser-context";
 import { createBrowserRuntime } from "@/lib/browser-runtime";
@@ -233,7 +233,7 @@ describe("each state has its own answer", () => {
 });
 
 describe("a person's correction", () => {
-  const key = (id: string) => botDecisionKey(id);
+  const key = (id: string) => botAnswerKey(id, "insight:shown");
 
   it("follows the press in the row, the numbers and the actions, and Undo brings all of it back", async () => {
     const { writes } = open(detail(site));
@@ -500,7 +500,7 @@ describe("a campaign: visits from one source that read nothing", () => {
     press(`Undo the answer about ${campaign.name}`);
     expect(all.map(figure)).toEqual(before);
     await waitFor(() => expect(writes().map(({ method, body }) => [method, (body as { key: string }).key])).toEqual(
-      ["POST", "DELETE", "POST", "DELETE"].map((method) => [method, botDecisionKey(campaign.id)])));
+      ["POST", "DELETE", "POST", "DELETE"].map((method) => [method, botAnswerKey(campaign.id, "insight:shown")])));
   });
 
   it("finds and takes back an answer that was given to the busy days of its source", async () => {
@@ -554,14 +554,14 @@ describe("an answer given while the page is open", () => {
   const source = (to: string) => report({ crowds: [{ from: "2026-07-02", to, visits: 600, source: "news.example.net", unread: true }] });
   const [before, after] = [source("2026-07-03"), source(END)];
   const { id, name } = before.groups.find((group) => group.kind === "campaign")!;
-  const stored = (at: string, shown: number[], to: string) => ({
-    kind: "finding" as const, key: botDecisionKey(id), status: "marked" as const, decidedAt: at, updatedAt: at,
-    note: botMarkNote({ from: "2026-07-02", to, busiest: 600, engaged: 0, version: null, spread: null, shown }),
+  const stored = (at: string, shown: readonly number[], to: string, on = "insight:shown") => ({
+    kind: "finding" as const, key: botAnswerKey(id, on), status: "marked" as const, decidedAt: at, updatedAt: at,
+    note: botMarkNote({ from: "2026-07-02", to, busiest: 600, engaged: 0, version: null, spread: null, shown: [...shown] }),
   });
-  const first = stored("2026-07-05T14:00:00.000Z", [600, 600], "2026-07-03");
+  const SAW = ["2026-07-05T14:00:00.000Z", [600, 600], "2026-07-03"] as const;
 
   it("covers what the person saw also when a newer report comes with the saved answer", async () => {
-    const { reading } = open(detail(before), { next: detail(after, { decisions: [first] }) });
+    const { reading } = open(detail(before), { next: detail(after, { decisions: [stored(...SAW)] }) });
     const bots = count(figure("bots"));
     press(`This is a bot: ${name}`);
     await waitFor(() => expect(reading).toHaveBeenCalled());
@@ -570,8 +570,9 @@ describe("an answer given while the page is open", () => {
   });
 
   it("holds for all visits until the store has the new answer, and not for the one before it", async () => {
+    const first = stored(...SAW, "insight:before");
     const newer = stored("2026-07-05T15:00:00.000Z", [600, 600, 600], END);
-    const { reading } = open(detail(after, { decisions: [first] }), { next: detail(after, { decisions: [newer] }) });
+    const { reading } = open(detail(after, { decisions: [first] }), { next: detail(after, { decisions: [newer, first] }) });
     const bots = count(figure("bots"));
     press(`This is a bot: ${name}`);
     expect(count(figure("bots")) - bots).toBe(600);
@@ -580,6 +581,39 @@ describe("an answer given while the page is open", () => {
     await frame();
     expect(count(figure("bots")) - bots).toBe(600);
     expect(document.querySelector("[data-bot-answer-outdated]")).toBeNull();
+  });
+});
+
+describe("an answer about small sources that is given again", () => {
+  const two = report({ crowds: ["news.example.net", "partner.example.net"].map((source) => ({ from: "2026-07-02", to: END, visits: 600, source, unread: true })) });
+  const [grown, shared] = ["news", "partner"].map((name) => two.groups.find(({ id }) => id === `campaign:${name}.example.net`)!);
+  const [news, partner] = [grown!.kinds![0]!.code, shared!.kinds![0]!.code];
+  // The first had left the row with the others when a third one came into it on July 4.
+  Object.assign(shared!, { id: "campaign-of-channel:referral", name: "Visits from small sites",
+    kinds: [{ code: partner, visits: writeBotSeries([600, 600, 0]) }, { code: "third", visits: writeBotSeries([0, 0, 600]) }] });
+  const days = [600, 600];
+  const first = (status: "marked" | "dismissed") => ({
+    kind: "finding" as const, key: botAnswerKey(shared!.id, "insight:before"), status, decidedAt: "2026-07-03T10:00:00.000Z", updatedAt: "2026-07-03T10:00:00.000Z",
+    note: botMarkNote({ from: "2026-07-02", to: "2026-07-03", busiest: 1200, engaged: 0, version: null, spread: null, shown: [1200, 1200], kinds: [news, partner].map((code) => ({ code, shown: days })) }),
+  });
+
+  it.each([["dismissed", "These are real people", "people"], ["marked", "This is a bot", "bots"]] as const)("keeps what the earlier one (%s) says about a source with a row of its own, and Undo brings that one back", async (status, ask, part) => {
+    open(detail(two));
+    const before = count(figure(part));
+    cleanup();
+    const { writes } = open(detail(two, { decisions: [first(status)] }));
+    const decided = () => count(figure(part)) - before;
+    const isOutdated = () => within(row(shared!.name)).queryByText(/It does not cover 600 visits, the first on Jul 4/) !== null;
+    expect([decided(), isOutdated()]).toEqual([2400, true]);
+    press(`${ask}: ${shared!.name}`);
+    expect([decided(), isOutdated()]).toEqual([3000, false]);
+    press(`Undo the answer about ${shared!.name}`);
+    expect([decided(), isOutdated()]).toEqual([2400, true]);
+    const key = botAnswerKey(shared!.id, "insight:shown");
+    await waitFor(() => expect(writes()).toMatchObject([{ method: "POST", body: { key, status } }, { method: "DELETE", body: { key } }]));
+    press(`Undo the answer about ${shared!.name}`);
+    expect([decided(), isOutdated()]).toEqual([0, false]);
+    await waitFor(() => expect(writes().at(-1)).toMatchObject({ method: "DELETE", body: { key: first(status).key } }));
   });
 });
 
@@ -609,7 +643,7 @@ describe("a busy time", () => {
     press(`Undo the answer about ${crowd.title}`);
     // The new answer is kept for the row as it is called now, and the other one stays.
     expect(count(figure("bots")) - before).toBe(crowd.visits - monday!.extra);
-    const own = botDecisionKey(crowd.id);
+    const own = botAnswerKey(crowd.id, "insight:shown");
     await waitFor(() => expect(writes()).toMatchObject([{ method: "POST", body: { key: own } }, { method: "DELETE", body: { key: own } }]));
     press(`Undo the answer about ${crowd.title}`);
     expect(count(figure("bots"))).toBe(before);
@@ -763,7 +797,7 @@ describe("an answer about visits that are in another row now", () => {
     press(`Undo the earlier answer about ${fresh.name}`);
     expect(earlier(fresh.name)).toBeNull();
     await waitFor(() => expect(writes().map(({ method, body }) => `${method} ${(body as { key: string }).key}`).sort()).toEqual(
-      [`POST ${botDecisionKey(fresh.id)}`, ...[fresh, old, older].map(({ id }) => `DELETE ${botDecisionKey(id)}`)].sort()));
+      [...["POST", "DELETE"].map((method) => `${method} ${botAnswerKey(fresh.id, "insight:shown")}`), ...[old, older].map(({ id }) => `DELETE ${botDecisionKey(id)}`)].sort()));
   });
 
   it("offers both answers again where an earlier one about a part of a busy time says the other thing", () => {
@@ -790,9 +824,22 @@ describe("an answer about visits that are in another row now", () => {
     const note = botMarkNote({ from: crowd.from, to: crowd.to, busiest: 1, engaged: null, version: null, spread: null, shown: [last!.extra], kinds: [], rest: [last!.extra], unnamed: crowd.visits });
     open(detail(site, { decisions: [{ kind: "finding", key, status: "marked", decidedAt: at, updatedAt: at, note } as never] }));
     expect(row(crowd.title)).toHaveTextContent(`It does not cover ${left.toLocaleString("en-US")} visits, the first on Jun 15: a saved answer has no room for so many days.`);
-    expect(row(crowd.title)).toHaveTextContent(`If ${crowd.visits.toLocaleString("en-US")} of these visits come into another row later, it does not cover them there: not every device, source and page of this row is saved with it.`);
+    expect(row(crowd.title)).toHaveTextContent(`If ${crowd.visits.toLocaleString("en-US")} of these visits come into another row later, it does not cover them there: the saved answer does not have a number for every kind of device, source and page in this row.`);
     expect(row(crowd.title)).not.toHaveTextContent("A new answer covers them too");
     expect(within(row(crowd.title)).getAllByRole("button").map((button) => button.textContent)).toEqual(["", "Undo"]);
+  });
+
+  it("lets a person take back an answer whose saved days the row does not have any more", async () => {
+    const at = "2026-07-04T10:00:00.000Z";
+    const key = botAnswerKey(crowd.id, "insight:before");
+    // The day after the last one of the row is the only one that had room.
+    const to = new Date(Date.parse(crowd.to) + 86_400_000).toISOString().slice(0, 10);
+    const note = botMarkNote({ from: crowd.from, to, busiest: 600, engaged: null, version: null, spread: null, shown: [600], kinds: crowd.kinds!.map(({ code }) => ({ code, shown: [600] })) });
+    const { writes } = open(detail(site, { decisions: [{ kind: "finding", key, status: "marked", decidedAt: at, updatedAt: at, note } as never] }));
+    expect(row(crowd.title)).toHaveTextContent("It does not cover");
+    press(`Undo the answer about ${crowd.title}`);
+    expect(row(crowd.title)).not.toHaveTextContent("It does not cover");
+    await waitFor(() => expect(writes()).toMatchObject([{ method: "DELETE", body: { key } }]));
   });
 });
 

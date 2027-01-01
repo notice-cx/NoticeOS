@@ -1,5 +1,5 @@
 import { env } from 'cloudflare:test';
-import { botMarkNote } from '@noticeos/contract/bot-corrections';
+import { botAnswerKey, botMarkNote } from '@noticeos/contract/bot-corrections';
 import { botAnswer, type BotGroup, type BotReport } from '@noticeos/contract/bot-detector';
 import { botDecisionNote, settleBotBurstAlerts } from '@noticeos/postgres/bot-burst-alerts';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -224,8 +224,8 @@ describe('a person says what the bot is', () => {
     await sayAbout(12, 'dismissed', morningAfter(12) + 1_000);
     await publish(12, found);
     const stored = await pgFirst<{ id: string }>(`SELECT snapshot_id AS id FROM noticeos.asset_insight_snapshots WHERE asset_id = $1`, [ASSET]);
-    const answer = (first: number) => env.STORE.write((tx) => botDecisionNote(tx, ASSET, `bot-detector:${PAGE}${date(first)}`, 'people', stored!.id));
-    expect(await answer(10)).toMatchObject({ note: expect.stringContaining(`"from":"${date(10)}","to":"${date(12)}"`) });
+    const answer = (first: number) => env.STORE.write((tx) => botDecisionNote(tx, ASSET, botAnswerKey(PAGE + date(first), stored!.id), 'people', stored!.id));
+    expect(await answer(10)).toMatchObject({ note: expect.stringContaining(`"from":"${date(10)}","to":"${date(12)}"`), replaced: [] });
     expect(await answer(12)).toEqual({ refused: 'unknown' });
   });
 

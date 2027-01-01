@@ -251,6 +251,14 @@ test('"real people" closes the alert for good, and taking it back opens the same
   // Also when the report does not have the row any more.
   box.read({ ...morning(LAST, site), groups: [] }, LAST, [people(SQUARE_BOT)]);
   assert.match(words(box.alerts[0]).headline, /^Real people/);
+  // Of two answers about such a row, given on two reports, the newest one counts.
+  const given = (verdict, step) => ({ id: `@${step}:${SQUARE_BOT}`, verdict, mark: null, at: `2026-10-0${step}T10:00:00.000Z` });
+  for (const [first, second, isPeople] of [['people', 'bot', false], ['bot', 'people', true]]) {
+    for (const both of [[given(first, 1), given(second, 2)], [given(second, 2), given(first, 1)]]) {
+      box.read({ ...morning(LAST, site), groups: [] }, LAST, both);
+      assert.equal(box.alerts[0].facts.people, isPeople, `${first}, ${second}`);
+    }
+  }
 
   assert.equal(box.read(morning(LAST, site), LAST).length, 1);
   assert.deepEqual([box.events.at(-1), box.alerts.length], [`reopen ${LAST}`, 1]);
@@ -341,6 +349,27 @@ test('the alert is only about the other systems when Notice joins one that a per
   assert.match(words(late.alerts[0]).headline, /^Real people/);
 });
 
+test('the alert and the finding about direct visits keep the part of a row of real people that a newer answer calls a bot', () => {
+  const now = morning(13, { devices: [12, 13].flatMap((index) => phoneView(index, ['Windows', 'iOS', 'Android'])) });
+  const then = morning(13, { devices: [12, 13].flatMap((index) => phoneView(index, ['Windows'])) });
+  const answer = (found, verdict, index) => ({ id: found.groups[0].id, verdict, mark: botMark(found, found.groups[0].id, verdict), at: `${day(index)}T08:00:00Z` });
+  const [row] = now.groups;
+  assert.ok(now.groups.length === 1 && then.groups[0].id !== row.id);
+  const both = [answer(now, 'people', 14), answer(then, 'bot', 15)];
+  const box = inbox();
+  box.read(now, 13);
+  assert.equal(box.alerts[0].facts.bots, 1080);
+  box.read(now, 13, both);
+  assert.deepEqual([box.events, box.alerts[0].facts.bots, box.alerts[0].facts.people], [['raise 13'], 360, false]);
+  assert.match(words(box.alerts[0]).headline, /^A bot made/);
+  const corrected = applyBotCorrections(now, both);
+  assert.deepEqual([corrected.groups[0].verdict, summarizeBotReport(corrected, day(12), day(13)).bots], ['people', 360]);
+  // All visits of this report were Direct.
+  assert.deepEqual([directVisitReading(corrected).bots, directVisitReading(corrected).botDays], [360, [day(12), day(13)]]);
+  box.read(now, 13, both.slice(0, 1));
+  assert.deepEqual([box.events.at(-1), box.alerts[0].facts.people], ['close 13', true]);
+});
+
 test('an alert names only the rest of a burst as a bot when a person knows some of its visits', () => {
   // Google counts the other two systems of this day one morning later.
   const then = morning(12, { devices: phoneView(12, ['Windows']) });
@@ -368,6 +397,12 @@ test('an alert closes when its visits can be readers whom a person confirmed, an
   const now = morning(16, site);
   box.read({ ...now, groups: [] }, 16, [answer]);
   assert.deepEqual(words(box.alerts[0]), said);
+  // The same when the row of the answer has lost the names of its devices.
+  const [row] = now.groups;
+  const own = inbox();
+  own.read(now, 16);
+  own.read({ ...now, groups: [{ ...row, kinds: [] }] }, 16, [{ ...people(row.id), mark: botMark(now, row.id) }]);
+  assert.match(words(own.alerts[0]).headline, /^Visits that can be real people/);
   // Without the answer it is a bot again, and the alert comes back.
   box.read(now, 16, []);
   assert.equal(box.events.at(-1), 'reopen 16');
@@ -378,7 +413,6 @@ test('an alert closes when its visits can be readers whom a person confirmed, an
   assert.match(words(old.alerts[0]).headline, /^A bot made/);
   assert.match(words(old.alerts[0]).hint, /^A person had called visits of these days real people\. That answer is no longer in use\.$/);
   // A later answer about the device is the one that counts.
-  const row = now.groups.find((group) => group.verdict === 'bot');
   box.read(now, 16, [{ ...answer, at: `${day(14)}T08:00:00Z` }, { id: row.id, verdict: 'bot', mark: botMark(now, row.id, 'bot'), at: `${day(17)}T08:00:00Z` }]);
   assert.match(words(box.alerts[0]).headline, /^A bot made/);
 });

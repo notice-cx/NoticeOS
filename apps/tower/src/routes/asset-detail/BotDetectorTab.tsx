@@ -1,7 +1,7 @@
 import { CircleCheck, CircleHelp, Clock, RotateCcw } from "lucide-react";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { applyBotCorrections, summarizeBotReport, type BotCrowd, type BotGroup, type BotVerdict } from "@noticeos/contract/bot-detector";
-import { botCorrections, botDecisionKey } from "@noticeos/contract/bot-corrections";
+import { botAnswerKey, botCorrections, botDecisionKey } from "@noticeos/contract/bot-corrections";
 import type { AssetDetailFor } from "@shared/asset-detail-views";
 import { answerRange, botAnswer, botPageDays, botsApart, isAway, partsSince, type BotReading } from "@shared/bot-detector";
 import { shiftLabel } from "@shared/surface";
@@ -32,8 +32,6 @@ const sum = (values: readonly number[]): number => values.reduce((total, value) 
 type Listed = BotCrowd | (BotGroup & { visitsInRange: number });
 const visitsOf = (item: Listed): number => ("visitsInRange" in item ? item.visitsInRange : item.visits);
 const nameOf = (item: Listed): string => ("title" in item ? item.title : item.name);
-/** The id under which the person's answer about it is stored. */
-const answerId = (item: Listed): string => ("answeredAs" in item && item.answeredAs) || item.id;
 const bySize = (a: Listed, b: Listed): number => visitsOf(b) - visitsOf(a);
 /** What the detection says about who stayed, for a group that is larger than all
  * known visitors together. */
@@ -117,7 +115,8 @@ function Reading({ data, reading: { id, report: saved, analyzedAt } }: { data: A
 
   const window = botPageDays(report);
   const answering = (item: Listed): Answering => {
-    const key = botDecisionKey(answerId(item));
+    // The newest answer about it. Without one, nothing is stored under the key.
+    const key = botDecisionKey(item.answeredAs ?? "");
     const given = decisions.decisionOf(key);
     const before = (item.earlierAnswers ?? []).map((one) => ({ ...one, key: botDecisionKey(one.id) }));
     const savedOn = (about: string) => {
@@ -130,14 +129,13 @@ function Reading({ data, reading: { id, report: saved, analyzedAt } }: { data: A
       earlier: before.map(({ key: about, ...one }) => ({ ...one, on: savedOn(about) })),
       answer: canEdit ? (next) => {
         setPlaced((before) => ({ [item.id]: item.verdict, ...before }));
-        if (next === null && given === null) {
-          for (const { key: about } of before) void decisions.decide(about, null);
+        if (next === null) {
+          for (const about of given ? [key] : before.map((one) => one.key)) void decisions.decide(about, null);
           return;
         }
-        // A new answer belongs to the visits as they are named now.
-        void decisions.decide(next === null ? key : botDecisionKey(item.id), next).then((kept) => {
+        void decisions.decide(botAnswerKey(item.id, id), next).then((kept) => {
           // A row without the answer stands where its verdict belongs.
-          if (!kept && next !== null) setPlaced(({ [item.id]: _, ...others }) => others);
+          if (!kept) setPlaced(({ [item.id]: _, ...others }) => others);
         });
       } : undefined,
     };

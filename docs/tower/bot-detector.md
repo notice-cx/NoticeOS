@@ -146,9 +146,11 @@ For visits that come on later days the two answers differ, so that real people a
 
 The other rows are ordinary computers and phones, also those with an old or a hidden browser version, visits from one source, visits to many rarely visited pages, and a busy time. Real people can look just like the bot there, on the same day or a few days later. So when such a bot goes on, its row asks you again.
 
-Visits that your answer does not cover count as unclear. Only those of a busy time stay where they were. The row says how many there are and when the first of them came, and a new answer covers them too. After **This is a bot** on one of these other rows, fewer than 20 such visits are not mentioned.
+Visits that your answer does not cover count as unclear. Only those of a busy time stay where they were. The row says how many there are and when the first of them came, and a new answer covers them too. Only when [a saved answer has no room](#what-is-saved-with-an-answer) for so many days, a new answer would not cover more, so the row offers just **Undo**. After **This is a bot** on one of these other rows, fewer than 20 such visits are not mentioned.
 
-When you answer about a day that Google Analytics is still counting, more visits can be added to that day later. After **This is a bot** on one of these other rows, your answer does not cover them, so the row can ask you again. After **These are real people**, and after **This is a bot** on a device that people do not use, they count as you said, and the row does not ask again. So look at the row once more when the day is finished, and press **Undo** if its visits look different by then.
+When you answer about the same row again, the new answer decides the visits that the row has now. Your earlier answer still decides the visits that have moved to another row since. **Undo** takes back the new answer, and the earlier one holds again for this row too.
+
+When you answer about a day that Google Analytics is still counting, more visits can be added to that day later. After **This is a bot** on one of these other rows, your answer does not cover them, so the row can ask you again. After **These are real people**, and after **This is a bot** on a device that people do not use, they count as you said while they are in the same row, and the row does not ask again. So look at the row once more when the day is finished, and press **Undo** if its visits look different by then.
 
 Two kinds of row have no device by which Notice could tell later visits apart. **These are real people** about visits to many rarely visited pages goes on only from one day to the next. About a busy time, it holds as long as that busy time lasts.
 
@@ -175,7 +177,7 @@ An answer never decides the visits of a row that you saw beside the first one on
 
 Notice saves the days, how many visits each had, and short codes for the kinds of device, the sources and the pages. It saves no names. It leaves out the code of every kind of device, source or page that had fewer than five visits, because one person can make as many. Your answer covers those visits only while they are in the same row.
 
-A saved answer has room for 2,000 characters. When a row needs more, the answer covers less, and never more. First Notice leaves out the codes of the smallest kinds, sources or pages. The row then says for how many visits your answer holds only in this row. When that is not enough, your answer does not cover the oldest days, and the row says so too.
+A saved answer has room for 2,000 characters. When a row needs more, the answer covers less, and never more. First Notice leaves out how many visits each of the smallest kinds of device, sources or pages had. The row then says for how many visits your answer holds only in this row. When that is not enough, your answer does not cover the oldest days, and the row says so too.
 
 ### Read your visits without bots
 

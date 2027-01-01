@@ -1,5 +1,5 @@
 // Where a person's word about a group or a crowd is kept: as the decision on a
-// finding with this key. No other module is loaded, so a page can tell such a
+// finding with such a key. No other module is loaded, so a page can tell such a
 // decision apart without the arithmetic of `bot-detector.mts`.
 
 import type { BotCorrection, BotMark } from './bot-detector.mts';
@@ -10,8 +10,19 @@ export const botDecisionKey = (id: string): string => `${PREFIX}${id}`;
 
 export const isBotDecisionKey = (key: string): boolean => key.startsWith(PREFIX);
 
-/** The group or crowd a decision is about. */
+/** What follows the prefix: the id of an answer, or of the group that a task is about. */
 export const botDecisionId = (key: string): string => key.slice(PREFIX.length);
+
+/**
+ * The key of an answer about a group or a crowd, given on the report with the id
+ * `report`. The next report can have some of the visits in another row. So an answer
+ * about the same row on that report is kept beside this one and does not replace it:
+ * it says nothing about the visits that are not in the row any more.
+ */
+export const botAnswerKey = (row: string, report: string): string => botDecisionKey(`@${botCode(report)}:${row}`);
+
+/** The group or crowd that an answer is about, by the id of the answer. */
+export const botAnsweredRow = (id: string): string => id.replace(/^@[0-9a-z]+:/, '');
 
 /**
  * Why an answer was not stored, when the page showed something else than the
@@ -104,8 +115,9 @@ function writeMark({ shown, rest, kinds, beside, near, ...looks }: BotMark): str
 /**
  * As much of a mark as the store can keep. What does not fit makes the answer cover
  * less, and never more. First it forgets the rows around it, so a visit that it loses
- * can be in any of them. Then the smallest kinds lose their code: their visits are
- * decided in this row, and in no other one. Last go the oldest days.
+ * can be in any of them. Then the smallest kinds lose their numbers. They share what
+ * the others leave of the row, so the answer does not follow them into another one.
+ * Last go the oldest days.
  */
 export function fitBotMark(whole: BotMark): BotMark {
   const mark = { ...whole };
@@ -113,14 +125,13 @@ export function fitBotMark(whole: BotMark): BotMark {
   if (isLong()) delete mark.near;
   while (isLong()) {
     const { kinds = [], beside, shown = [], rest } = mark;
-    const smallest = kinds[kinds.length - 1];
-    if (smallest?.shown || (smallest && shown.length === 0)) {
-      const visits = smallest.shown ?? [];
-      mark.kinds = kinds.slice(0, -1);
-      mark.rest = visits.map((count, day) => count + (rest?.[day] ?? 0));
-      mark.unnamed = (mark.unnamed ?? 0) + visits.reduce((total, count) => total + count, 0);
-      if (beside) mark.beside = beside.filter(({ kind }) => kind !== smallest.code);
-      if (mark.beside?.length === 0) delete mark.beside;
+    const numbered = kinds.filter((kind) => kind.shown);
+    if (numbered.length > 0) {
+      const counted = new Set(numbered.slice(0, -1).map(({ code }) => code));
+      mark.kinds = kinds.map((kind) => (counted.has(kind.code) ? kind : { code: kind.code }));
+      // The number of a single one is still known.
+      if (counted.size < kinds.length - 1) mark.beside = beside?.filter(({ kind }) => counted.has(kind));
+      if (!mark.beside?.length) delete mark.beside;
     } else if (shown.length > 0) {
       // Every list ends on the last day.
       mark.shown = shown.slice(1);

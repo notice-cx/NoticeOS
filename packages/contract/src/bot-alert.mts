@@ -7,7 +7,8 @@
 // later the numbers have already been read. It names those days, and it closes
 // when the finished numbers no longer support it.
 
-import { GONE_DAYS, botBursts, certain, formatCount, isLarge, isLikelyBot, listed, type BotBurst } from './bot-bursts.mts';
+import { GONE_DAYS, botBursts, botsIn, certain, formatCount, isLarge, isLikelyBot, listed, type BotBurst } from './bot-bursts.mts';
+import { botAnsweredRow } from './bot-corrections.mts';
 import { applyBotCorrections, BOT_MIN_VISITS_FOR_SHARE, type BotCertainty, type BotCorrection, type BotReport } from './bot-detector.mts';
 
 export const BOT_BURST_RULE_ID = 'bot-burst';
@@ -105,20 +106,23 @@ export function planBotAlerts<Id>(
   if (!report.window) return [];
   const corrected = applyBotCorrections(report, corrections);
   // An answer can be about another row than the one it was given for. Only for a row
-  // that the report does not have any more, its own answer counts.
+  // that the report does not have any more, its own newest answer counts.
   const shown = new Set(report.groups.map((group) => group.id));
-  const people = new Set([
-    ...corrections.filter((correction) => correction.verdict === 'people' && !shown.has(correction.id)).map((correction) => correction.id),
+  const own = new Map([...corrections].sort((a, b) => (a.at ?? '').localeCompare(b.at ?? '')).map(({ id, verdict }) => [botAnsweredRow(id), verdict]));
+  const cleared = new Set([
+    ...[...own].filter(([id, verdict]) => verdict === 'people' && !shown.has(id)).map(([id]) => id),
     ...corrected.groups.filter((group) => group.corrected && group.verdict === 'people').map((group) => group.id),
   ]);
-  const alike = new Set([...people, ...corrected.groups.filter((group) => group.earlierAnswers?.some(({ verdict }) => verdict === 'people')).map((group) => group.id)]);
+  // A newer answer can call some of their visits a bot.
+  const bots = (id: string, { from, to }: BotAlertFacts) => corrected.groups.some((group) => group.id === id && group.days.some((day) => day.date >= from && day.date <= to && botsIn(group, day) > 0));
+  const alike = new Set([...cleared, ...corrected.groups.filter((group) => group.earlierAnswers?.some(({ verdict }) => verdict === 'people')).map((group) => group.id)]);
   // Notice's own verdict decides who can raise an alert: a person who has just
   // called a group a bot need not be told that it is one.
-  const own = new Set(report.groups.filter(isLikelyBot).map((group) => group.id));
+  const found = new Set(report.groups.filter(isLikelyBot).map((group) => group.id));
   const open = stored.filter((alert) => alert.open);
   const bursts = botBursts(
     corrected,
-    (group) => group.verdict === 'bot' && own.has(group.id),
+    (group) => found.has(group.id) && group.days.some((day) => botsIn(group, day) > 0),
     (groups, date) => open.some(({ facts }) => sharesBot(facts, groups.map((group) => group.id)) && isNear(facts, { from: date, to: date })),
   );
   const changes: BotAlertChange<Id>[] = [];
@@ -126,7 +130,7 @@ export function planBotAlerts<Id>(
   const isCurrent = (burst: BotBurst) => !burst.over && burst.to >= dayAfter(today, -GONE_DAYS);
 
   for (const { id, open: isOpen, facts } of stored) {
-    const said = facts.groups.every((group) => people.has(group.id));
+    const said = facts.groups.every((group) => cleared.has(group.id) && !bots(group.id, facts));
     const burst = said ? undefined : bursts.find((entry) => isSame(facts, entry));
     // What is left of a burst is a bot's. An alert whose days or devices have left
     // the report keeps what it said.

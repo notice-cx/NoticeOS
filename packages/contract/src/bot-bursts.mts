@@ -76,12 +76,16 @@ export const isLikelyBot = (group: BotGroup): boolean => group.verdict === 'bot'
 /** The visits of a group's day that share its verdict. */
 export const certain = ({ visits, unclear, notChecked = 0, people = 0, bots = 0 }: BotGroup['days'][number]): number => visits - unclear - notChecked - people - bots;
 
+/** How many of them are a bot's. In a row that a person called people, a newer answer
+ * can call a part a bot. */
+export const botsIn = (group: BotGroup, day: BotGroup['days'][number]): number => (group.verdict === 'bot' ? certain(day) : day.bots ?? 0);
+
 /** Groups that are followed together, and the days that can show them. */
 interface Track { groups: BotGroup[]; days: BotDay[]; on: Map<string, number> }
 
 function track(groups: BotGroup[], days: BotDay[]): Track {
   const on = new Map<string, number>();
-  for (const day of groups.flatMap((group) => group.days)) on.set(day.date, (on.get(day.date) ?? 0) + certain(day));
+  for (const group of groups) for (const day of group.days) on.set(day.date, (on.get(day.date) ?? 0) + botsIn(group, day));
   // A day that GA4 cut had more visits than it states, so it cannot say how
   // much of it was bots.
   return { groups, days: days.filter((day) => !day.truncated), on };
@@ -171,7 +175,7 @@ export function botBursts(
 
 function visitsOn(group: BotGroup, days: readonly BotDay[]): number {
   const dates = new Set(days.map((day) => day.date));
-  return sum(group.days.filter((day) => dates.has(day.date)).map(certain));
+  return sum(group.days.filter((day) => dates.has(day.date)).map((day) => botsIn(group, day)));
 }
 
 // ---------------------------------------------------------------------------

@@ -14,7 +14,7 @@ export interface Answering {
   given: FindingDecision | null;
   /** The day it was saved, once the store has it. */
   on: string | null;
-  /** Answers about some of these visits, given for another row. */
+  /** Other answers about some of these visits, most of them given for another row. */
   earlier?: readonly { verdict: "bot" | "people"; visits: number; unsure?: number; on: string | null }[];
   /** With null it takes back `given`, or without one those of `earlier`. Absent for somebody who may read this product and not change it. */
   answer?: (next: FindingDecision | null) => void;
@@ -90,7 +90,7 @@ export function Reply({ name, answering, settled, outdated, onlyHere, leftAs = "
   });
   const undo = <Button type="button" variant="outline" size="sm" aria-label={`Undo the ${given ? "" : "earlier "}answer about ${name}`} aria-describedby={given ? said : before} onClick={press(null)}><Undo2 aria-hidden />Undo</Button>;
   const told = earlier.length > 0 ? <Earlier id={before} earlier={earlier} asks={given === null && answer !== undefined} whole={whole} /> : null;
-  const isHere = onlyHere ? ` If ${formatInt(onlyHere)} of these visits come into another row later, it does not cover them there: not every device, source and page of this row is saved with it.` : "";
+  const isHere = onlyHere ? ` If ${formatInt(onlyHere)} of these visits come into another row later, it does not cover them there: the saved answer does not have a number for every kind of device, source and page in this row.` : "";
   const marked = given ? <><strong className="font-semibold text-foreground">{ANSWER[given].said}</strong>{on ? ` on ${formatSeriesDate(on)}` : ""}.</> : null;
   if (given && settled && !outdated) {
     return (
@@ -116,7 +116,7 @@ export function Reply({ name, answering, settled, outdated, onlyHere, leftAs = "
       {left}
       {told}
       {question ? <span className="text-sm text-foreground">{question}</span> : null}
-      <span className="flex flex-wrap gap-2">{outdated?.tooLong ? null : buttons}{given ? settled && undo : told && undo}</span>
+      <span className="flex flex-wrap gap-2">{outdated?.tooLong ? null : buttons}{given || told ? undo : null}</span>
       {elsewhere ? (
         <span id={also} className="text-xs text-muted-foreground" data-bot-answer-also="">
           An answer also counts for {countVisits(elsewhere.visits)} on {elsewhere.from === elsewhere.to ? "" : "other days, "}{dayRange(elsewhere.from, elsewhere.to)}.
