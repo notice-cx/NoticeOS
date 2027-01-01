@@ -1151,6 +1151,23 @@ test('days still being counted, or cut, cannot prove that a bot is gone', () => 
   }
 });
 
+test('days on which the device report lacks many visits cannot show that a bot is gone', () => {
+  const since = (missing, last = 20) => report({
+    days: range(0, last), devices: [squareBot(13, 1000)], sources: missing.map((index) => source(index, '/lessons/plants', 10_000, SCHOOL)),
+  });
+  const gone = since([]).groups[0];
+  assert.equal(gone.status.state, 'gone');
+  const found = since(range(14, 20));
+  assert.ok(range(14, 20).every((index) => on(found, index).truncated));
+  assert.deepEqual([found.groups[0].id, found.groups[0].verdict, found.groups[0].visits], [gone.id, gone.verdict, gone.visits]);
+  assert.equal(found.groups[0].status.state, 'quiet');
+  // Nobody counts these days any more.
+  assert.match(found.groups[0].status.text, /^Last seen on Sep 14\. Visits are missing from the reports of the days since/);
+  // Whole days count, also between the others: five of them are enough.
+  assert.equal(since([14, 16, 18]).groups[0].status.state, 'quiet');
+  assert.equal(since([14, 16]).groups[0].status.state, 'gone');
+});
+
 test('the status and the check after a fix call a bot gone on the same day', () => {
   for (const came of [range(8, 14), [2, 5, 8, 11, 14], [0, 6, 7, 14]]) {
     const states = range(15, LAST).map((last) => {

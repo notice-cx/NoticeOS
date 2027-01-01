@@ -1461,18 +1461,21 @@ function groupDays(rows: Some<DeviceRow>, allBots: boolean, landed: Landed | nul
 const lastOf = <T,>(items: Some<T>): T => items[items.length - 1] ?? items[0];
 
 /** The days a report has, by what they can show. `end` is the newest day of all
- * reports together. */
-interface SeenDays { all: string[]; counted: string[]; end: string }
-const seenDays = (marks: Map<string, DayMarks>, end: string): SeenDays => ({
-  end, all: [...marks.keys()].sort(),
-  counted: [...marks].filter(([, mark]) => !mark.provisional && !mark.truncated).map(([date]) => date).sort(),
-});
+ * reports together. On a day that is not `whole`, visits are missing, and the
+ * group can be among them. */
+interface SeenDays { all: string[]; whole: Set<string>; counted: string[]; end: string }
+const seenDays = (marks: Map<string, DayMarks>, end: string, missingOn: Map<string, number> = new Map()): SeenDays => {
+  const all = [...marks.keys()].sort();
+  const whole = new Set(all.filter((date) => !marks.get(date)?.truncated && !missingOn.has(date)));
+  return { end, all, whole, counted: all.filter((date) => whole.has(date) && !marks.get(date)?.provisional) };
+};
 
 /** Why a group that is no longer seen may still be there. */
 type Doubt = 'small' | 'goes-on' | null;
 
 /** Whether a group is still coming, judged by its own rhythm. A day that GA4 is
- * still counting, or that it cut, cannot show that somebody stayed away. */
+ * still counting, or that has no list of all its visits, cannot show that somebody
+ * stayed away. */
 function groupStatus(days: Some<{ date: string }>, seen: SeenDays, doubt: Doubt): { state: BotGroupState; text: string } {
   const last = lastOf(days).date;
   const quiet = seen.counted.filter((date) => date > last).length;
@@ -1482,7 +1485,10 @@ function groupStatus(days: Some<{ date: string }>, seen: SeenDays, doubt: Doubt)
     return last === seen.end ? { state: 'active', text: 'Seen on the newest day.' }
       : { state: 'unknown', text: `${lastSeen}, the newest day in the device report. Notice cannot see whether it still comes.` };
   }
-  if (quiet === 0) return { state: 'quiet', text: `${lastSeen}. Google Analytics is still counting the days since.` };
+  if (quiet === 0) {
+    return { state: 'quiet', text: seen.all.every((date) => date <= last || seen.whole.has(date)) ? `${lastSeen}. Google Analytics is still counting the days since.`
+      : `${lastSeen}. Visits are missing from the reports of the days since, so Notice cannot see whether it still comes.` };
+  }
   if (doubt === 'goes-on') {
     return { state: 'unknown', text: `${lastSeen}. Since then about as many other visits came with the same browser and screen, so it may go on with another version.` };
   }
@@ -2410,9 +2416,9 @@ export function detectBots(families: BotFamilies): BotReport {
   }
 
   assertDays(start, end);
-  const deviceDays = seenDays(deviceMarks, end);
   const missingOn = missingVisits(deviceMarks, pageMarks);
-  const isWhole = (date: string) => !deviceMarks.get(date)?.truncated && !missingOn.has(date);
+  const deviceDays = seenDays(deviceMarks, end, missingOn);
+  const isWhole = (date: string) => !deviceMarks.has(date) || deviceDays.whole.has(date);
   const pages = new VisitorPages();
   const devices = readDevices(deviceRows);
   const landings = readLandings(landingRows, pages);

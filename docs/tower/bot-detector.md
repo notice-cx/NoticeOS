@@ -32,7 +32,7 @@ When the bot is not on the newest day and others are, the line adds **Another bo
 
 The numbers at the top are all about the days above the answer. A bot that began earlier made more visits than they show. The sentence then says when it first came, and the opened row has all its visits.
 
-Google Analytics needs a few days to finish counting. The page names the days that can still change, and the days that are missing or incomplete. An incomplete day is part of no percentage.
+Google Analytics needs a few days to finish counting. The page names the days that can still change, and the days that are missing or incomplete. An incomplete day is part of no percentage, and it cannot show that a bot stopped.
 
 ### The four numbers
 
