@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { applyBotCorrections, summarizeBotReport } from '../packages/contract/src/bot-detector.mts';
 import { botAlertWords, planBotAlerts } from '../packages/contract/src/bot-alert.mts';
 import { VisitorPages, cleanBrowser, cleanLanguage, cleanSource, cleanSystem, cleanVersion, nameId } from './visitor-text.mts';
-import { LAST, SEARCH, day, device, everyDay, landing, range, report, source, squareBot, together, unread, walker } from './test-fixtures/bot-visits.mjs';
+import { busyPage, LAST, SEARCH, day, device, everyDay, landing, range, report, source, squareBot, together, unread, walker } from './test-fixtures/bot-visits.mjs';
 
 const show = (raw) => {
   const pages = new VisitorPages();
@@ -97,8 +97,8 @@ test('nothing a visitor wrote reaches the report, a correction or an alert uncle
     walker([20], 400),
     { devices: [device(21, 300, { ...hostile, screenResolution: '900x900', ...unread(300) }), squareBot(22, 300, { languageCode: 'ada@example.com' })],
       landings: pages.map((page) => landing(22, page, 30, { screenResolution: '1366x1366', ...unread(30) })),
-      sources: [...pages.flatMap((page, index) => [source(5 + index, page, 900, { engagedSessions: 0 }), source(5 + index, page, 300, { ...SEARCH, sessionSourceMedium: 'ada@example.com / referral' })]),
-        ...range(1, 600).map((page) => source(24, `/user/ada@example.com/${page}`, 1))] },
+      sources: range(1, 600).map((page) => source(24, `/user/ada@example.com/${page}`, 1)) },
+    ...pages.flatMap((page, index) => [busyPage(5 + index, page, 900, 300), busyPage(5 + index, page, 300, 0, { ...SEARCH, sessionSourceMedium: 'ada@example.com / referral' }, 2400)]),
   ));
   const corrected = applyBotCorrections(found, [...found.groups, ...found.crowds].map(({ id }) => ({ id, verdict: 'bot' })));
   const alerts = [found, corrected].flatMap((entry) => planBotAlerts(entry, [], [], day(21))).map(({ facts }) => [facts, botAlertWords(facts)]);

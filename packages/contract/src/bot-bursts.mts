@@ -64,12 +64,15 @@ const isLarge = (bots: number, day: BotDay): boolean => bots >= LARGE.visits && 
  * unless a person says so. */
 export const isLikelyBot = (group: BotGroup): boolean => group.verdict === 'bot';
 
+/** The visits of a group's day that share its verdict. */
+const certain = ({ visits, unclear, notChecked = 0 }: BotGroup['days'][number]): number => visits - unclear - notChecked;
+
 /** Groups that are followed together, and the days that can show them. */
 interface Track { groups: BotGroup[]; days: BotDay[]; on: Map<string, number> }
 
 function track(groups: BotGroup[], days: BotDay[]): Track {
   const on = new Map<string, number>();
-  for (const day of groups.flatMap((group) => group.days)) on.set(day.date, (on.get(day.date) ?? 0) + day.visits - day.unclear);
+  for (const day of groups.flatMap((group) => group.days)) on.set(day.date, (on.get(day.date) ?? 0) + certain(day));
   // A day that GA4 cut had more visits than it states, so it cannot say how
   // much of it was bots.
   return { groups, days: days.filter((day) => !day.truncated), on };
@@ -83,7 +86,7 @@ const wasLarge = ({ days, on }: Track): boolean => days.some((day) => isLarge(on
  * of them are one too. */
 function tracks(report: BurstReport, counts: (group: BotGroup) => boolean): Track[] {
   const byDevice = report.days.filter((day) => day.basis === 'devices');
-  const devices = report.groups.filter((group) => group.kind === 'device' && counts(group)).map((group) => track([group], byDevice));
+  const devices = report.groups.filter((group) => group.kind !== 'page-crawl' && counts(group)).map((group) => track([group], byDevice));
   return [
     ...devices.filter(wasLarge),
     track(devices.filter((entry) => !wasLarge(entry)).flatMap((entry) => entry.groups), byDevice),
@@ -153,7 +156,7 @@ export function botBursts(
 }
 
 const visitsIn = (group: BotGroup, from: string, to: string): number =>
-  sum(group.days.filter((day) => day.date >= from && day.date <= to).map((day) => day.visits - day.unclear));
+  sum(group.days.filter((day) => day.date >= from && day.date <= to).map(certain));
 
 // ---------------------------------------------------------------------------
 // In words

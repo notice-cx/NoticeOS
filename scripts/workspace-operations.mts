@@ -151,7 +151,8 @@ export async function assetMutationInput(request: Request): Promise<{
   else if (route.kind === 'goal') onlyKeys(body, ['createdAt', 'expect', 'goal', 'correction']);
   else if (route.kind === 'annotation') onlyKeys(body, ['kind', 'at', 'ref', 'note']);
   else if (route.kind === 'watch') onlyKeys(body, WATCH_WINDOW_FIELDS);
-  else if (route.kind === 'decision') onlyKeys(body, request.method === 'POST' ? ['kind', 'key', 'status', 'note'] : ['kind', 'key', 'note']);
+  // `report` names the stored analysis that an answer about a bot was given on.
+  else if (route.kind === 'decision') onlyKeys(body, request.method === 'POST' ? ['kind', 'key', 'status', 'note', 'report'] : ['kind', 'key', 'note']);
   else onlyKeys(body, body.action === 'snooze' ? ['action', 'until'] : body.action === 'tune' ? ['action', 'tuned']
     : body.action === 'accept' ? ['action', 'shown'] : ['action']);
   return Object.freeze({ route, body: Object.freeze(body) });

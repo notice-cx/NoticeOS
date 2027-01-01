@@ -101,3 +101,16 @@ export const classVisit = (sessions, over = {}) => ({
 /** One visit on each of many pages, and no device data on any day. */
 export const crawl = (index, pages, sections, over = {}) => range(1, pages).map((page) => source(index, `/${sections[page % sections.length]}/page-${page}`, 1, over));
 export const pagesOnly = (rows, extra = []) => detectBots(new Map([['ga4-landing-page-acquisition', [...ordinarySources(everyDay), ...rows]], ...extra]));
+
+/** Visits to one page on so many kinds of device that none of them stands out, in
+ * both reports. `stay` of them were engaged. */
+export const busyPage = (index, page, sessions, stay = 0, over = {}, width = 1200) => {
+  const kinds = Math.ceil(sessions / 50);
+  const share = (total, kind) => Math.floor((total * (kind + 1)) / kinds) - Math.floor((total * kind) / kinds);
+  return {
+    devices: range(0, kinds - 1).map((kind) => device(index, share(sessions, kind), {
+      screenResolution: `${width + kind * 8}x900`, screenPageViews: share(sessions, kind), engagedSessions: share(stay, kind), userEngagementDuration: share(stay, kind) * 30, ...over,
+    })),
+    sources: [source(index, page, sessions, { engagedSessions: stay, ...over })],
+  };
+};
