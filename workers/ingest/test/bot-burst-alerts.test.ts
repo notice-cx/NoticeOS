@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:test';
 import { botMarkNote } from '@noticeos/contract/bot-corrections';
-import { botMark, type BotGroup, type BotReport } from '@noticeos/contract/bot-detector';
+import { botAnswer, type BotGroup, type BotReport } from '@noticeos/contract/bot-detector';
 import { settleBotBurstAlerts } from '@noticeos/postgres/bot-burst-alerts';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { writeInsightSnapshot } from '../src/insight-snapshots.js';
@@ -136,8 +136,8 @@ describe('a person says what the bot is', () => {
   it('raises no second alert when many more of the people come later', async () => {
     const seen = report(12, { 12: 160 });
     await publish(12, seen);
-    const mark = botMark(seen, BOT);
-    await correct('dismissed', morningAfter(12) + 1_000, mark && botMarkNote(mark));
+    const answer = botAnswer(seen, seen, BOT, []);
+    await correct('dismissed', morningAfter(12) + 1_000, 'mark' in answer ? botMarkNote(answer.mark) : null);
     await publish(22, report(22, { 12: 160, 22: 170 }));
     await publish(23, report(23, { 12: 160, 22: 170, 23: 900 }));
     expect((await alerts()).map((alert) => alert.open)).toEqual([false]);

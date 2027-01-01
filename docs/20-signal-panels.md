@@ -449,7 +449,8 @@ Calling people a bot is worse than missing one. So a verdict of `bot` needs
 things that people are not known to produce together. An old browser, one page
 per visit, a missing source, many rarely visited pages, many browser versions, a
 shared network, one popular page and a large number of visits are never enough,
-alone or together. Neither is low engagement.
+alone or together. Neither is low engagement. Visits are not called people
+either when nobody stayed: they are `unclear`.
 
 A group is a `bot` only when all of this is true:
 
@@ -462,20 +463,31 @@ A group is a `bot` only when all of this is true:
 | Device | What else it takes | `high` certainty |
 |---|---|---|
 | One phone-size screen that changes its system | Shortened Chrome, Edge or Opera versions that were old when they came: three in four known visits of the two weeks up to that day had a newer one. Within a week it names at least three systems, one of them Windows or a Chromebook. Three of them switch between at least three versions, or two when one is Chrome on an iPhone, because Chrome [does not shorten its version there](https://www.chromium.org/updates/ua-reduction/). Every visit opens another page, while visitors from known sources share pages. | At least one visit in ten claims to be Chrome on an iPhone with a shortened version. |
-| A square computer screen, or one at least 8,000 pixels tall | An old or shortened version. At most one visit from a known source for each hundred of the group has the screen, and at least 200 visits from known sources say so. Where GA4 lists the group's pages, every visit opens another page too. | The size cannot come from a square screen in Notice's list at any text size from 100% to 500%. |
+| A square computer screen, or one at least 8,000 pixels tall | A shortened version such as `148.0.0.0`, on a site where few known visitors have one. An old version is not enough. At most one visit from a known source for each hundred of the group has the screen, and at least 200 visits from known sources say so. Where GA4 lists the group's pages, every visit opens another page too. | The size cannot come from a square screen in Notice's list at any text size from 100% to 500%. |
 
 `high` also needs 50 visits and days that GA4 has finished counting. Every other
 bot is `medium`. A group that is odd, and that people could explain, is
 `unclear`, and `leaning` says which way it looks.
 
+An old version is not enough because streamers show a website in
+[OBS](https://obsproject.com/kb/browser-source), in any size that they type. Its
+browser is often an older Chrome, and it states the full version: OBS
+[puts it into the browser's name](https://github.com/obsproject/obs-browser/blob/master/obs-browser-plugin.cpp).
+
 Square screens are sold in several sizes. Notice's list has 480, 720, 800, 1080,
-1440, 1920 and 2160 pixels, such as the displays of
-[720 × 720](https://www.waveshare.com/product/4inch-hdmi-lcd-c.htm) and
-[1080 × 1080](https://docs.waveshare.com/7inch_1080x1080_LCD). These sizes, and
+1440, 1920, 2048 and 2160 pixels, such as the displays of
+[720 × 720](https://www.waveshare.com/product/4inch-hdmi-lcd-c.htm),
+[1080 × 1080](https://docs.waveshare.com/7inch_1080x1080_LCD) and
+[2048 × 2048](https://www.eizo.com/products/atc/sq2826/). These sizes, and
 what a system makes of them with text at 125%, 150%, 175% or 200%, are never a
 bot. A size that only another percentage explains, which
 [Windows lets people type in](https://pureinfotech.com/set-custom-scale-size-windows-11/),
 is at most `medium`. Other square screens can exist too.
+
+Windows rounds 2048 pixels at 150% to 1366. A Mac has
+[no such percentage](https://www.eizoglobal.com/support/compatibility/dpi_scaling_settings_mac_os_x)
+and offers resolutions in whole pixels. So 1366 × 1366 is a known size on
+Windows and not on a Mac.
 
 - **People with the same phone** as a bot are not counted into it. Only visits
   that carry the evidence belong to the group: an old, shortened version, on a
@@ -491,7 +503,9 @@ is at most `medium`. Other square screens can exist too.
   device explains them: at least 200 more than usual, three times the usual
   number, at most three visits each. They are always `unclear`, because people
   who each look something up leave the same trace. Where the site's known
-  visitors spread out in the same way, `leaning` is null.
+  visitors spread out in the same way, `leaning` is null. No report names both the
+  device and the page, so these can be the visits of a device group of that day.
+  Only what is more than such groups made is counted once more.
 - **An unusual browser version** is measured on the site itself. It is a
   shortened version such as `148.0.0.0`, where at most 10% of the visits from
   known sources have one, or an old version that at most 2% of them have. With
@@ -502,6 +516,17 @@ is at most `medium`. Other square screens can exist too.
   and no version, day, system or language of the group in which half of the
   visits were engaged. GA4 counts a visit as engaged after ten seconds, so a
   program that waits stays `unclear`.
+- **Both sides of an unclear group** are in `couldBeBot` and `couldBePeople`, each
+  in full sentences. `why` joins them. A bot that Notice names has neither.
+- **A very large empty group** stays `unclear`, and `couldBeBot` starts with its
+  size. It does so when nobody stays, `leaning` is `bot`, and the groups with its
+  browser, system and screen made more visits than all visitors from known
+  sources in the whole report.
+- **A visit with a source** is not a person because of it: programs can send
+  made-up visits to Google Analytics that
+  [name a source](https://www.metricswatch.com/blog/ga4-ghost-referral-spam). At
+  least 100 visits on one device and from one channel in which nobody stays are
+  an unclear group.
 - **`notChecked`** counts the visits that GA4 adds up without describing the
   device. They belong to no other number, so a bot count is a minimum.
 - **A day without device data** has `basis: "pages"`. `people` is null there,
@@ -533,7 +558,16 @@ is at most `medium`. Other square screens can exist too.
   when only the days that GA4 is still counting stand in the way.
 - **A person's answer** replaces the verdict in every number: the days, the
   share, the alert and the finding about direct visits. It is stored with what
-  the group looked like then, and it always holds for the days it was given for.
+  the group looked like in the report that the person saw, and it always holds for
+  the days it was given for. It is not stored when the newest report no longer has
+  the group, or shows it with another verdict, size, version, engagement or other
+  pages. So `POST /api/assets/:id/decisions` needs the id of the report on the page,
+  the `snapshot_id` of the stored analysis, in `report`. The replies are:
+  - `409 bot_answer_outdated` with the `reason` (`gone`, `changed` or
+    `report-not-found`) and a `message` for the person. Nothing was stored.
+  - `422 invalid_decision` with `field: "report"` when no report is named, and with
+    `field: "key"` when that report has no such group or crowd.
+  - Taking an answer back needs no report.
   Later days are treated differently for the two answers:
   - "People" goes on when more come, when their browser is updated, and when the
     same browser, system and screen get another id within five days
@@ -553,14 +587,26 @@ is at most `medium`. Other square screens can exist too.
 - **`crowds`** lists busy days, pages and sources that could be mistaken for a
   bot, with the reasons they are people. Two reasons are needed, read from the
   visits above a usual day. A day is compared with the same weekday of the other
-  weeks, and it is not busy when two other weeks were about as busy.
+  weeks, and it is not busy when two other weeks were about as busy. A crowd is
+  not `people`, and leans to nobody, when at most 20% of its visits were engaged,
+  when Google Analytics names no device for half of them, or when it does not
+  state whether they stayed. Its `why` then says that Notice cannot tell who they
+  were. Where nobody stayed, the day counts these visits as `unclear`, and
+  `days[].unclear` of the crowd has the number. Visits that the day already counts
+  in a group or as `notChecked` are not counted again.
 - **On a small site** a group under 20 visits is always `unclear`, and a period
   under 100 visits has no share.
 - **The alert** has the rule `bot-burst`. Its days come from
   `packages/contract/src/bot-bursts.mts`, and what raises and closes it from
   `packages/contract/src/bot-alert.mts`. Ingest settles it whenever a panel is
   published, and the Tower when a person answers
-  ([what raises it](tower/alerts.md#alerts-about-bots)).
+  ([what raises it](tower/alerts.md#alerts-about-bots)). The report and the answer
+  are stored first. When the alert fails, the service logs `bot_alerts_failed`,
+  and the next report settles it.
+- **A fault in Bot Detector** costs this section only. The rest of the analysis is
+  stored, `state` is `failed` with no days and no groups, and the analysis logs
+  `bot_detector_failed` with the reason. It is not "no bots": a summary of any
+  range is `failed` too, and the alerts stay as they are.
 
 ### Direct visits beside other channels
 

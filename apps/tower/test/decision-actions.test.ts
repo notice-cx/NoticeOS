@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { botCorrections, botMarkNote } from "@noticeos/contract/bot-corrections";
 import { settleBotBurstAlerts } from "@noticeos/postgres/bot-burst-alerts";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   DECISION_STATUSES,
   clearDecision,
@@ -283,47 +283,144 @@ describe("POST/DELETE /api/assets/:id/decisions", () => {
 
 describe("a correction in Bot Detector", () => {
   const BOT = "bot-detector:device:chrome:macintosh:1366x1366:en-us";
+  const ASSET = "meadow.example";
   const day = (index: number) => new Date(Date.parse("2026-07-10T00:00:00Z") + index * 86_400_000).toISOString().slice(0, 10);
+  interface Visits { index: number; visits: number; engaged?: number }
 
-  /** Twenty days with 200 visits, and 160 more by a bot on the last. */
-  async function publishBurst() {
-    const dates = Array.from({ length: 20 }, (_, index) => day(index));
-    const last = day(19);
-    const days = dates.map((date) => ({
-      date, basis: "devices", visits: date === last ? 360 : 200, bots: date === last ? 160 : 0, unclear: 0, people: 200, notChecked: 0, provisional: false, truncated: false,
-    }));
+  /** Days with 200 visits, and more by the odd device on some of them. */
+  function botReport(seen: Visits[], over: Record<string, unknown> = {}, top: Record<string, unknown> = {}) {
+    const last = Math.max(19, ...seen.map((entry) => entry.index));
+    const isBot = over.verdict !== "unclear";
+    const days = Array.from({ length: last + 1 }, (_, index) => {
+      const visits = seen.find((entry) => entry.index === index)?.visits ?? 0;
+      return { date: day(index), basis: "devices", visits: 200 + visits, bots: isBot ? visits : 0, unclear: isBot ? 0 : visits, people: 200, notChecked: 0, provisional: false, truncated: false };
+    });
+    const own = seen.map(({ index, visits, engaged = 0 }) => ({ date: day(index), visits, unclear: 0, engaged, version: 145, spread: null }));
     const group = {
       id: BOT.slice("bot-detector:".length), kind: "device", name: "Chrome on a Mac", verdict: "bot", certainty: "high", leaning: null, why: "Nobody read.",
-      visits: 160, firstSeen: last, lastSeen: last, days: [{ date: last, visits: 160, unclear: 0, engaged: 0, version: 145, spread: null }], pages: { basis: "unknown", per100: null, text: "", sections: [], examples: [] },
+      visits: seen.reduce((total, entry) => total + entry.visits, 0), firstSeen: own[0]?.date, lastSeen: own.at(-1)?.date, days: own,
+      pages: { basis: "unknown", per100: null, text: "", sections: [], examples: [] }, ...over,
     };
-    const botDetector = { version: 1, state: "ready", detail: "", window: { start: day(0), end: last }, days, groups: [group], crowds: [], notes: [], missing: [], direct: null };
-    await writeInsightSnapshots(await store(), [{ id: "insight:one", asset: "meadow.example", generated_at: "2026-07-30T06:00:00.000Z", payload: JSON.stringify({ botDetector }) }]);
-    await (await store()).write((tx) => settleBotBurstAlerts(tx, "meadow.example", "2026-07-30T06:00:00.000Z", true));
+    return { version: 1, state: "ready", detail: "", window: { start: day(0), end: day(last) }, days, groups: seen.length > 0 ? [group] : [], crowds: [], notes: [], missing: [], direct: null, ...top };
   }
+  const at = (minute: number) => new Date(Date.parse("2026-07-30T06:00:00.000Z") + minute * 60_000).toISOString();
+  const publish = async (id: string, minute: number, botDetector: unknown, asset = ASSET) =>
+    writeInsightSnapshots(await store(), [{ id, asset, generated_at: at(minute), payload: JSON.stringify({ botDetector }) }]);
+  /** What the service that stores a new report does next. */
+  const settle = async (minute: number) => (await store()).write((tx) => settleBotBurstAlerts(tx, ASSET, at(minute), true));
+  /** Twenty days, and 160 visits by a bot on the last. */
+  const BURST: Visits[] = [{ index: 19, visits: 160 }];
+  async function publishBurst() {
+    await publish("insight:one", 0, botReport(BURST));
+    await settle(0);
+  }
+  const answer = async (status: string, { key = BOT, report = "insight:one" as string | null, ...more }: Record<string, unknown> = {}) => {
+    const response = await handle(post({ kind: "finding", key, status, report, ...more }));
+    return { status: response.status, body: await response.json() as Record<string, unknown> };
+  };
+  const undo = async () => (await handle(post({ kind: "finding", key: BOT }, { method: "DELETE" }), ASSET, T2)).status;
   const open = async () => (await readAlerts(await store())).map((alert) => alert.resolved_at === null);
+  const marks = async () => botCorrections(await loadDecisions(await store(), ASSET)).map(({ id, verdict, mark }) => [id, verdict, mark]);
+  const MARK = { from: day(19), to: day(19), busiest: 160, engaged: 0, version: 145, spread: null };
 
-  it("closes the alert in the same step, and Undo opens it again", async () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("closes the alert, and Undo opens it again", async () => {
     await publishBurst();
     expect(await open()).toEqual([true]);
-    expect((await handle(post({ kind: "finding", key: BOT, status: "dismissed" }))).status).toBe(200);
+    expect((await answer("dismissed")).status).toBe(200);
     expect(await open()).toEqual([false]);
-    const undo = post({ kind: "finding", key: BOT }, { method: "DELETE" });
-    expect((await handle(undo, "meadow.example", T2)).status).toBe(200);
+    expect(await undo()).toBe(200);
     expect(await open()).toEqual([true]);
   });
 
   it("keeps what the group looked like, as the Worker sees it and not as the browser says", async () => {
     await publishBurst();
-    const mark = { from: day(19), to: day(19), busiest: 160, engaged: 0, version: 145, spread: null };
-    const sent = await handle(post({ kind: "finding", key: BOT, status: "dismissed", note: "seen as {}" }));
-    expect(await sent.json()).toMatchObject({ note: botMarkNote(mark) });
-    await handle(post({ kind: "finding", key: "bot-detector:gone", status: "dismissed" }));
+    expect((await answer("dismissed", { note: "seen as {}" })).body).toMatchObject({ note: botMarkNote(MARK) });
     await handle(post({ kind: "finding", key: "gsc-decline-1", status: "dismissed", note: "my own words" }));
-    const decisions = await loadDecisions(await store(), "meadow.example");
-    expect(botCorrections(decisions).map(({ id, mark: kept }) => [id, kept])).toEqual(expect.arrayContaining([
-      [BOT.slice("bot-detector:".length), mark], ["gone", null],
-    ]));
+    const decisions = await loadDecisions(await store(), ASSET);
+    expect(botCorrections(decisions).map(({ mark }) => mark)).toEqual([MARK]);
     expect(decisions.find((decision) => decision.key === "gsc-decline-1")).not.toHaveProperty("note");
+  });
+
+  it("keeps the report that the person saw, when the newest one still shows the same", async () => {
+    await publishBurst();
+    await publish("insight:two", 5, botReport([...BURST, { index: 20, visits: 170 }]));
+    expect((await answer("marked")).status).toBe(200);
+    expect(await marks()).toEqual([[BOT.slice("bot-detector:".length), "bot", MARK]]);
+  });
+
+  it("stores nothing when the newest report shows something else, and says why", async () => {
+    await publishBurst();
+    const refused = async (reason: string, more: Record<string, unknown> = {}) => {
+      const { status, body } = await answer("marked", more);
+      expect([status, body.error, body.reason]).toEqual([409, "bot_answer_outdated", reason]);
+      expect(body.message).toMatch(/^Your answer was not saved\. .*Reload the page/);
+      expect(await stored()).toBe(0);
+    };
+    // Readers came on the same device while the page was open.
+    await publish("insight:two", 5, botReport([...BURST, { index: 20, visits: 900, engaged: 700 }], { verdict: "unclear", certainty: null }));
+    await refused("changed");
+    await publish("insight:three", 6, botReport([]));
+    await refused("gone");
+    await publish("insight:four", 7, { ...botReport([]), state: "failed", window: null, days: [] });
+    await refused("gone");
+    await publish("insight:five", 8, undefined);
+    await refused("gone");
+    await refused("report-not-found", { report: "insight:none" });
+    // A report of another site is none of this one.
+    await addSites(testDb, [{ id: "brook.example", domain: null, displayName: "Brook", status: "live", senseOnly: 0, createdAt: T1 }]);
+    await publish("insight:brook", 9, botReport(BURST), "brook.example");
+    await refused("report-not-found", { report: "insight:brook" });
+  });
+
+  it("refuses an id that the report never had, and an answer that does not name its report", async () => {
+    await publishBurst();
+    for (const key of ["bot-detector:anything at all", "bot-detector:"]) {
+      expect(await answer("marked", { key })).toEqual({ status: 422, body: { error: "invalid_decision", field: "key" } });
+    }
+    for (const report of [undefined, null, "", "  ", 7, "x".repeat(600)]) {
+      expect((await handle(post({ kind: "finding", key: BOT, status: "marked", report }))).status).toBe(422);
+    }
+    expect(await (await handle(post({ kind: "finding", key: BOT, status: "marked" }))).json()).toEqual({ error: "invalid_decision", field: "report" });
+    expect(await stored()).toBe(0);
+    // Any other decision needs no report.
+    expect((await handle(post({ kind: "finding", key: "gsc-decline-1", status: "marked" }))).status).toBe(200);
+  });
+
+  it("takes an answer back whatever the newest report shows", async () => {
+    await publishBurst();
+    await answer("dismissed");
+    await publish("insight:two", 5, botReport([]));
+    expect(await undo()).toBe(200);
+    expect(await stored()).toBe(0);
+  });
+
+  it("keeps an answer and an Undo when the alerts fail, and the next report settles them", async () => {
+    await publishBurst();
+    const faults = vi.spyOn(console, "error").mockImplementation(() => {});
+    // Its groups can be read, and its days cannot.
+    await publish("insight:broken", 5, botReport(BURST, {}, { days: [null] }));
+    expect((await answer("dismissed", { report: "insight:broken" })).status).toBe(200);
+    expect([await stored(), await open()]).toEqual([1, [true]]);
+    expect(faults.mock.calls.map(([line]) => JSON.parse(String(line)))).toEqual([{ event: "bot_alerts_failed", asset: ASSET, error: "TypeError" }]);
+    await publish("insight:good", 10, botReport(BURST));
+    await settle(10);
+    expect(await open()).toEqual([false]);
+
+    await publish("insight:broken-again", 15, botReport(BURST, {}, { days: [null] }));
+    expect(await undo()).toBe(200);
+    expect([await stored(), await open()]).toEqual([0, [false]]);
+    await publish("insight:good-again", 20, botReport(BURST));
+    await settle(20);
+    expect(await open()).toEqual([true]);
+  });
+
+  it("leaves the alerts alone when Bot Detector failed in the newest report", async () => {
+    await publishBurst();
+    await publish("insight:failed", 5, { ...botReport([]), state: "failed", window: null, days: [] });
+    await settle(5);
+    expect(await open()).toEqual([true]);
   });
 
   it("leaves the alert alone for every other decision", async () => {

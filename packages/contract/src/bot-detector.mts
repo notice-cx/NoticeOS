@@ -6,6 +6,7 @@
 // count calls these functions, so no two places can count differently.
 
 import { GONE_DAYS, absenceOf, burstNotes } from './bot-bursts.mts';
+import type { BotAnswerOutdated } from './bot-corrections.mts';
 
 export type BotCertainty = 'high' | 'medium';
 
@@ -109,8 +110,12 @@ export interface BotGroup {
   /** How sure Notice is that it is a bot. Null for every other verdict. */
   certainty: BotCertainty | null;
   leaning: BotLeaning;
-  /** One sentence. */
+  /** In one or two sentences. For an unclear group it joins the two below. */
   why: string;
+  /** Why an unclear group could be a bot, and why it could be people. Sentences
+   * that stand alone. Absent when Notice itself calls the group a bot. */
+  couldBeBot?: string;
+  couldBePeople?: string;
   visits: number;
   firstSeen: string;
   lastSeen: string;
@@ -166,8 +171,9 @@ export interface BotCrowd {
   why: string;
   evidence: BotEvidence[];
   missing: string[];
-  /** The visits above the usual number, by day. */
-  days: { date: string; extra: number }[];
+  /** The visits above the usual number, by day. `unclear` is the part of them that
+   * the day counts as unclear because nobody stayed. Absent when that is none. */
+  days: { date: string; extra: number; unclear?: number }[];
   /** The Direct part of those visits, and how many of them were engaged. */
   direct: { visits: number; engaged: number | null };
   provisional: boolean;
@@ -215,7 +221,8 @@ export interface BotNote {
   alert: boolean;
 }
 
-export type BotReportState = 'ready' | 'not-enough-data' | 'not-collected';
+/** `failed`: Bot Detector stopped with an error, so nothing is known about bots. */
+export type BotReportState = 'ready' | 'not-enough-data' | 'not-collected' | 'failed';
 
 export interface BotReport {
   version: 1;
@@ -255,7 +262,7 @@ export interface BotCorrection {
   mark?: BotMark | null;
 }
 
-/** What a group or a crowd looked like on the day of a person's answer. */
+/** What a group or a crowd looked like in the report that a person answered about. */
 export interface BotMark {
   from: string;
   to: string;
@@ -271,8 +278,9 @@ export interface BotSummary {
   from: string;
   to: string;
   /** `not-known-yet`: every day by device is still being counted or was cut, and
-   * no bot was found on them so far. */
-  state: 'bots-found' | 'no-bots-found' | 'not-known-yet' | 'cannot-tell' | 'not-enough-data' | 'no-data';
+   * no bot was found on them so far. `failed`: the report has no days, because Bot
+   * Detector stopped with an error. */
+  state: 'bots-found' | 'no-bots-found' | 'not-known-yet' | 'cannot-tell' | 'not-enough-data' | 'no-data' | 'failed';
   visits: number;
   bots: number | null;
   unclear: number | null;
@@ -357,7 +365,7 @@ export function summarizeBotReport(report: BotReport, from: string, to: string):
     .filter((group) => group.visitsInRange > 0)
     .sort((left, right) => right.visitsInRange - left.visitsInRange || left.id.localeCompare(right.id));
   const state: BotSummary['state'] =
-    days.length === 0 ? 'no-data'
+    report.state === 'failed' ? 'failed' : days.length === 0 ? 'no-data'
       : (bots ?? 0) > 0 ? 'bots-found'
         : byDevice.length === 0 ? 'cannot-tell'
           : counted.length === 0 ? 'not-known-yet'
@@ -437,11 +445,9 @@ function spreadOf(days: LookDay[]): number | null {
     : Math.round(sum(known.map((day) => (day.spread ?? 0) * day.visits)) / visits);
 }
 
-/** What to keep with a person's answer about a group or a crowd, or null when
- * the report does not have it. */
-export function botMark(report: BotReport, id: string): BotMark | null {
-  const item = report.groups.find((group) => group.id === id) ?? report.crowds.find((crowd) => crowd.id === id);
-  const days = item ? lookOf(item) : [];
+/** What a group or a crowd looks like, or null when it has no days. */
+function markOf(item: BotGroup | BotCrowd): BotMark | null {
+  const days = lookOf(item);
   const [first] = days;
   const last = days[days.length - 1];
   return !first || !last ? null : {
@@ -450,11 +456,52 @@ export function botMark(report: BotReport, id: string): BotMark | null {
   };
 }
 
+/** A group or a crowd by its id. A crowd keeps the name it was answered under, so
+ * earlier answers can have renamed it. */
+function itemIn(report: BotReport, id: string, corrections: readonly BotCorrection[]): BotGroup | BotCrowd | null {
+  const find = ({ groups, crowds }: BotReport) => [...groups, ...crowds].find((item) => item.id === id && Array.isArray(item.days));
+  return find(report) ?? (corrections.some((correction) => correction.id === id) ? find(applyBotCorrections(report, corrections)) : undefined) ?? null;
+}
+
+/**
+ * What to keep with an answer that a person gives now, or why it must not be
+ * kept. An answer is about what the person saw, so its mark comes from `seen`,
+ * the report on their page, and never from the newest one. `unknown`: that report
+ * never had such a group or crowd.
+ */
+export function botAnswer(seen: BotReport, newest: BotReport, id: string, corrections: readonly BotCorrection[]): { mark: BotMark } | { refused: BotAnswerOutdated | 'unknown' } {
+  const shown = itemIn(seen, id, corrections);
+  const mark = shown && markOf(shown);
+  if (!shown || !mark) return { refused: 'unknown' };
+  if (seen === newest) return { mark };
+  const now = itemIn(newest, id, corrections);
+  if (!now) return { refused: 'gone' };
+  return looksTheSame(shown, now, mark) ? { mark } : { refused: 'changed' };
+}
+
+/** Whether a newer report still shows what a person saw: Notice says the same of
+ * it, and neither all its visits nor those of the new days look like others. */
+function looksTheSame(shown: BotGroup | BotCrowd, now: BotGroup | BotCrowd, mark: BotMark): boolean {
+  const said = (item: BotGroup | BotCrowd) => item.corrected?.from ?? item.verdict;
+  // A corrected item no longer says which way it looked.
+  const leansTheSame = shown.corrected || now.corrected || shown.leaning === now.leaning;
+  const days = lookOf(now);
+  const added = days.filter((day) => day.date > mark.to);
+  const parts = sum(added.map((day) => day.visits)) >= LATER.visits ? [days, added] : [days];
+  return said(shown) === said(now) && Boolean(leansTheSame) && !parts.some((part) => couldBeOthers(part, mark) || fewerStay(part, mark));
+}
+
 /** Whether later visits do what the people of an answer did not. */
 function actsLikeBots(days: LookDay[], mark: BotMark): boolean {
   const [stay, spread] = [rate(days), spreadOf(days)];
   return (stay !== null && mark.engaged !== null && stay <= LATER.nobodyStays && mark.engaged - stay >= LATER.fewerStay) ||
     (spread !== null && mark.spread !== null && spread >= LATER.ownPages && mark.spread <= LATER.fewPages);
+}
+
+/** Whether clearly fewer stayed than when the person looked. */
+function fewerStay(days: LookDay[], mark: BotMark): boolean {
+  const stay = rate(days);
+  return stay !== null && mark.engaged !== null && mark.engaged - stay >= LATER.moreStay;
 }
 
 /** Whether later visits could be somebody else than the bot of an answer. */
@@ -555,8 +602,10 @@ function groupParts(verdict: BotVerdict, { visits, unclear }: BotGroupDay) {
  * is said of the whole group, so nothing of it stays unclear on those days. On
  * the others its visits are unclear. A crowd has no rows of its own in the device
  * report: calling it a bot moves its visits above the usual number, from the
- * people of that day first and then from the visits that could not be checked.
- * Two crowds of one day can be the same visits, so the larger counts.
+ * people of that day first and then from the visits that could not be checked. In
+ * a crowd in which nobody stayed they are unclear before, and either answer takes
+ * them out of there. Two crowds of one day can be the same visits, so the larger
+ * counts.
  */
 export function applyBotCorrections(report: BotReport, corrections: readonly BotCorrection[]): BotReport {
   if (corrections.length === 0) return report;
@@ -602,12 +651,20 @@ export function applyBotCorrections(report: BotReport, corrections: readonly Bot
     };
   });
   const extra = new Map<string, number>();
+  /** What crowds in which nobody stayed have in a day's unclear visits: before any
+   * answer, and for the crowds that nobody answered about. */
+  const empty = new Map<string, { before: number; open: number }>();
+  const countEmpty = ({ date, unclear = 0 }: BotCrowd['days'][number], isOpen: boolean) => {
+    const { before, open } = empty.get(date) ?? { before: 0, open: 0 };
+    empty.set(date, { before: Math.max(before, unclear), open: isOpen ? Math.max(open, unclear) : open });
+  };
   const renamed = new Map<string, string>();
   const crowds = report.crowds.map((crowd): BotCrowd => {
     const correction = answerFor(crowd, corrections);
-    if (!correction) return crowd;
+    const left = correction ? notCovered(crowd, correction) : null;
+    for (const day of crowd.days) countEmpty(day, left === null || left.has(day.date));
+    if (!correction || !left) return crowd;
     const { id, verdict } = correction;
-    const left = notCovered(crowd, correction);
     const outdated = outdatedBy(left, crowd.days.map((day) => ({ date: day.date, visits: day.extra })), verdict);
     // It keeps the name it was answered under, so taking the answer back finds it.
     if (id !== crowd.id) renamed.set(crowd.id, id);
@@ -621,9 +678,18 @@ export function applyBotCorrections(report: BotReport, corrections: readonly Bot
       ...(outdated ? { outdatedCorrection: outdated, direct: { visits: Math.max(0, crowd.direct.visits - outdated.visits), engaged: null } } : {}),
     };
   });
-  for (const [date, visits] of extra) {
+  for (const date of new Set([...empty.keys(), ...extra.keys()])) {
     const day = days.get(date);
     if (!day) continue;
+    const visits = extra.get(date) ?? 0;
+    const { before, open } = empty.get(date) ?? { before: 0, open: 0 };
+    // What is still open can be the same visits as a bot of that day.
+    const answered = Math.min(day.unclear ?? 0, before - Math.max(0, open - visits));
+    if (answered > 0) {
+      day.unclear = (day.unclear ?? 0) - answered;
+      day.people = (day.people ?? 0) + answered;
+    }
+    if (visits === 0) continue;
     const people = Math.min(visits, day.people ?? 0);
     const unchecked = Math.min(visits - people, day.notChecked);
     if (people > 0) day.people = (day.people ?? 0) - people;
@@ -727,22 +793,28 @@ export interface DirectVisitReading {
   engagedShareWithoutBots: number | null;
 }
 
-/** Two bot crowds of one time can be the same visits, so the larger one counts,
- * as it does in the days of the report. */
-function largestOfEachTime(crowds: BotCrowd[]): BotCrowd[] {
+/** Two crowds of one time can be the same visits, so the larger one counts, as it
+ * does in the days of the report. */
+function largestOfEachTime(crowds: BotCrowd[], verdict: BotVerdict): BotCrowd[] {
   const kept: BotCrowd[] = [];
-  for (const crowd of [...crowds].sort((left, right) => right.direct.visits - left.direct.visits)) {
-    if (crowd.verdict !== 'bot' || !kept.some((other) => other.verdict === 'bot' && other.from <= crowd.to && other.to >= crowd.from)) kept.push(crowd);
+  for (const crowd of crowds.filter((entry) => entry.verdict === verdict).sort((left, right) => right.direct.visits - left.direct.visits)) {
+    if (!kept.some((other) => other.from <= crowd.to && other.to >= crowd.from)) kept.push(crowd);
   }
   return kept;
 }
+
+/** The Direct visits of crowds in which nobody stayed, as far as the days count
+ * them as unclear. Of any other crowd that Notice cannot name, none are. */
+const unclearInCrowds = (crowds: BotCrowd[]): number =>
+  sum(largestOfEachTime(crowds.filter((crowd) => crowd.days.some((day) => day.unclear)), 'unclear')
+    .map((crowd) => Math.min(crowd.direct.visits, sum(crowd.days.map((day) => day.unclear ?? 0)))));
 
 /** What the same verdicts say about Direct visits, or null when no device data
  * describes any. */
 export function directVisitReading(report: BotReport): DirectVisitReading | null {
   const { direct } = report;
   if (!direct || direct.visits === 0) return null;
-  const items = [...report.groups, ...largestOfEachTime(report.crowds)].filter((item) => item.direct.visits > 0);
+  const items = [...report.groups, ...largestOfEachTime(report.crowds, 'bot')].filter((item) => item.direct.visits > 0);
   const isDevice = (item: BotGroup | BotCrowd) => item.kind === 'device';
   const bots = items.filter((item) => item.verdict === 'bot');
   const total = (list: typeof items) => sum(list.map((item) => item.direct.visits));
@@ -759,8 +831,7 @@ export function directVisitReading(report: BotReport): DirectVisitReading | null
     bots: botVisits + fromPages,
     botsFromPages: fromPages,
     botGroups: bots.length,
-    // A crowd that Notice cannot name is in no count of unclear visits.
-    unclear: total(items.filter((item) => item.verdict === 'unclear' && (isDevice(item) || item.kind === 'page-crawl'))),
+    unclear: total(items.filter((item) => item.verdict === 'unclear')) + unclearInCrowds(report.crowds),
     engagedShare: direct.engaged === null ? null : direct.engaged / direct.visits,
     engagedShareWithoutBots: rest > 0 && direct.engaged !== null && botEngaged !== null ? (direct.engaged - botEngaged) / rest : null,
   };

@@ -1,13 +1,14 @@
 // Keeps a site's alerts about bots in step with its newest report and with what
-// people said about it. Two writers call it: the one that stores a new report,
-// and the Tower, inside the transaction that keeps a correction, so an alert
-// never says something else than the page the correction was made on. What
-// changes is decided in `@noticeos/contract/bot-alert`; this module reads and
-// writes. `workers/ingest/src/alert-store.ts` describes the tables.
+// people said about it. Two writers call it, each once its own write is stored,
+// so a fault in here loses neither a report nor an answer: the one that stores a
+// new report, and the Tower, after it kept or removed an answer. The next of them
+// settles what one could not. What changes is decided in
+// `@noticeos/contract/bot-alert`; this module reads and writes.
+// `workers/ingest/src/alert-store.ts` describes the tables.
 
 import { BOT_BURST_RULE_ID, botAlertWords, planBotAlerts, readBotAlertFacts, type BotAlertFacts, type StoredBotAlert } from '@noticeos/contract/bot-alert';
-import { botCorrections, botDecisionId, botMarkNote } from '@noticeos/contract/bot-corrections';
-import { applyBotCorrections, botMark, readBotReport, type BotCorrection, type BotReport } from '@noticeos/contract/bot-detector';
+import { botCorrections, botDecisionId, botMarkNote, type BotAnswerOutdated } from '@noticeos/contract/bot-corrections';
+import { botAnswer, readBotReport, type BotCorrection, type BotReport } from '@noticeos/contract/bot-detector';
 import type { Transaction } from './store.mts';
 
 /** Alerts read back, the open ones first. More than a site gets in a year. */
@@ -18,10 +19,17 @@ interface StoredRow extends Record<string, unknown> { flag_id: bigint; is_open: 
 /** An alert as stored: its facts, and the figures every rule keeps. */
 interface Kept extends StoredBotAlert<bigint> { inputs: Record<string, unknown> }
 
-async function newestReport(tx: Transaction, asset: string): Promise<BotReport | null> {
+async function newestReport(tx: Transaction, asset: string): Promise<{ id: string; report: BotReport | null } | null> {
+  const [row] = await tx.query<{ id: string; report: string | null }>(
+    `SELECT snapshot_id AS id, (payload -> 'botDetector')::text AS report FROM noticeos.asset_insight_snapshots
+      WHERE asset_id = $1 ORDER BY generated_at DESC, created_at DESC, snapshot_id DESC LIMIT 1`, [asset]);
+  return row ? { id: row.id, report: readBotReport(row.report) } : null;
+}
+
+async function reportById(tx: Transaction, asset: string, id: string): Promise<BotReport | null> {
   const [row] = await tx.query<{ report: string | null }>(
     `SELECT (payload -> 'botDetector')::text AS report FROM noticeos.asset_insight_snapshots
-      WHERE asset_id = $1 ORDER BY generated_at DESC, created_at DESC, snapshot_id DESC LIMIT 1`, [asset]);
+      WHERE asset_id = $1 AND snapshot_id = $2`, [asset, id]);
   return readBotReport(row?.report);
 }
 
@@ -33,14 +41,17 @@ async function corrections(tx: Transaction, asset: string): Promise<BotCorrectio
 
 /**
  * What to keep with an answer that a person gives now: how the group or crowd
- * looks in the site's newest report. Later reports are compared with it, so the
- * answer is not used for other visitors. Null when that report does not have it.
+ * looked in the report `seen`, which their page showed. Later reports are compared
+ * with it, so the answer is not used for other visitors. Or why the answer must not
+ * be kept: the person saw something that the newest report no longer has.
  */
-export async function botDecisionNote(tx: Transaction, asset: string, key: string): Promise<string | null> {
-  const report = await newestReport(tx, asset);
-  // With the earlier answers, because a crowd keeps the name it was answered under.
-  const mark = report && botMark(applyBotCorrections(report, await corrections(tx, asset)), botDecisionId(key));
-  return mark ? botMarkNote(mark) : null;
+export async function botDecisionNote(tx: Transaction, asset: string, key: string, seen: string): Promise<{ note: string } | { refused: BotAnswerOutdated | 'unknown' }> {
+  const newest = await newestReport(tx, asset);
+  const shown = newest?.id === seen ? newest.report : await reportById(tx, asset, seen);
+  if (!shown) return { refused: 'report-not-found' };
+  if (!newest?.report) return { refused: 'gone' };
+  const answer = botAnswer(shown, newest.report, botDecisionId(key), await corrections(tx, asset));
+  return 'mark' in answer ? { note: botMarkNote(answer.mark) } : answer;
 }
 
 async function storedAlerts(tx: Transaction, asset: string): Promise<Kept[]> {
@@ -82,7 +93,7 @@ export async function settleBotBurstAlerts(tx: Transaction, asset: string, at: s
   await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`noticeos.alert:${tx.workspaceId}:${asset}:${BOT_BURST_RULE_ID}`]);
   const [site] = await tx.query<{ status: string }>('SELECT status FROM noticeos.assets WHERE asset_id = $1 FOR SHARE', [asset]);
   if (!site || site.status === 'retired') return;
-  const report = await newestReport(tx, asset);
+  const report = (await newestReport(tx, asset))?.report;
   if (!report) return;
   const stored = await storedAlerts(tx, asset);
   for (const change of planBotAlerts(report, await corrections(tx, asset), stored, at.slice(0, 10))) {

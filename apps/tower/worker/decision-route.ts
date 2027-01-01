@@ -2,10 +2,12 @@
 // item. DELETE restores rather than a `restore` pseudo-status, so `status`
 // maps 1:1 onto the column's CHECK.
 
+import { BOT_ANSWER_OUTDATED, BOT_ANSWER_OUTDATED_TEXT } from "@noticeos/contract/bot-corrections";
 import {
   DECISION_KEY_MAX,
   DECISION_NOTE_MAX,
   clearDecision,
+  isAboutBots,
   isDecisionKind,
   isDecisionStatus,
   recordDecision,
@@ -21,11 +23,17 @@ interface ValidBody {
   key: string;
   status: DecisionStatus | null;
   note: string | null;
+  report: string | null;
 }
 
 /**
  * 403 forbidden · 415 unsupported_media_type · 400 bad_request ·
- * 422 invalid_decision · 404 asset_not_found · 500 decision_write_failed.
+ * 422 invalid_decision · 404 asset_not_found · 409 bot_answer_outdated ·
+ * 500 decision_write_failed.
+ *
+ * An answer about a bot also names the `report` that the page showed. It is 409
+ * with a `reason`, and a `message` to show, when the newest report shows something
+ * else, and 422 with `field: "key"` when that report never had such a group.
  */
 export async function handleDecisionsRequest(
   request: Request,
@@ -74,12 +82,17 @@ export async function handleDecisionsRequest(
     const decision = await recordDecision(
       store,
       asset,
-      { kind: parsed.kind, key: parsed.key, status: parsed.status as DecisionStatus, note: parsed.note },
+      { kind: parsed.kind, key: parsed.key, status: parsed.status as DecisionStatus, note: parsed.note, report: parsed.report },
       nowIso,
       actor,
     );
     if (!decision) {
       return jsonError("decision_write_failed", 500);
+    }
+    if ("refused" in decision) {
+      const { refused } = decision;
+      return refused === "unknown" ? jsonError("invalid_decision", 422, { field: "key" })
+        : jsonError(BOT_ANSWER_OUTDATED, 409, { reason: refused, message: BOT_ANSWER_OUTDATED_TEXT[refused] });
     }
     return Response.json({ ok: true, asset, ...decision }, { headers: JSON_HEADERS });
   } catch {
@@ -109,10 +122,15 @@ function parseBody(body: unknown, statusRequired: boolean): ValidBody | string {
     return "note";
   }
 
+  // Taking an answer back needs no report: it is about the answer.
+  const report = typeof record.report === "string" && record.report.length <= DECISION_KEY_MAX ? record.report.trim() : "";
+  if (statusRequired && isAboutBots({ kind: record.kind, key }) && report === "") return "report";
+
   return {
     kind: record.kind,
     key,
     status: statusRequired ? (record.status as DecisionStatus) : null,
     note,
+    report: report || null,
   };
 }

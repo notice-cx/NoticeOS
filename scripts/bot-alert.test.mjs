@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { botAlertWords, planBotAlerts, readBotAlertFacts } from '../packages/contract/src/bot-alert.mts';
-import { applyBotCorrections, botMark, correctDirectVisitFinding, directVisitReading, directVisitWords, summarizeBotReport } from '../packages/contract/src/bot-detector.mts';
+import { applyBotCorrections, botAnswer, correctDirectVisitFinding, directVisitReading, directVisitWords, summarizeBotReport } from '../packages/contract/src/bot-detector.mts';
 import { botCorrections, botDecisionKey, isBotDecisionKey } from '../packages/contract/src/bot-corrections.mts';
 import { detectBots } from './bot-detector.mts';
 import {
@@ -10,6 +10,9 @@ import {
 
 // The alert is read one morning after another, each with the days Google had
 // counted by then, as it is on a live site.
+
+/** What the server keeps with an answer: how the group looks in this report. */
+const botMark = (found, id) => botAnswer(found, found, id, []).mark ?? null;
 
 const SQUARE_BOT = report(walker([20], 300)).groups[0].id;
 const SECOND = { operatingSystem: 'Windows', screenResolution: '1600x1600' };
