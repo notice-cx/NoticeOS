@@ -22,7 +22,8 @@ import { CLOUDFLARE_D1_PATH, CLOUDFLARE_D1_BACKUP_PATH } from '../packages/contr
 import { REPO_ROOT } from './test-config-isolation.mts';
 import { bundleWorkerFixture as bundle, Miniflare } from './worker-entry-test-fixture.mjs';
 import { botCorrections, botDecisionKey } from '../packages/contract/src/bot-corrections.mts';
-import { report as botReport, walker } from './test-fixtures/bot-visits.mjs';
+import { applyBotCorrections } from '../packages/contract/src/bot-detector.mts';
+import { campaign, day as botDay, range, report as botReport, together, walker } from './test-fixtures/bot-visits.mjs';
 
 const identityRequire = createRequire(path.join(REPO_ROOT, 'packages/postgres/package.json'));
 const { Pool } = identityRequire('pg');
@@ -1519,11 +1520,33 @@ test('original config HTTP and private RPC select fresh authorized workspaces in
       const foreign = await mutate(b, path, 'POST', answer);
       assert.equal(foreign.status, 409);
       assert.equal((await foreign.json()).reason, 'report-not-found');
-      assert.equal((await mutate(a, path, 'POST', { ...answer, report: undefined })).status, 422);
+      for (const report of [undefined, `${answer.report}\0`]) {
+        const wrong = await mutate(a, path, 'POST', { ...answer, report });
+        assert.deepEqual([wrong.status, (await wrong.json()).field], [422, 'report']);
+      }
       assert.equal((await mutate(a, path, 'POST', { ...answer, workspaceId: b })).status, 403);
       assert.deepEqual(await stored(b), []);
       assert.equal((await mutate(a, path, 'DELETE', { kind: 'finding', key: answer.key })).status, 200);
       assert.deepEqual(await stored(a), []);
+    });
+    await t.test('a hosted "This is a bot" about a campaign comes back with the days that its row showed', async () => {
+      const product = '/api/assets/mutation.test', path = `${product}/decisions`;
+      // As long as a report can be, with a day in between that the row did not have.
+      const days = range(0, 399), missing = 200, then = [...range(0, missing - 1), ...range(missing + 1, 399)];
+      const site = shown => botReport({ days, ...together(...shown.map(index => campaign(index, 40_000))) });
+      const payload = JSON.stringify({ botDetector: site(then) });
+      await admin.query(`INSERT INTO noticeos.asset_insight_snapshots(workspace_id,snapshot_id,asset_id,generated_at,source_archive_count,content_sha256,payload)
+        VALUES($1,'insight:campaign','mutation.test',now()+interval '1 minute',1,$2,$3)`, [a, createHash('sha256').update(payload).digest('hex'), payload]);
+      const answer = { kind: 'finding', key: botDecisionKey(JSON.parse(payload).botDetector.groups[0].id), status: 'marked', report: 'insight:campaign' };
+      // A list of days from the browser is refused.
+      assert.equal((await mutate(a, path, 'POST', { ...answer, shown: '1' })).status, 403);
+      const saved = await mutate(a, path, 'POST', answer);
+      assert.equal(saved.status, 200, await saved.clone().text());
+      const page = await towerFetch.fetch(`${origin}${product}?view=overview`, { headers: headers(a) });
+      assert.equal(page.status, 200);
+      const corrected = applyBotCorrections(site(days), botCorrections((await page.json()).decisions));
+      assert.deepEqual(corrected.days.filter(entry => entry.bots !== 40_000).map(entry => [entry.date, entry.bots, entry.unclear]), [[botDay(missing), 0, 40_000]]);
+      assert.equal((await mutate(a, path, 'DELETE', { kind: 'finding', key: answer.key })).status, 200);
     });
     await t.test('asset moves and guarded Undo affect only the admitted tenant and audit the real person', async () => {
       const order = async workspace => (await admin.query('SELECT asset_id FROM noticeos.assets WHERE workspace_id=$1 ORDER BY list_position,asset_id', [workspace])).rows.map(row => row.asset_id);

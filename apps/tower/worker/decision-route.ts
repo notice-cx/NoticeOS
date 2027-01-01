@@ -123,7 +123,8 @@ function parseBody(body: unknown, statusRequired: boolean): ValidBody | string {
   }
 
   // Taking an answer back needs no report: it is about the answer.
-  const report = typeof record.report === "string" && record.report.length <= DECISION_KEY_MAX ? record.report.trim() : "";
+  // The store cannot take a zero byte, and no report has one in its id.
+  const report = typeof record.report === "string" && record.report.length <= DECISION_KEY_MAX && !record.report.includes("\0") ? record.report.trim() : "";
   if (statusRequired && isAboutBots({ kind: record.kind, key }) && report === "") return "report";
 
   return {

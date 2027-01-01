@@ -343,6 +343,17 @@ describe("a correction in Bot Detector", () => {
     expect(decisions.find((decision) => decision.key === "gsc-decline-1")).not.toHaveProperty("note");
   });
 
+  it("keeps which visits a row without a device showed, and not what the browser says about them", async () => {
+    const campaign = { id: "campaign:news.example.net", kind: "campaign", name: "Visits from news.example.net that read nothing", verdict: "unclear", certainty: null, leaning: null };
+    await publish("insight:one", 0, botReport([{ index: 15, visits: 120 }, { index: 19, visits: 160 }], campaign));
+    const key = `bot-detector:${campaign.id}`;
+    const { status, body } = await answer("marked", { key, shown: "zz,zz,zz,zz,zz", note: botMarkNote({ ...MARK, shown: [9999] }) });
+    expect(status).toBe(200);
+    const shown = [120, 0, 0, 0, 160];
+    expect(botCorrections([body as never])[0]?.mark?.shown).toEqual(shown);
+    expect(await marks()).toEqual([[campaign.id, "bot", { from: day(15), to: day(19), busiest: 160, engaged: 0, version: 145, spread: null, shown }]]);
+  });
+
   it("keeps the report that the person saw, when the newest one still shows the same", async () => {
     await publishBurst();
     await publish("insight:two", 5, botReport([...BURST, { index: 20, visits: 170 }]));
@@ -380,7 +391,7 @@ describe("a correction in Bot Detector", () => {
     for (const key of ["bot-detector:anything at all", "bot-detector:"]) {
       expect(await answer("marked", { key })).toEqual({ status: 422, body: { error: "invalid_decision", field: "key" } });
     }
-    for (const report of [undefined, null, "", "  ", 7, "x".repeat(600)]) {
+    for (const report of [undefined, null, "", "  ", 7, "x".repeat(600), "insight:one\0"]) {
       expect((await handle(post({ kind: "finding", key: BOT, status: "marked", report }))).status).toBe(422);
     }
     expect(await (await handle(post({ kind: "finding", key: BOT, status: "marked" }))).json()).toEqual({ error: "invalid_decision", field: "report" });

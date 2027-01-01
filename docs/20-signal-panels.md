@@ -595,14 +595,22 @@ Windows and not on a Mac.
     other visitors. It ends on days on which nobody
     stays any more, or on which each visit opens its own page, if that was
     different before.
-  - "Bot" goes on only without a pause of more than five days and while its size,
-    version, engagement and pages stay about the same. It never moves to another
-    device. For a page crawl or a busy time it covers only the days it was given
-    for.
+  - "Bot" about a device goes on only without a pause of more than five days and
+    while its size, version, engagement and pages stay about the same. It never
+    moves to another device.
+  - "Bot" about a campaign, a page crawl or a busy time decides only the visits
+    that it showed, at most as many on each day as then. Without a device, real
+    people who come later, or on a day in between, look the same: readers open a
+    newsletter after the mail scanners did. The stored answer keeps the visits of
+    each day in `shown`. An answer that was saved without them decides nothing of
+    such a row.
   - An answer about the busy days of a source goes on, for the same days, when by
     newer numbers nobody stayed and those visits are a campaign.
-  - Days that the answer does not cover are `unclear`. `outdatedCorrection` has
-    the first of them and their visits.
+  - Visits of a group that the answer does not cover are `unclear`, and those of a
+    crowd stay where they were. `outdatedCorrection` has the first day with any and
+    how many they are, and a new answer covers them too. When "Bot" leaves out
+    fewer than 20 visits of a campaign, a page crawl or a busy time, nobody is
+    asked about them: the usual number of a busy day moves by a few each morning.
 - **Page addresses, browser names and sources** are written by visitors.
   `scripts/visitor-text.mts` cleans all of them in one place before they reach
   the report: no query, no email address, token or long number, nothing after a

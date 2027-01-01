@@ -114,3 +114,11 @@ export const busyPage = (index, page, sessions, stay = 0, over = {}, width = 120
     sources: [source(index, page, sessions, { engagedSessions: stay, ...over })],
   };
 };
+
+export const FROM_AD = { sessionDefaultChannelGroup: 'Paid Social', sessionSourceMedium: 'network.example.org / paid' };
+const IN_APP = { browser: 'Safari (in-app)', browserVersion: '(not set)', operatingSystem: 'iOS' };
+/** An ad that people open inside an app, on eight phones and five pages. */
+export const campaign = (index, visits, stay = 0, from = FROM_AD) => ({
+  devices: range(1, 8).map((phone) => device(index, visits / 8, { ...IN_APP, screenResolution: `${380 + phone * 10}x844`, screenPageViews: visits / 8, engagedSessions: stay / 8, userEngagementDuration: stay * 4, ...from })),
+  sources: range(1, 5).map((page) => source(index, `/offer/${page}`, visits / 5, { engagedSessions: stay / 5, ...from })),
+});

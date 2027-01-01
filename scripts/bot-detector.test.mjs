@@ -1,17 +1,21 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { botCorrections, botDecisionKey, botMarkNote } from '../packages/contract/src/bot-corrections.mts';
+import { ANY_ROW, botCorrections, botDecisionKey, botMarkNote } from '../packages/contract/src/bot-corrections.mts';
 import {
   applyBotCorrections, botAnswer, compareBotFix, directVisitReading, directVisitWords, summarizeBotReport,
 } from '../packages/contract/src/bot-detector.mts';
 import { botReportFor, detectBots } from './bot-detector.mts';
 import {
-  CHROMEBOOK, FULL, LAST, SCHOOL, SEARCH, SQUARE, busyPage, changing, classVisit, crawl, day, device, eachItsPage, everyDay, landing, onePageEach, ordinaryDevices, ordinarySources,
+  CHROMEBOOK, FROM_AD, FULL, LAST, SCHOOL, SEARCH, SQUARE, busyPage, campaign, changing, classVisit, crawl, day, device, eachItsPage, everyDay, landing, onePageEach, ordinaryDevices, ordinarySources,
   pagesOnly, range, reading, remainder, report, source, squareBot, together, unread, walker,
 } from './test-fixtures/bot-visits.mjs';
 
-/** What the server keeps with an answer: how the group looks in this report. */
-const botMark = (found, id) => botAnswer(found, found, id, []).mark ?? null;
+/** What the server keeps with an answer, as it is read back: how the group looks in
+ * this report. */
+const botMark = (found, id) => {
+  const { mark } = botAnswer(found, found, id, []);
+  return mark ? botCorrections([{ kind: 'finding', key: botDecisionKey(id), status: 'marked', note: botMarkNote(mark) }])[0].mark : null;
+};
 
 const bots = (found) => found.groups.filter((group) => group.verdict === 'bot');
 const on = (found, index) => found.days.find((entry) => entry.date === day(index));
@@ -26,6 +30,8 @@ function assertAddsUp(found) {
 }
 
 const SECOND = { operatingSystem: 'Windows', screenResolution: '1600x1600' };
+/** Pupils on computers whose browser is months behind, and nobody stays. */
+const unreadClass = (index) => device(index, 400, { ...CHROMEBOOK, ...unread(400), browserVersion: '119.0.6045.212' });
 
 /** An ordinary computer whose browser is months behind. */
 const oldBrowser = (index, sessions, over = {}) => device(index, sessions, { screenResolution: '1280x1200', browserVersion: '131.0.6778.86', ...unread(sessions), ...over });
@@ -1247,13 +1253,6 @@ test('"These are real people" about one device never clears a bot that the perso
 // Campaigns
 // ---------------------------------------------------------------------------
 
-const FROM_AD = { sessionDefaultChannelGroup: 'Paid Social', sessionSourceMedium: 'network.example.org / paid' };
-const IN_APP = { browser: 'Safari (in-app)', browserVersion: '(not set)', operatingSystem: 'iOS' };
-/** An ad that people open inside an app, on eight phones and five pages. */
-const campaign = (index, visits, stay = 0, from = FROM_AD) => ({
-  devices: range(1, 8).map((phone) => device(index, visits / 8, { ...IN_APP, screenResolution: `${380 + phone * 10}x844`, screenPageViews: visits / 8, engagedSessions: stay / 8, userEngagementDuration: stay * 4, ...from })),
-  sources: range(1, 5).map((page) => source(index, `/offer/${page}`, visits / 5, { engagedSessions: stay / 5, ...from })),
-});
 /** Readers from ten sites on twenty pages, so that only the day stands out. */
 const manyReaders = (index, perPage) => range(1, 20).map((page) => busyPage(index, `/guides/${page}`, perPage, 30, { ...SCHOOL, sessionSourceMedium: `school${page % 10}.example.com / referral` }, 1700 + page * 8));
 const rows = (found) => [...found.groups, ...found.crowds].map((item) => [item.kind, item.name ?? item.title, item.visits]);
@@ -1304,6 +1303,8 @@ test('an answer about busy days of a source goes on when they turn out to be a c
   const later = report(together(campaign(20, 800), campaign(24, 400)));
   const earlier = applyBotCorrections(report(together(campaign(17, 400), campaign(20, 800))), [word]);
   assert.deepEqual([split(earlier, 17), split(earlier, 20)], [[0, 400, 200], [800, 0, 200]]);
+  const people = applyBotCorrections(report(together(campaign(17, 10), campaign(20, 800))), [{ ...word, verdict: 'people' }]);
+  assert.deepEqual([people.groups[0].verdict, people.groups[0].outdatedCorrection], ['people', { verdict: 'people', from: day(17), visits: 10 }]);
   const now = applyBotCorrections(later, [word]);
   assert.deepEqual([now.groups[0].kind, now.groups[0].verdict, now.groups[0].answeredAs], ['campaign', 'bot', word.id]);
   assert.deepEqual(now.groups[0].outdatedCorrection, { verdict: 'bot', from: day(24), visits: 400 });
@@ -1316,6 +1317,151 @@ test('an answer about busy days of a source goes on when they turn out to be a c
   assert.deepEqual(applyBotCorrections(then, [answered(later, later.groups[0].id, 'bot')]), then);
   // While the page was open, one turned into the other.
   assert.deepEqual(botAnswer(then, later, then.crowds[0].id, []), { refused: 'changed' });
+});
+
+const link = (channel, site) => ({ sessionDefaultChannelGroup: channel, sessionSourceMedium: `${site}.example.net / ${channel.toLowerCase()}` });
+const MAIL = link('Email', 'newsletter');
+const CLUB = link('Referral', 'club');
+/** The same on one phone, as the visits from a small site come. */
+const onePhone = (index, visits, from) => ({
+  devices: [device(index, visits, { operatingSystem: 'Android', screenResolution: '412x915', ...unread(visits), ...from })], sources: [source(index, '/event', visits, { engagedSessions: 0, ...from })],
+});
+/** Small sites whose visits share the row of their channel, 40 from each. */
+const smallSites = (index, name, count) => together(...range(1, count).map((site) => onePhone(index, 40, link('Referral', `${name}-${site}`))));
+
+test('"This is a bot" about a campaign never reaches people who come later under its name', () => {
+  const clubMail = [onePhone(1, 80, CLUB), onePhone(12, 40, CLUB)];
+  const withoutFirstDays = range(2, LAST);
+  // Each is what the person saw, the report of a later morning, and the bots and
+  // the unclear visits that its days then have.
+  const examples = {
+    'mail scanners, then the readers of the newsletter': [
+      [campaign(20, 480, 0, MAIL)], everyDay, [campaign(21, 400, 0, MAIL), campaign(22, 280, 0, MAIL), campaign(23, 160, 0, MAIL)],
+      { 20: [480, 0], 21: [0, 400], 22: [0, 280], 23: [0, 160] }],
+    'fake clicks that name a network, then a real post there': [
+      range(18, 20).map((index) => campaign(index, 400)), everyDay, [campaign(23, 720, 0, { ...FROM_AD, sessionDefaultChannelGroup: 'Organic Social' }), campaign(24, 480)],
+      { 18: [400, 0], 20: [400, 0], 23: [0, 720], 24: [0, 480] }],
+    'small spam sites, then links from other small sites': [
+      [smallSites(20, 'spam', 6)], everyDay, range(22, 26).map((index) => smallSites(index, `blog-${index}`, 1)),
+      { 20: [240, 0], 22: [0, 40], 26: [0, 40] }],
+    'a club mail that loses its own row, between two days of spam': [
+      [...clubMail, smallSites(11, 'spam', 3), smallSites(14, 'spam', 3)], withoutFirstDays, [],
+      { 11: [120, 0], 12: [0, 40], 14: [120, 0] }],
+    'a club mail that loses its own row, on a day of spam': [
+      [...clubMail, smallSites(12, 'spam', 6)], withoutFirstDays, [],
+      { 12: [240, 40] }],
+  };
+  for (const [name, [seen, days, more, expected]] of Object.entries(examples)) {
+    const then = report(together(...seen));
+    const shown = then.groups.find((group) => group.id !== 'campaign:club.example.net');
+    const word = answered(then, shown.id, 'bot');
+    const inReport = (part) => Object.fromEntries(Object.entries(part).map(([kind, list]) => [kind, list.filter((row) => days.some((index) => row.report_date === day(index)))]));
+    const later = report({ days, ...inReport(together(...seen, ...more)) });
+    const now = applyBotCorrections(later, [word]);
+    for (const [index, parts] of Object.entries(expected)) {
+      assert.deepEqual([on(now, Number(index)).bots, on(now, Number(index)).unclear, on(now, Number(index)).people], [...parts, 200], `${name}, day ${index}`);
+    }
+    assertAddsUp(now);
+    const row = now.groups.find((group) => group.id === shown.id);
+    const [[from], open] = [Object.entries(expected).find(([, [, unclear]]) => unclear > 0), later.groups.find((group) => group.id === shown.id).visits - shown.visits];
+    assert.deepEqual([row.verdict, row.outdatedCorrection], ['bot', { verdict: 'bot', from: day(Number(from)), visits: open }], name);
+    // Answered again, the row has no visits left out.
+    const again = applyBotCorrections(later, [answered(later, shown.id, 'bot')]);
+    assert.deepEqual([again.groups.find((group) => group.id === shown.id).outdatedCorrection, summarizeBotReport(again, day(0), day(LAST)).bots], [undefined, shown.visits + open], name);
+  }
+});
+
+test('"a bot" about a row without a device decides what a day had then, also when the day grows or others fill a gap', () => {
+  const soup = (index, visits) => busyPage(index, '/recipes/soup', visits, visits / 2);
+  const pages = (index, count) => ({ sources: crawl(index, count, ['es'], { engagedSessions: 0 }).map((row) => ({ ...row, landingPage: `${row.landingPage}-${index}` })), devices: [remainder(index, count)] });
+  for (const [kind, make, id] of [['campaign', campaign, 'campaign:network.example.org'], ['page', soup], ['page-crawl', pages]]) {
+    const then = report(together(make(18, 400), make(20, 400)));
+    const row = [...then.groups, ...then.crowds].find((item) => item.kind === kind && (!id || item.id === id));
+    assert.ok(row, kind);
+    const word = answered(then, row.id, 'bot');
+    const seen = new Map(row.days.map((entry) => [entry.date, entry.visits ?? entry.extra]));
+    const now = applyBotCorrections(report(together(make(17, 400), make(18, 400), make(19, 400), make(20, 600), make(21, 400))), [word]);
+    assertAddsUp(now);
+    for (const index of range(15, 23)) assert.ok(on(now, index).bots <= (seen.get(day(index)) ?? 0), `${kind}, day ${index}: ${on(now, index).bots} bots, ${seen.get(day(index))} seen`);
+    if (kind !== 'campaign') continue;
+    assert.deepEqual([17, 18, 19, 20, 21].map((index) => split(now, index)), [[0, 400, 200], [400, 0, 200], [0, 400, 200], [400, 200, 200], [0, 400, 200]]);
+    assert.deepEqual(now.groups[0].outdatedCorrection, { verdict: 'bot', from: day(17), visits: 1400 });
+  }
+});
+
+test('a few visits more on a busy day are not decided, and nobody is asked about them', () => {
+  const site = (visits) => report(busyPage(20, '/recipes/soup', visits, 150));
+  const then = site(400);
+  const word = answered(then, then.crowds[0].id, 'bot');
+  const after = (visits) => { const now = applyBotCorrections(site(visits), [word]); return [split(now, 20), now.crowds[0].outdatedCorrection]; };
+  assert.deepEqual(after(410), [[400, 0, 210], undefined]);
+  assert.deepEqual(after(450), [[400, 0, 250], { verdict: 'bot', from: day(20), visits: 50 }]);
+  assert.deepEqual(after(350), [[350, 0, 200], undefined]);
+  // What is left counts as before, as people first: nobody knows which visits it is.
+  const grown = site(450);
+  const direct = { visits: 450, engaged: 150 };
+  Object.assign(grown.crowds[0], { direct, days: [{ ...grown.crowds[0].days[0], unclear: 300 }] });
+  Object.assign(on(grown, 20), { unclear: 300, people: 350 });
+  const now = applyBotCorrections(grown, [word]);
+  assertAddsUp(now);
+  assert.deepEqual([split(now, 20), now.crowds[0].days[0].unclear, now.crowds[0].direct], [[400, 0, 250], undefined, { visits: 400, engaged: null }]);
+  const same = structuredClone(grown);
+  assert.deepEqual(applyBotCorrections(same, [answered(same, word.id, 'bot')]).crowds[0].direct, direct);
+});
+
+test('a saved answer without the visits it was given for decides nothing of a row without a device', () => {
+  const found = report(together(campaign(20, 480), { devices: [unreadClass(5)] }));
+  const read = (id, note) => botCorrections([{ kind: 'finding', key: botDecisionKey(id), status: 'marked', ...(note === undefined ? {} : { note }) }]);
+  const [ad, pupils] = ['campaign', 'device'].map((kind) => found.groups.find((group) => group.kind === kind));
+  const whole = botMarkNote(botAnswer(found, found, ad.id, []).mark);
+  const without = (shown) => `seen as ${JSON.stringify({ ...JSON.parse(whole.slice('seen as '.length)), shown })}`;
+  assert.deepEqual(split(applyBotCorrections(found, read(ad.id, whole)), 20), [480, 0, 200]);
+  for (const note of [null, 'my own words', without(undefined), without(null), without([480]), without(480), without(''), without('dc,-1'), without('dc.5'), without('DC'), without('zzzzzzzzz'), without('a,'.repeat(1000)),
+    whole.replaceAll(day(20), 'yesterday'), whole.replaceAll(day(20), '2026-13-45')]) {
+    const now = applyBotCorrections(found, read(ad.id, note));
+    assert.deepEqual(split(now, 20), [0, 480, 200], note);
+    // The person is asked again.
+    assert.deepEqual(now.groups.find((group) => group.id === ad.id).outdatedCorrection, { verdict: 'bot', from: day(20), visits: 480 }, note);
+  }
+  // A device says who it was, and "real people" calls nobody a bot.
+  assert.equal(applyBotCorrections(found, read(pupils.id, null)).groups.find((group) => group.id === pupils.id).verdict, 'bot');
+  assert.deepEqual(split(applyBotCorrections(found, [{ id: ad.id, verdict: 'people', mark: null }]), 20), [0, 0, 680]);
+  // An answer that is not saved yet is about the report on the page.
+  assert.deepEqual(split(applyBotCorrections(found, read(ad.id)), 20), [480, 0, 200]);
+});
+
+test('the longest row that a report can have fits into the note, and a larger one covers fewer days and never more', () => {
+  // 400 days are the most that a report reads.
+  const days = range(0, 399);
+  const found = report({ days, ...together(...days.map((index) => campaign(index, 40_000))) });
+  const [ad] = found.groups;
+  assert.deepEqual([ad.kind, ad.days.length], ['campaign', 400]);
+  const { mark } = botAnswer(found, found, ad.id, []);
+  const store = (kept) => { const note = botMarkNote(kept); assert.ok(note.length <= 2000, `${note.length} characters`); return botCorrections([{ kind: 'finding', key: botDecisionKey(ad.id), status: 'marked', note }])[0]; };
+  // The longest id of a row beside it.
+  const beside = [`campaign:${'n'.repeat(191)}`];
+  assert.deepEqual(store({ ...mark, beside }).mark, { ...mark, beside });
+  const all = applyBotCorrections(found, [store({ ...mark, beside })]);
+  assert.deepEqual([all.groups[0].outdatedCorrection, summarizeBotReport(all, day(0), day(399)).bots], [undefined, 16_000_000]);
+
+  // Ten million visits a day need more characters than there are.
+  const millions = mark.shown.map((_, index) => 10_000_000 + index);
+  const large = store({ ...mark, beside, shown: millions });
+  const kept = large.mark.shown.length;
+  assert.ok(kept > 200 && kept < 400, `${kept} days`);
+  assert.deepEqual(large.mark.shown, millions.slice(-kept));
+  const now = applyBotCorrections(found, [large]);
+  assert.deepEqual([399, 400 - kept, 399 - kept, 0].map((index) => on(now, index).bots), [40_000, 40_000, 0, 0]);
+  assert.deepEqual(now.groups[0].outdatedCorrection, { verdict: 'bot', from: day(0), visits: (400 - kept) * 40_000 });
+
+  // With too many rows beside it, "real people" moves to none at all.
+  const school = report({ devices: range(5, 9).map((index) => oldBrowser(index, 60)) });
+  const people = answered(school, school.groups[0].id, 'people');
+  const crowded = store({ ...people.mark, beside: range(1, 60).map((kind) => `device:chrome:windows:1280x1200:language-${kind}:old-version`) }).mark;
+  assert.deepEqual(crowded, { ...people.mark, beside: [ANY_ROW] });
+  const renamed = report({ devices: range(12, 16).map((index) => oldBrowser(index, 60, { browserVersion: '148.0.0.0' })) });
+  const verdicts = (kept) => applyBotCorrections(renamed, [{ ...people, mark: kept }]).groups.map((group) => group.verdict);
+  assert.deepEqual([verdicts(people.mark), verdicts(crowded)], [['people'], ['unclear']]);
 });
 
 test('a campaign and a card with the same source are other visits, and each has its own answer', () => {
@@ -1422,6 +1568,7 @@ test('"This is a bot" goes on only without a break and while nothing about it ch
   assert.deepEqual([goesOn.groups[0].verdict, goesOn.groups[0].outdatedCorrection, on(goesOn, 16).bots], ['bot', undefined, 60]);
   const others = {
     'after a break': range(16, 18).map((index) => oldBrowser(index, 60)),
+    'a few after a break': [oldBrowser(16, 10)],
     'three times as many': range(10, 12).map((index) => oldBrowser(index, 200)),
     'some of them stay': range(10, 12).map((index) => oldBrowser(index, 60, { engagedSessions: 11 })),
     'an older browser': range(10, 12).map((index) => oldBrowser(index, 60, { browserVersion: '119.0.6045.212' })),
@@ -1478,10 +1625,12 @@ test('the note with an answer keeps its mark, and words of a person are no mark'
   const key = botDecisionKey(found.groups[0].id);
   const read = (note) => botCorrections([{ kind: 'finding', key, status: 'dismissed', note }])[0];
   assert.deepEqual(read(botMarkNote(mark)), { id: found.groups[0].id, verdict: 'people', mark });
+  assert.equal('shown' in mark, false);
+  assert.equal('shown' in read(botMarkNote({ ...mark, to: '2026-13-45', shown: [300] })).mark, false);
   assert.ok(botMarkNote(mark).length < 2000);
   const beside = { ...mark, beside: ['device:chrome:windows:1366x1366:en-us'] };
   assert.deepEqual(read(botMarkNote(beside)).mark, beside);
-  for (const note of [null, undefined, 'a class from our school', `${botMarkNote(mark).slice(0, 20)}`]) assert.equal(read(note).mark, null);
+  for (const note of [null, 'a class from our school', `${botMarkNote(mark).slice(0, 20)}`]) assert.equal(read(note).mark, null);
   assert.equal(botMark(found, 'device:none'), null);
 });
 
