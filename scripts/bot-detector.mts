@@ -8,15 +8,23 @@
 // the objects of a museum). They make a group `unclear`, and say which way it
 // leans.
 //
-// `bot` needs evidence that people do not produce:
-//   1. One phone-size screen that names three systems or more, each with a
-//      changing mix of old browser versions, all of them shortened.
-//   2. One rare screen on which twelve or more shortened versions come in a week,
-//      none of them in half of the visits, and on which nobody reads.
-//   3. A square screen in a size that is not known to be sold, or one taller than
-//      any monitor, on which nobody reads and which hardly ever opens a page twice
-//      on a site whose visitors keep coming to the same pages.
-// GA4's remainder row is `notChecked`, which is neither.
+// `bot` needs evidence that people are not known to produce together. Nobody
+// stays, no visit opens a second page, on some day the group makes more visits
+// than all visitors from known sources together, and its device is one of these:
+//   1. One phone-size screen that names three systems or more, each with a mix of
+//      shortened versions that were old at the time. Every visit must open
+//      another page, on a site whose visitors keep coming to the same pages.
+//   2. A square or page-long screen with an old or shortened version, in a size
+//      that is not known to be sold, and that no known visitor of the site has.
+//      It must not keep coming to the same pages either, as far as GA4 lists them.
+//
+// It is `high`, and gets a rule, only when the device also says what none can: a
+// part of the first kind claims to be Chrome on an iPhone as no iPhone does, and
+// no text size turns a square screen that is sold into one of the second kind.
+//
+// A page is known only where GA4 lists it. GA4 lists the largest rows of a day,
+// so the pages of a group can be unknown, and then nothing is said about them.
+// GA4's remainder row is `notChecked`, which is neither bot nor people.
 //
 // Every other finding that says something about bots reads this report.
 
@@ -25,7 +33,7 @@ import type {
   BotLeaning, BotNote, BotReport,
 } from '../packages/contract/src/bot-detector.mts';
 import { BOT_MIN_VISITS_FOR_SHARE } from '../packages/contract/src/bot-detector.mts';
-import { GONE_DAYS, burstNotes, describeSections, formatCount, listed } from '../packages/contract/src/bot-bursts.mts';
+import { GONE_DAYS, absenceOf, burstNotes, describeSections, formatCount, listed } from '../packages/contract/src/bot-bursts.mts';
 import {
   VisitorPages, cleanBrowser, cleanChannel, cleanLanguage, cleanSource, cleanSystem, cleanVersion, codeOf, nameId,
 } from './visitor-text.mts';
@@ -57,6 +65,10 @@ const READS = { engaged: 0.3, pagesPerVisit: 1.3 };
 const STAYED = 0.5;
 /** Fewer visits from known sources than this say nothing about what is usual. */
 const MIN_KNOWN_VISITS = 50;
+/** What is usual is read from the two weeks that end with a visit's own day, so
+ * it stays what it was when later days arrive. The first days of a report have
+ * no such weeks before them and use the first two weeks there are. */
+const USUAL_DAYS = 14;
 /** A shortened version is odd only where at most one known visitor in ten has
  * one. Some privacy browsers report it too, and some sites attract them. */
 const SHORT_VERSION_USUAL = 0.1;
@@ -70,10 +82,10 @@ const BEHIND = 0.25;
 const NEARLY_ALL = 0.8;
 /** One phone-size screen that names three systems, each in a tenth of its visits
  * and at least ten times. A phone's browser can name two: its own, and a
- * computer's for "desktop site". People who set this screen by hand have the
- * version of their computers, which is one, or two while an update spreads. So
- * each system must show three versions, and none in more than three quarters, and
- * most of them must be old here: in a normal week most people have the newest.
+ * computer's for "desktop site". Most people who set this screen by hand have a
+ * current version. So each system must show three versions, and none in more than
+ * three quarters, and most of them must be old at the time. Computers of schools
+ * that are updated at different times do that too, so it names nobody alone.
  *
  * Two such systems are enough when one is iOS, and the third then needs old
  * versions only. Chromium's documentation says that it does not shorten the
@@ -92,9 +104,12 @@ const RARE_SCREEN = { share: 0.005, minKnown: 200 };
 /** Phones are up to 500 wide and one and a half to two and a half times as tall.
  * Bar-shaped shop displays have 480 x 1920 or 360 x 1920 when they stand upright. */
 const PHONE_SCREEN = { maxWidth: 500, minTall: 1.5, maxTall: 2.5 };
-/** The square monitor for offices that is on sale has 1920 x 1920, and Windows
- * reports less when it enlarges its text by 125%, 150%, 175% or 200%. */
-const SOLD_SQUARES = new Set([1920, 1536, 1280, 1097, 960]);
+/** Square displays that are sold: small ones for devices and terminals, a monitor
+ * for offices with 1920 x 1920, and one with 2160 x 2160. A system that enlarges
+ * its text reports fewer pixels: in steps of a quarter, and on Windows by any
+ * whole percentage up to 500. Other sizes exist too. This list only says which
+ * are known. */
+const SOLD_SQUARES = { widths: [480, 720, 800, 1080, 1440, 1920, 2160], steps: [100, 125, 150, 175, 200], maxPercent: 500 };
 /** An 8K monitor on its side is 7,680 tall. */
 const PAGE_LONG_HEIGHT = 8000;
 /** Of 100 visits, a machine that walks through a site opens at least 90 different
@@ -108,6 +123,13 @@ const FEW_PAGES = 0.5;
 const SCREEN_IS_THE_GROUP = 0.8;
 /** Two reports count the same visits when they agree to within a quarter. */
 const REPORTS_AGREE = 1.25;
+/** A group's pages are known when GA4 lists at least half of its visits. */
+const PAGES_KNOWN = 0.5;
+/** One day's visits are compared twenty at a time. */
+const DAY_SAMPLE = 20;
+/** Known visitors do not have a screen when it makes at most one known visit for
+ * each hundred of the group. */
+const KNOWN_WITH_SCREEN = 0.01;
 /** Visits without a page view: under one view in two visits. */
 const NO_PAGE_VIEWS = 0.5;
 /** Another group goes on for one that ended when it makes half of its visits. */
@@ -125,9 +147,10 @@ const MAIN_PART = 0.5;
 /** A group's size and the crawl's extra visits fit from half to one and a half. */
 const SIZES_FIT = { from: 0.5, to: 1.5 };
 
-/** A busy day has half as many visits again as the middle day, and bots made less
- * than a fifth of the rise. */
-const BUSY = { timesUsual: 1.5, extra: 100, automated: 0.2 };
+/** A busy day has half as many visits again as the middle one of the same weekday,
+ * where three others say what that is, and bots made less than a fifth of the
+ * rise. Two more like it in other weeks make it a normal one. */
+const BUSY = { timesUsual: 1.5, extra: 100, automated: 0.2, sameWeekdays: 3, repeated: 2 };
 /** One page or source: five times its usual day, and a tenth of the whole day. */
 const PEAK = { timesUsual: 5, extra: 100, dayShare: 0.1 };
 /** What crowds of people do. Any one of these alone could be a bot. */
@@ -135,7 +158,6 @@ const PEOPLE_SIGNS = { knownSource: 0.6, engaged: 0.5, pagesPerVisit: 1.2, devic
 
 /** A rule may match one other visit for each hundred of the group. */
 const WRONGLY_AFFECTED = 0.01;
-
 
 /** Groups in the report. Bots are what the owner acts on, so they get the room. */
 const LISTED = { bot: 40, unclear: 20, crowds: 20, examples: 5, sections: 5, technical: 8 };
@@ -375,6 +397,7 @@ const SYSTEM_NAMES: Record<string, string> = {
 };
 const systemName = (os: string): string => SYSTEM_NAMES[os] ?? `a ${os} device`;
 
+const weekdayOf = (date: string): number => new Date(`${date}T00:00:00Z`).getUTCDay();
 const dayAfter = (date: string, days: number): string =>
   new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 
@@ -437,24 +460,29 @@ interface Usual {
   /** Share of known Chrome, Edge and Opera visits with a shortened version, or
    * null with too few of them. */
   shortShare: number | null;
-  /** Unknown is not odd: a site that cannot tell does not use the sign. */
-  shortIsOdd: boolean;
-  /** Whether nearly nobody with a known source has this version. */
+  /** Whether a row hides its version at a time when few known visitors did.
+   * Unknown is not odd: a site that cannot tell does not use the sign. */
+  isOddlyShort: (row: DeviceRow) => boolean;
+  /** Whether nearly nobody with a known source had this version then. */
   isRare: (row: DeviceRow) => boolean;
-  /** Whether most visitors with a known source have a newer version. */
+  /** Whether most visitors with a known source had a newer version then. */
   isBehind: (row: DeviceRow) => boolean;
-  /** Whether nearly nobody with a known source has this screen. */
-  isRareScreen: (screen: string) => boolean;
-  /** Visits from known sources on each page, over all counted days. */
-  perPage: number[];
+  /** Known visits up to a day: all of them, and those with a screen. */
+  knownUntil: (date: string, screen: string) => { visits: number; withScreen: number };
+  knownOn: VisitsOn;
+  /** `differentPages` of known visitors around the days of a group, or null. */
+  spread: (from: string, to: string, sample: number) => number | null;
 }
 
-function usualVisitors(rows: DeviceRow[], pages: { page: number; visits: number }[]): Usual {
-  const known = rows.filter((row) => row.sourced && !row.provisional);
-  const chromium = known.filter((row) => CHROMIUM.has(row.browser));
-  const chromiumVisits = visitsOf(chromium);
-  const versions = new Map<string, { common: Set<string>; newest: number; all: [version: number, share: number][] }>();
-  const learn = (key: (row: DeviceRow) => string) => {
+type Versions = Map<string, { common: Set<string>; newest: number; all: [version: number, share: number][] }>;
+
+const ownSystem = (row: DeviceRow) => `${row.browserId}|${row.osId}`;
+
+/** The versions that known visitors of some days had, by browser and system. Few
+ * of them run Linux. The other systems then say what is usual. */
+function versionsOf(known: DeviceRow[]): Versions {
+  const versions: Versions = new Map();
+  for (const key of [ownSystem, (row: DeviceRow) => row.browserId]) {
     for (const [name, members] of groupBy(known, key)) {
       const total = visitsOf(members);
       if (total < MIN_KNOWN_VISITS) continue;
@@ -462,18 +490,49 @@ function usualVisitors(rows: DeviceRow[], pages: { page: number; visits: number 
       const common = all.filter(([, visits]) => visits / total > RARE_VERSION_SHARE).map(([value]) => value);
       versions.set(name, { common: new Set(common), newest: Math.max(0, ...common.map(Number)), all: all.map(([version, visits]) => [Number(version), visits / total]) });
     }
+  }
+  return versions;
+}
+
+function shortShareOf(known: DeviceRow[]): number | null {
+  const chromium = known.filter((row) => CHROMIUM.has(row.browser));
+  const visits = visitsOf(chromium);
+  return visits < MIN_KNOWN_VISITS ? null : visitsOf(chromium.filter(isShort)) / visits;
+}
+
+function usualVisitors(rows: DeviceRow[], pages: { page: number; visits: number; date: string }[]): Usual {
+  const known = rows.filter((row) => row.sourced && !row.provisional);
+  const byDate = groupBy(known, (row) => row.date);
+  const pagesByDate = groupBy(pages, (row) => row.date);
+  const knownByDate = new Map(ranked(rows.filter((row) => row.sourced), (row) => row.date));
+  /** The first and last day that say what was usual from one day to another. */
+  const around = (from: string, to: string, first: string): [string, string] => {
+    const start = [from, dayAfter(to, 1 - USUAL_DAYS)].sort()[0] ?? from;
+    return start >= first ? [start, to] : [first, [to, dayAfter(first, USUAL_DAYS - 1)].sort()[1] ?? to];
   };
-  // Few known visitors run Linux. The other systems then say what is usual.
-  const own = (row: DeviceRow) => `${row.browserId}|${row.osId}`;
-  learn(own);
-  learn((row) => row.browserId);
-  const shortShare = chromiumVisits < MIN_KNOWN_VISITS ? null : visitsOf(chromium.filter(isShort)) / chromiumVisits;
-  const knownVisits = visitsOf(known);
-  const screens = new Map(ranked(known, (row) => row.screen));
-  const usualFor = (row: DeviceRow) => versions.get(own(row)) ?? versions.get(row.browserId);
+  const firstDevices = firstOf(rows);
+  const firstPages = [...pagesByDate.keys()].sort()[0] ?? '';
+  const within = <T,>(days: Map<string, Some<T>>, [from, to]: [string, string]): T[] =>
+    [...days].filter(([date]) => date >= from && date <= to).flatMap(([, members]) => members);
+  const times = new Map<string, { versions: Versions; shortIsOdd: boolean }>();
+  const at = ({ date }: DeviceRow) => {
+    const days = around(date, date, firstDevices);
+    const found = times.get(days[1]);
+    if (found) return found;
+    const then = within(byDate, days);
+    const share = shortShareOf(then);
+    const time = { versions: versionsOf(then), shortIsOdd: share !== null && share <= SHORT_VERSION_USUAL };
+    times.set(days[1], time);
+    return time;
+  };
+  const usualFor = (row: DeviceRow) => {
+    const { versions } = at(row);
+    return versions.get(ownSystem(row)) ?? versions.get(row.browserId);
+  };
+  const spreads = new Map<string, number | null>();
   return {
-    shortShare,
-    shortIsOdd: shortShare !== null && shortShare <= SHORT_VERSION_USUAL,
+    shortShare: shortShareOf(known),
+    isOddlyShort: (row) => isShort(row) && at(row).shortIsOdd,
     isRare: (row) => {
       const usual = usualFor(row);
       const version = major(row.version);
@@ -485,8 +544,20 @@ function usualVisitors(rows: DeviceRow[], pages: { page: number; visits: number 
       const version = major(row.version);
       return usual !== undefined && version !== '' && sum(usual.all.filter(([other]) => other <= Number(version)).map(([, share]) => share)) <= BEHIND;
     },
-    isRareScreen: (screen) => knownVisits >= RARE_SCREEN.minKnown && (screens.get(screen) ?? 0) <= knownVisits * RARE_SCREEN.share,
-    perPage: ranked(pages, (row) => String(row.page)).map(([, visits]) => visits),
+    knownUntil: (date, screen) => {
+      const until = known.filter((row) => row.date <= date);
+      return { visits: visitsOf(until), withScreen: visitsOf(until.filter((row) => row.screen === screen)) };
+    },
+    knownOn: (date) => knownByDate.get(date) ?? 0,
+    spread: (from, to, sample) => {
+      const days = around(from, to, firstPages);
+      const key = `${days.join()}|${sample}`;
+      const found = spreads.get(key);
+      if (found !== undefined) return found;
+      const spread = differentPages(ranked(within(pagesByDate, days), (row) => String(row.page)).map(([, visits]) => visits), sample);
+      spreads.set(key, spread);
+      return spread;
+    },
   };
 }
 
@@ -509,18 +580,63 @@ function differentPages(perPage: number[], sample: number): number | null {
   return different / sample;
 }
 
-/** Where the visits of a group landed. */
+/** Where the visits of a group landed, as far as the page report lists them. */
 interface Landed {
   /** Visits of the group on days the page report covers. */
   visits: number;
   listedVisits: number;
-  /** At least this many different pages. */
+  /** Different pages among the listed visits. */
   pages: number;
   rows: LandingRow[];
-  /** `differentPages` of the group and of known visitors, or null when there are
-   * too few visits to say. */
-  different: number | null;
+  /** The least and the most that `differentPages` of the group can be, or null
+   * when its pages are not known or its visits are too few. */
+  different: { least: number; most: number } | null;
+  /** The same of known visitors around those days. */
   usual: number | null;
+  /** `differentPages` of each day whose pages are known. */
+  byDay: Map<string, number>;
+  /** The day with the most different pages among those with enough visits to
+   * measure it alone, or null. It stays what it was when later days arrive. */
+  widest: { date: string; least: number } | null;
+}
+
+interface LandedDay { date: string; visits: number; unlisted: number; listed: Map<string, number>; cutoff: number; channels: number }
+
+/** The visits of each page if the unlisted ones went to as few pages as they can
+ * have: a row that is not listed is no larger than the smallest listed one, and
+ * the Direct and Unassigned visits to one page are two rows. */
+function onFewestPages(days: LandedDay[]): number[] {
+  const pages = new Map<string, number>();
+  for (const day of days) for (const [page, visits] of day.listed) pages.set(page, (pages.get(page) ?? 0) + visits);
+  for (const day of days) {
+    let left = day.unlisted;
+    const put = (page: string, rows: number) => {
+      const visits = Math.min(left, rows * day.cutoff);
+      if (visits > 0) pages.set(page, (pages.get(page) ?? 0) + visits);
+      left -= visits;
+    };
+    for (const [page] of [...pages].sort((one, other) => other[1] - one[1])) {
+      if (left <= 0) break;
+      put(page, day.listed.has(page) ? day.channels - 1 : day.channels);
+    }
+    for (let next = pages.size; left > 0; next += 1) put(`unlisted ${next}`, day.channels);
+  }
+  return [...pages.values()];
+}
+
+/** The same if every unlisted visit went to a page of its own. */
+const onMostPages = (days: LandedDay[]): number[] => [
+  ...ranked(days.flatMap((day) => [...day.listed].map(([page, visits]) => ({ page, visits }))), (row) => row.page).map(([, visits]) => visits),
+  ...Array<number>(Math.round(sum(days.map((day) => day.unlisted)))).fill(1),
+];
+
+/** The least and the most different pages, or null when they are not known. */
+function spreadOf(days: LandedDay[], sample: number): Landed['different'] {
+  const visits = visitsOf(days);
+  if (visits - sum(days.map((day) => day.unlisted)) < visits * PAGES_KNOWN) return null;
+  const least = differentPages(onFewestPages(days), sample);
+  const most = differentPages(onMostPages(days), sample);
+  return least === null || most === null ? null : { least, most };
 }
 
 /**
@@ -528,9 +644,9 @@ interface Landed {
  * the browser, so this answers for a group only when the group makes nearly all
  * of the screen's visits without a known source, and the two reports agree.
  *
- * The page report lists the largest rows of a day and adds up the rest. Visits
- * it did not list were in rows no larger than the smallest listed one, which
- * says how many different pages they reached at least.
+ * The page report lists the largest rows of a day and adds up the rest. What it
+ * did not list is not known, so it is never stated, and where it is most of the
+ * group, nothing is said about the group's pages at all.
  */
 function landedOn(members: Some<DeviceRow>, all: DeviceRow[], landings: Map<string, Some<LandingRow>>, marks: Map<string, DayMarks>, usual: Usual): Landed | null {
   const screen = members[0].screen;
@@ -539,45 +655,47 @@ function landedOn(members: Some<DeviceRow>, all: DeviceRow[], landings: Map<stri
   const onScreen = all.filter((row) => row.screen === screen && !row.sourced && ownDays.has(row.date));
   if (own.length === 0 || visitsOf(own) < visitsOf(onScreen) * SCREEN_IS_THE_GROUP) return null;
   const rows: LandingRow[] = [];
-  let visits = 0;
-  let unlistedVisits = 0;
-  let unlistedPages = 0;
+  const days: LandedDay[] = [];
   for (const [date, dayRows] of ownDays) {
     const mark = marks.get(date);
     if (!mark) continue;
     const found = landings.get(`${date}|${screen}`) ?? [];
-    const dayVisits = visitsOf(dayRows);
-    const listedVisits = visitsOf(found);
-    if (mark.cutoff === null && listedVisits * REPORTS_AGREE < dayVisits) return null;
-    const unlisted = Math.max(0, dayVisits - listedVisits);
-    // Direct and Unassigned visits to one page are two rows.
-    const channels = new Set(dayRows.map((row) => row.channel)).size;
-    // The unlisted pages of two days can be the same ones.
-    if (mark.cutoff !== null) unlistedPages = Math.max(unlistedPages, unlisted / (mark.cutoff * channels));
-    unlistedVisits += unlisted;
-    visits += dayVisits;
+    const visits = visitsOf(dayRows);
+    const unlisted = Math.max(0, visits - visitsOf(found));
+    if (mark.cutoff === null && visitsOf(found) * REPORTS_AGREE < visits) return null;
+    days.push({
+      date, visits, unlisted, listed: new Map(ranked(found, (row) => String(row.page))),
+      cutoff: mark.cutoff ?? 1, channels: new Set(dayRows.map((row) => row.channel)).size,
+    });
     rows.push(...found);
   }
+  const visits = visitsOf(days);
   const listedVisits = visitsOf(rows);
   if (visits === 0 || listedVisits > visitsOf(onScreen) * REPORTS_AGREE) return null;
-  const perPage = ranked(rows, (row) => String(row.page)).map(([, value]) => value);
-  const listedPages = perPage.length;
-  if (unlistedPages >= 1) perPage.push(...Array<number>(Math.floor(unlistedPages)).fill(unlistedVisits / Math.floor(unlistedPages)));
-  else if (unlistedVisits > 0) perPage.push(unlistedVisits);
   const sample = visits >= SPREAD.sample ? SPREAD.sample : SPREAD.smallSample;
+  const different = spreadOf(days, sample);
+  const [widest = null] = days.flatMap((day) => {
+    const spread = spreadOf([day], SPREAD.sample);
+    return spread ? [{ date: day.date, least: spread.least }] : [];
+  }).sort((left, right) => right.least - left.least || left.date.localeCompare(right.date));
   return {
-    visits, listedVisits, rows, pages: listedPages + unlistedPages,
-    different: differentPages(perPage, sample), usual: differentPages(usual.perPage, sample),
+    visits, listedVisits, rows, different, widest, pages: new Set(rows.map((row) => row.page)).size,
+    usual: different && usual.spread(firstOf(own), lastDay(own), sample),
+    byDay: new Map(days.flatMap((day): [string, number][] => {
+      const spread = spreadOf([day], DAY_SAMPLE);
+      return spread ? [[day.date, (spread.least + spread.most) / 2]] : [];
+    })),
   };
 }
 
-const walks = (landed: Landed | null): boolean =>
-  landed !== null && landed.different !== null && landed.different >= SPREAD.machine;
+/** Every visit opened another page, whatever the unlisted ones did: on all its
+ * days together, or on one of them while the others still spread widely. A
+ * program that walks through a site for weeks comes back to some pages. */
+const walks = (landed: Landed | null): boolean => landed !== null && landed.different !== null &&
+  (landed.different.least >= SPREAD.machine || ((landed.widest?.least ?? 0) >= SPREAD.machine && landed.different.least >= SPREAD.people));
 /** A spread that this site's own visitors do not show. */
-const walksUnlikePeople = (landed: Landed | null): boolean =>
-  walks(landed) && landed !== null && landed.usual !== null && landed.usual <= SPREAD.people;
-const staysOnFewPages = (landed: Landed | null): boolean =>
-  landed !== null && landed.different !== null && landed.different < FEW_PAGES;
+const walksUnlikePeople = (landed: Landed | null): boolean => walks(landed) && (landed?.usual ?? 1) <= SPREAD.people;
+const staysOnFewPages = (landed: Landed | null): boolean => (landed?.different?.most ?? 1) < FEW_PAGES;
 
 // ---------------------------------------------------------------------------
 // Page crawls
@@ -721,6 +839,8 @@ function posthogCheck(rows: Row[], reports: { name: string; marks: Map<string, D
 interface Judged {
   verdict: 'bot' | 'unclear';
   certainty: BotCertainty | null;
+  /** Only the days that GA4 is still counting keep the certainty from `high`. */
+  sureOnceCounted?: boolean;
   leaning: BotLeaning;
   evidence: BotEvidence[];
   missing: string[];
@@ -768,7 +888,7 @@ interface Behavior {
   mostlyStayed: boolean;
   /** Some part stayed and opened more pages. */
   reads: boolean;
-  /** Nearly all versions are shortened, or old here. */
+  /** Nearly all versions are shortened, or were rare when they came. */
   oddVersion: boolean;
   found: BotEvidence[];
 }
@@ -778,7 +898,7 @@ function behavior(rows: DeviceRow[], usual: Usual, landed: Landed | null): Behav
   const pages = pagesPerVisit(totals);
   const seconds = secondsPerVisit(totals);
   const engaged = engagedShare(totals);
-  const short = usual.shortIsOdd ? visitsOf(rows.filter(isShort)) / totals.visits : 0;
+  const short = visitsOf(rows.filter(usual.isOddlyShort)) / totals.visits;
   const rare = visitsOf(rows.filter(usual.isRare)) / totals.visits;
   const signs = {
     totals,
@@ -810,19 +930,40 @@ function behavior(rows: DeviceRow[], usual: Usual, landed: Landed | null): Behav
 /** How the group moved through the site, next to how known visitors do. */
 function spreadEvidence(landed: Landed | null): BotEvidence[] {
   if (landed === null || landed.different === null) return [];
-  const [own, people] = [landed.different, landed.usual].map((value) => (value === null ? null : Math.round(value * 100)));
-  const known = people === null ? '' : ` Of 100 visits from known sources about ${people} do.`;
-  const detail = `${formatCount(landed.visits)} visits to at least ${formatCount(landed.pages)} different pages. ` +
-    (landed.listedVisits < landed.visits * 0.9
-      ? `The page report lists ${formatCount(landed.listedVisits)} of them. The rest were in rows too small to list, so they went to many different pages.`
-      : 'The page report lists them by screen size.');
+  const known = landed.usual === null ? '' : ` Of 100 visits from known sources about ${Math.round(landed.usual * 100)} do.`;
+  const all = landed.listedVisits >= landed.visits;
+  const detail = `The page report lists ${all ? 'the pages of all its visits by screen size' : `${formatCount(landed.listedVisits)} of its ${formatCount(landed.visits)} visits by screen size`}: ` +
+    `${plural(landed.pages, 'different page')}.${all ? '' : ' The others were in rows too small to list.'}`;
   if (walks(landed)) {
     return [evidence('one-visit-per-page', walksUnlikePeople(landed) ? 'strong' : 'context',
-      `It hardly ever opened a page twice: of 100 of its visits about ${own} went to different pages.${known}`, detail, [DEVICES, LANDINGS, ACQUISITION], true)];
+      `It hardly ever opened a page twice: of 100 of its visits at least ${Math.floor(landed.different.least * 100)} went to different pages${
+        landed.different.least < SPREAD.machine && landed.widest ? `, and on ${formatDay(landed.widest.date)} at least ${Math.floor(landed.widest.least * 100)}` : ''}.${known}`, detail, [DEVICES, LANDINGS, ACQUISITION], true)];
   }
   return staysOnFewPages(landed)
     ? [evidence('few-pages', 'context', 'Its visits went to the same pages again and again, as when people follow one link.', detail, [DEVICES, LANDINGS], true)] : [];
 }
+
+/** A group next to all visitors from known sources. Volume alone names nobody,
+ * because a shared link brings many visits too. */
+interface Outnumbered { date: string; visits: number; known: number }
+
+/** The largest day on which it made more visits than all known visitors, if there
+ * is one. Both counts are from the device report, on a day that GA4 did not cut. */
+function outnumbersKnown(rows: DeviceRow[], usual: Usual, isWhole: (date: string) => boolean): Outnumbered | null {
+  const days = ranked(rows.filter((row) => isWhole(row.date)), (row) => row.date).map(([date, visits]) => ({ date, visits, known: usual.knownOn(date) }));
+  return days.find(({ visits, known }) => visits >= MIN_ORDINARY_VISITS && known >= MIN_BOT_VISITS && visits > known) ?? null;
+}
+
+/** Whether visitors from known sources do not have this screen. Counted up to the
+ * group's last day, so one who comes weeks later does not change the answer. */
+function nobodyKnownHas(rows: Some<DeviceRow>, usual: Usual): { visits: number; withScreen: number } | null {
+  const known = usual.knownUntil(lastDay(rows), rows[0].screen);
+  return known.visits >= RARE_SCREEN.minKnown && known.withScreen <= visitsOf(rows) * KNOWN_WITH_SCREEN ? known : null;
+}
+
+const outnumberEvidence = ({ date, visits, known }: Outnumbered): BotEvidence => evidence('outnumbers-known-visitors', 'strong',
+  `On ${formatDay(date)} it made more visits than all visitors from known sources together.`,
+  `${formatCount(visits)} visits, against ${formatCount(known)} from known sources that Google Analytics describes by device.`);
 
 const channelsOf = (rows: DeviceRow[]): string =>
   ranked(rows, (row) => row.channel).slice(0, 3).map(([channel, visits]) => `${channel || '(not set)'} ${formatCount(visits)}`).join(', ');
@@ -843,16 +984,27 @@ function context(rows: DeviceRow[], totals: Totals): BotEvidence[] {
 const NO_NETWORK = 'Google Analytics does not share the network of a visitor, so Notice cannot check who runs it.';
 const SHARED_SCREEN = 'Other visitors have the same screen, and Google Analytics lists pages by screen only, so Notice cannot say which pages it opened.';
 
+const pagesNotKnown = (listedVisits: number, visits: number): string =>
+  `Notice cannot say which pages it opened. Google Analytics lists the pages of ${listedVisits === 0 ? 'none' : `only ${formatCount(listedVisits)}`} of its ${formatCount(visits)} visits.`;
+
 /** What Notice could not see, for every kind of group. */
 function gaps(rows: DeviceRow[], { totals }: Behavior, landed: Landed | null): string[] {
   const counting = visitsOf(rows.filter((row) => row.provisional));
   return [
     NO_NETWORK,
     ...(landed === null ? [SHARED_SCREEN] : []),
+    ...(landed !== null && landed.listedVisits < landed.visits * PAGES_KNOWN ? [pagesNotKnown(landed.listedVisits, landed.visits)] : []),
     ...(landed !== null && landed.usual === null && landed.different !== null ? ['Too few visits came from known sources to say how people move through this site.'] : []),
     ...(totals.engaged === null || totals.seconds === null ? ['Google Analytics did not state for every visit whether anybody stayed to read.'] : []),
     ...(counting > 0 ? [`Google Analytics is still counting ${plural(counting, 'visit')} of this group. How many people read can still change.`] : []),
   ];
+}
+
+/** How sure Notice is of a bot. `isBeyondPeople` says that it did what no known
+ * crowd does, which is more than a verdict needs. */
+function sureness(rows: DeviceRow[], isBot: boolean, isBeyondPeople: boolean): Pick<Judged, 'certainty' | 'sureOnceCounted'> {
+  const isSure = isBot && isBeyondPeople && visitsOf(rows) >= MIN_HIGH_CERTAINTY_VISITS;
+  return { certainty: !isBot ? null : isSure && isCounted(rows) ? 'high' : 'medium', sureOnceCounted: isSure && !isCounted(rows) };
 }
 
 /** Whether most of a group's visits are on days that GA4 has finished. */
@@ -882,10 +1034,18 @@ function switchesVersions(system: DeviceRow[]): boolean {
     versions.filter(([, value]) => value >= visits * MANY_SYSTEMS.versionShare).length >= MANY_SYSTEMS.versions;
 }
 
-/** One phone-size screen that names many systems with a changing mix of old,
- * shortened versions. `rows` are the visits that shorten their version. */
-function mixesSystems(rows: DeviceRow[], usual: Usual): boolean {
-  const week = busiestWeek(rows);
+/** The visits on one phone-size screen that carry the evidence, or null without
+ * it. `rows` shorten their version and have no known source.
+ *
+ * People can have the same phone. So only versions that were old at the time
+ * count, and only days on which the screen also says what no phone says. */
+function mixesSystems(rows: DeviceRow[], usual: Usual): Some<DeviceRow> | null {
+  const isNoPhone = (row: DeviceRow) => NEVER_A_PHONE.has(row.os) || isNoIphone(row);
+  const mixed = [...groupBy(rows, (row) => row.date).values()].filter((day) => {
+    const old = day.filter(usual.isBehind);
+    return old.some(isNoPhone) && new Set(old.map((row) => row.osId)).size > 1;
+  }).flat();
+  const week = busiestWeek(mixed);
   const visits = visitsOf(week);
   const old = [...groupBy(week, (row) => row.osId).values()].filter((system) => {
     const own = visitsOf(system);
@@ -893,114 +1053,154 @@ function mixesSystems(rows: DeviceRow[], usual: Usual): boolean {
   });
   const switching = old.filter(switchesVersions);
   const needed = switching.some(([row]) => isNoIphone(row)) ? MANY_SYSTEMS.withIos : MANY_SYSTEMS.systems;
-  return visits >= MIN_BOT_VISITS && old.length >= MANY_SYSTEMS.systems && old.some(([row]) => NEVER_A_PHONE.has(row.os)) && switching.length >= needed;
+  return visits >= MIN_BOT_VISITS && old.length >= MANY_SYSTEMS.systems && old.some(([row]) => NEVER_A_PHONE.has(row.os)) && switching.length >= needed
+    ? some(mixed.filter(usual.isBehind)) : null;
 }
 
-function judgeSystems(rows: Some<DeviceRow>, usual: Usual, landed: Landed | null): Judged {
+type Leaning = Pick<Behavior, 'mostlyStayed' | 'reads' | 'unread' | 'stayed'>;
+
+/** Which way an unclear group with an odd device looks. */
+const leaningOf = (signs: Leaning, landed: Landed | null): BotLeaning =>
+  (signs.mostlyStayed || signs.reads ? 'people' : signs.unread && !signs.stayed && !staysOnFewPages(landed) ? 'bot' : null);
+
+/** Nobody stayed, no part of it did, and no visit opened a second page. */
+const didNothing = (signs: Behavior): boolean => signs.onePage && signs.unread && !signs.stayed && !signs.reads;
+
+/** What people did that a program rarely does, for the sentence about a group. */
+const didLikePeople = (signs: Behavior): string =>
+  (signs.reads ? 'some of its visitors read several pages, as people do' : `${signs.mostlyStayed ? 'many' : 'some'} of its visitors stayed, as people do`);
+
+function judgeSystems(rows: Some<DeviceRow>, usual: Usual, landed: Landed | null, isWhole: (date: string) => boolean): Judged {
   const signs = behavior(rows, usual, landed);
   const { totals } = signs;
-  const isBot = signs.onePage && !signs.reads;
+  const outnumbered = outnumbersKnown(rows, usual, isWhole);
+  const isBot = outnumbered !== null && didNothing(signs) && walksUnlikePeople(landed);
+  const falseIphones = visitsOf(rows.filter(isNoIphone));
   const systems = ranked(rows, (row) => row.os);
   const versions = ranked(rows, (row) => major(row.version));
   return {
     verdict: isBot ? 'bot' : 'unclear',
-    certainty: !isBot ? null : signs.unread && isCounted(rows) && totals.visits >= MIN_HIGH_CERTAINTY_VISITS ? 'high' : 'medium',
-    leaning: isBot ? null : signs.reads ? 'people' : 'bot',
+    ...sureness(rows, isBot, falseIphones >= totals.visits * MANY_SYSTEMS.share),
+    leaning: isBot ? null : leaningOf(signs, landed),
     missing: gaps(rows, signs, landed),
     evidence: [
       evidence('changes-system', 'strong',
         `It always has the same browser and the same phone-size screen, ${formatScreen(rows[0].screen)}, but says it runs on ${listed(systems.map(([os]) => systemName(os)), 5)}.`,
         systems.map(([os, visits]) => `${os} ${formatCount(visits)}`).join(', ')),
       evidence('changes-version', 'strong',
-        `It keeps switching between browser versions that are old here: ${listed(versions.map(([version]) => version), 6)}. People who set such a screen by hand all have the version of their own computer.${
-          rows.some(isNoIphone) ? ' Part of it says it is Chrome on an iPhone and shortens its version, which Chrome does not do there.' : ''}`,
+        `It keeps switching between browser versions that were already old: ${listed(versions.map(([version]) => version), 6)}. Most people who set such a screen by hand have a current version.`,
         versions.slice(0, LISTED.technical).map(([version, visits]) => `${version}: ${formatCount(visits)}`).join(', ')),
+      ...(falseIphones > 0 ? [evidence('false-iphone', 'strong',
+        'Part of it says it is Chrome on an iPhone and shortens its version, which Chrome does not do there.', `${plural(falseIphones, 'visit')}.`)] : []),
+      ...(outnumbered ? [outnumberEvidence(outnumbered)] : []),
       ...signs.found, ...context(rows, totals),
     ],
     why: isBot
-      ? `One phone-size screen says it runs on ${listed(systems.map(([os]) => plainSystem(os)), 5)}, and it keeps switching between old browser versions.`
-      : `One phone-size screen names many systems. But ${signs.reads ? 'some of its visitors read several pages, as people do' : 'what it did on the site does not settle it'}.`,
+      ? `One phone-size screen says it runs on ${listed(systems.map(([os]) => plainSystem(os)), 5)}, with old browser versions. It hardly ever opened a page twice, and almost nobody stayed to read.`
+      : `One phone-size screen names many systems with old browser versions. But ${signs.reads || signs.stayed ? didLikePeople(signs)
+        : staysOnFewPages(landed) ? 'it kept coming to the same pages, as a class with one link does'
+          : 'people who try out the phone view on many computers can look the same'}.`,
   };
 }
 
-/** Many shortened versions at once on one rare screen. */
-function mixesVersions(rows: Some<DeviceRow>, all: DeviceRow[], usual: Usual): boolean {
-  const [{ os, screen }] = rows;
-  if (!COMPUTERS.has(os) || isPhoneScreen(rows[0]) || !usual.isRareScreen(screen)) return false;
-  const known = visitsOf(all.filter((row) => row.screen === screen && row.sourced));
-  if (known > visitsOf(rows) * (1 - NO_SOURCE_SHARE)) return false;
+/** Many shortened versions at once on one rare screen. Computers that are updated
+ * at different times, in shops or libraries, look the same. */
+function mixesVersions(rows: Some<DeviceRow>, usual: Usual): boolean {
+  if (!COMPUTERS.has(rows[0].os) || isPhoneScreen(rows[0])) return false;
+  const known = usual.knownUntil(lastDay(rows), rows[0].screen);
+  if (known.visits < RARE_SCREEN.minKnown || known.withScreen > Math.min(known.visits * RARE_SCREEN.share, visitsOf(rows) * (1 - NO_SOURCE_SHARE))) return false;
   const week = busiestWeek(rows);
   const visits = visitsOf(week);
   const versions = ranked(week, (row) => major(row.version));
   return visits >= MANY_VERSIONS.visits && versions.length >= MANY_VERSIONS.versions && (versions[0]?.[1] ?? visits) <= visits * MANY_VERSIONS.topVersion;
 }
 
-/** Whether people are known to have the device. A phone's screen on Windows is
- * what the phone view of every browser shows, and one square monitor is sold for
- * offices. People with either can each open a page of their own. */
-const isKnownDevice = (kind: Contradiction, { os, width }: DeviceRow): boolean =>
-  kind === 'phone-screen' || (kind === 'square-screen' && SOLD_SQUARES.has(width) && os !== 'Macintosh') || (kind === 'square-screen' && width === 1920);
+/** The percentage by which a system enlarged its text on a square screen that is
+ * sold, when that leaves this width. Systems round to a pixel. */
+const textSizes = (width: number): number[] => SOLD_SQUARES.widths.flatMap((sold) => {
+  const percent = Math.round((sold * 100) / width);
+  return percent >= 100 && percent <= SOLD_SQUARES.maxPercent && Math.abs((sold * 100) / percent - width) < 1 ? [percent] : [];
+});
+
+/** How well people are known to have a device. `common`: a phone's screen on
+ * Windows is what the phone view of every browser shows, and some square screens
+ * are sold. `possible`: a person can have set an unusual text size on one. */
+function deviceIsKnown(kind: Contradiction, { width }: DeviceRow): 'common' | 'possible' | null {
+  if (kind === 'phone-screen') return 'common';
+  if (kind !== 'square-screen') return null;
+  const sizes = textSizes(width);
+  return sizes.some((percent) => SOLD_SQUARES.steps.includes(percent)) ? 'common' : sizes.length > 0 ? 'possible' : null;
+}
 
 /** A group whose device contradicts itself. */
-function judgeContradiction(rows: Some<DeviceRow>, usual: Usual, landed: Landed | null): Judged {
+function judgeContradiction(rows: Some<DeviceRow>, usual: Usual, landed: Landed | null, isWhole: (date: string) => boolean): Judged {
   const kind = contradiction(rows[0]) ?? 'square-screen';
   const words = CONTRADICTIONS[kind];
   // A few real visitors with the same device must not speak for the group, and
   // they are the ones GA4 has a source for. They count as unclear later.
-  const unsourced = rows.filter((row) => !row.sourced);
-  const signs = behavior(visitsOf(unsourced) >= MIN_BOT_VISITS ? unsourced : rows, usual, landed);
+  const unsourced = some(rows.filter((row) => !row.sourced));
+  const judgedRows = unsourced && visitsOf(unsourced) >= MIN_BOT_VISITS ? unsourced : rows;
+  const signs = behavior(judgedRows, usual, landed);
   const totals = totalsOf(rows);
-  const isBot = !isKnownDevice(kind, rows[0]) && walksUnlikePeople(landed) && signs.onePage && signs.unread && !signs.stayed && !signs.reads;
+  const known = nobodyKnownHas(rows, usual);
+  const outnumbered = outnumbersKnown(judgedRows, usual, isWhole);
+  const device = deviceIsKnown(kind, rows[0]);
+  const isListed = landed !== null && landed.listedVisits >= landed.visits * PAGES_KNOWN;
+  const isBot = device !== 'common' && known !== null && outnumbered !== null && signs.oddVersion && didNothing(signs) &&
+    landed !== null && (!isListed || walksUnlikePeople(landed));
   const few = totals.visits < MIN_BOT_VISITS;
   const missing = gaps(rows, signs, landed);
   return {
     verdict: isBot ? 'bot' : 'unclear',
-    certainty: !isBot ? null : signs.oddVersion && isCounted(rows) ? 'high' : 'medium',
-    leaning: isBot ? null : signs.mostlyStayed || signs.reads ? 'people' : signs.unread && !signs.stayed && !staysOnFewPages(landed) ? 'bot' : null,
+    ...sureness(rows, isBot, device === null),
+    leaning: isBot ? null : leaningOf(signs, landed),
     missing: few ? [...missing, `A verdict needs at least ${MIN_BOT_VISITS} visits.`] : missing,
-    evidence: [evidence(kind, isBot ? 'strong' : 'supporting', words.text(rows[0]), `${plural(totals.visits, 'visit')}.`), ...signs.found, ...context(rows, totals)],
+    evidence: [
+      evidence(kind, isBot ? 'strong' : 'supporting', words.text(rows[0]), `${plural(totals.visits, 'visit')}.`),
+      ...(known ? [evidence('unknown-screen', isBot ? 'strong' : 'supporting',
+        known.withScreen === 0 ? 'No visitor from a known source had this screen.' : 'Almost no visitor from a known source had this screen.',
+        `${formatCount(known.withScreen)} of ${formatCount(known.visits)} visits from known sources up to ${formatDay(lastDay(rows))}.`)] : []),
+      ...(outnumbered ? [outnumberEvidence(outnumbered)] : []),
+      ...signs.found, ...context(rows, totals),
+    ],
     why: isBot
-      ? `${sentence(words.short(rows[0]))} It opened at least ${formatCount(landed?.pages ?? 0)} pages, hardly ever one of them twice, and almost nobody stayed to read.`
-      : `${sentence(words.short(rows[0]))} ${signs.reads ? 'But some of its visitors read several pages, as people do.'
-        : signs.stayed ? `But ${signs.mostlyStayed ? 'many' : 'some'} of its visitors stayed, as people do.`
-          : few ? 'There are too few visits to say more.'
-            : staysOnFewPages(landed) ? 'But it kept coming to the same pages, as a kiosk or an office does.'
-              : 'People have such screens too, and what it did on the site does not settle it.'}`,
+      ? `${sentence(words.short(rows[0]))} On ${formatDay(outnumbered.date)} it made more visits than all visitors from known sources together, and almost nobody stayed to read.`
+      : `${sentence(words.short(rows[0]))} ${signs.reads || signs.stayed ? `But ${didLikePeople(signs)}.`
+        : few ? 'There are too few visits to say more.'
+          : staysOnFewPages(landed) ? 'But it kept coming to the same pages, as a kiosk or an office does.'
+            : 'People have such screens too, and what it did on the site does not settle it.'}`,
   };
 }
 
 type Kind = 'short-version' | 'old-version' | 'unread';
 
-/** A group on an ordinary device. An old version, one page per visit, no reading
- * and no source are weak signs, also together, so it is a bot only when its
- * browser keeps changing. Null when nothing about it is odd enough to leave the
- * people. */
-function judgeOrdinary(rows: Some<DeviceRow>, all: DeviceRow[], usual: Usual, landed: Landed | null, kind: Kind): Judged | null {
+/** A group on an ordinary device. An old version, many versions, one page per
+ * visit, no reading and no source are weak signs, also together, so it is never
+ * a bot. Null when nothing about it is odd enough to leave the people. */
+function judgeOrdinary(rows: Some<DeviceRow>, usual: Usual, landed: Landed | null, kind: Kind): Judged | null {
   const signs = behavior(rows, usual, landed);
   const { totals } = signs;
   if (totals.visits < (kind === 'unread' ? MIN_ORDINARY_VISITS : MIN_BOT_VISITS) || !signs.onePage) return null;
-  const somePeople = signs.reads || signs.stayed;
-  const isBot = kind === 'short-version' && signs.unread && !somePeople && !staysOnFewPages(landed) && totals.visits >= MIN_ORDINARY_VISITS && mixesVersions(rows, all, usual);
   // An old phone that gets no updates has a rare version and is still a person's.
-  if (!isBot && kind !== 'short-version' && !signs.unread) return null;
+  if (kind !== 'short-version' && !signs.unread) return null;
   const versions = ranked(rows, (row) => major(row.version));
-  const oddness = kind === 'short-version' ? 'it hides its full browser version' : kind === 'old-version' ? 'its browser is an old version that visitors here rarely have' : 'its device is an ordinary one';
+  const manyVersions = kind === 'short-version' && mixesVersions(rows, usual);
+  const oddness = manyVersions ? `one rare screen came with ${versions.length} browser versions`
+    : kind === 'short-version' ? 'it hides its full browser version' : 'its browser is an old version that visitors here rarely have';
   const did = signs.unread ? 'almost nobody stayed to read' : 'almost no visit opened a second page';
+  const leaning = leaningOf({ ...signs, reads: false }, landed);
   return {
-    verdict: isBot ? 'bot' : 'unclear', certainty: isBot ? 'medium' : null,
-    leaning: isBot ? null : signs.mostlyStayed ? 'people'
-      : signs.unread && !somePeople && !staysOnFewPages(landed) && (kind !== 'unread' || walksUnlikePeople(landed)) ? 'bot' : null,
+    verdict: 'unclear', certainty: null,
+    leaning: leaning === 'bot' && (signs.reads || (kind === 'unread' && !walksUnlikePeople(landed))) ? null : leaning,
     missing: gaps(rows, signs, landed),
     evidence: [
-      ...(isBot ? [evidence('changes-version', 'strong',
-        `It used ${versions.length} browser versions, many of them in the same week, on one screen that visitors from known sources do not have. Browsers update themselves, so in one week most people have the same version.`,
+      ...(manyVersions ? [evidence('changes-version', 'supporting',
+        `It used ${versions.length} browser versions, many of them in the same week, on one screen that visitors from known sources rarely have. Computers that are updated at different times do that too, such as those of a chain of shops.`,
         versions.slice(0, LISTED.technical).map(([version, visits]) => `${version}: ${formatCount(visits)}`).join(', '))] : []),
       ...signs.found, ...context(rows, totals),
     ],
-    why: isBot
-      ? `One rare screen came with ${versions.length} different browser versions, many of them in the same week. People's browsers update themselves, so most have the same version.`
-      : kind === 'unread' ? 'Almost nobody stayed to read, but the device is an ordinary one. Links that people open inside an app can look the same.'
-        : `${sentence(`${oddness}, and ${did}`)} But ${somePeople ? 'some of its visitors stayed, as people do' : 'people can have such a device too'}.`,
+    why: kind === 'unread' ? 'Almost nobody stayed to read, but the device is an ordinary one. Links that people open inside an app can look the same.'
+      : `${sentence(`${oddness}, and ${did}`)} But ${signs.reads || signs.stayed ? 'some of its visitors stayed, as people do' : 'people can have such a device too'}.`,
   };
 }
 
@@ -1052,7 +1252,7 @@ const lastDay = (rows: DeviceRow[]): string => rows.reduce((last, row) => (row.d
  * one kind of evidence, because pupils and a bot can share a common device. Its
  * id is made of these and of nothing that moves from day to day.
  */
-function groupDevices(all: DeviceRow[], usual: Usual, landings: LandingRow[], landingMarks: Map<string, DayMarks>): Candidate[] {
+function groupDevices(all: DeviceRow[], usual: Usual, landings: LandingRow[], landingMarks: Map<string, DayMarks>, isWhole: (date: string) => boolean): Candidate[] {
   const landingIndex = groupBy(landings.filter((row) => !row.sourced), (row) => `${row.date}|${row.screen}`);
   const candidates: Candidate[] = [];
   const taken = new Set<DeviceRow>();
@@ -1067,21 +1267,22 @@ function groupDevices(all: DeviceRow[], usual: Usual, landings: LandingRow[], la
   const deviceOf = (row: DeviceRow) => `${row.browserId}:${row.osId}:${row.screen}:${row.language}`;
 
   const shortened = all.filter((row) => !row.sourced && isPhoneScreen(row) && isShort(row));
-  for (const rows of groupBy(shortened, (row) => `${row.browserId}:${row.screen}`).values()) {
-    if (mixesSystems(rows, usual)) take(`device:${rows[0].browserId}:${rows[0].screen}:many-systems`, rows, (landed) => judgeSystems(rows, usual, landed));
+  for (const [device, members] of groupBy(shortened, (row) => `${row.browserId}:${row.screen}`)) {
+    const rows = mixesSystems(members, usual);
+    if (rows) take(`device:${device}:many-systems`, rows, (landed) => judgeSystems(rows, usual, landed, isWhole));
   }
 
   for (const [device, rows] of groupBy(all.filter((row) => !taken.has(row) && contradiction(row) !== null), deviceOf)) {
-    take(`device:${device}`, rows, (landed) => judgeContradiction(rows, usual, landed));
+    take(`device:${device}`, rows, (landed) => judgeContradiction(rows, usual, landed, isWhole));
   }
 
   const plain = all.filter((row) => !taken.has(row) && !row.sourced);
   const kindOf = (row: DeviceRow): Kind | null =>
-    isShort(row) && (usual.shortIsOdd || usual.isRare(row)) ? 'short-version' : usual.isRare(row) ? 'old-version' : null;
+    usual.isOddlyShort(row) || (isShort(row) && usual.isRare(row)) ? 'short-version' : usual.isRare(row) ? 'old-version' : null;
   const unread = groupBy(plain.filter((row) => kindOf(row) === null), deviceOf);
   for (const [device, rows] of unread) {
     // On a common device the readers of other days would hide one unread day.
-    const isUnread = (part: Some<DeviceRow>) => judgeOrdinary(part, all, usual, null, 'unread') !== null;
+    const isUnread = (part: Some<DeviceRow>) => judgeOrdinary(part, usual, null, 'unread') !== null;
     const days = isUnread(rows) ? rows : some([...groupBy(rows, (row) => row.date).values()].filter(isUnread).flat());
     if (days) unread.set(device, days);
     else unread.delete(device);
@@ -1092,11 +1293,11 @@ function groupDevices(all: DeviceRow[], usual: Usual, landings: LandingRow[], la
     // An unread group that starts on the same device within days of this one's
     // end is this one after an update.
     const next = unread.get(device);
-    const goesOn = next !== undefined && !mixesVersions(rows, all, usual) &&
+    const goesOn = next !== undefined && !mixesVersions(rows, usual) &&
       firstOf(next) > lastDay(rows) && firstOf(next) <= dayAfter(lastDay(rows), GONE_DAYS);
     const joined: Some<DeviceRow> = goesOn ? [...rows, ...next] : rows;
     if (goesOn) unread.delete(device);
-    take(`device:${device}:${kind}`, joined, (landed) => judgeOrdinary(joined, all, usual, landed, kind));
+    take(`device:${device}:${kind}`, joined, (landed) => judgeOrdinary(joined, usual, landed, kind));
   }
 
   // The missing page views are the device's, so its browsers are one group.
@@ -1107,7 +1308,7 @@ function groupDevices(all: DeviceRow[], usual: Usual, landings: LandingRow[], la
 
   for (const [device, rows] of unread) {
     const members = some(rows.filter((row) => !taken.has(row)));
-    if (members) take(`device:${device}:unread`, members, (landed) => judgeOrdinary(members, all, usual, landed, 'unread'));
+    if (members) take(`device:${device}:unread`, members, (landed) => judgeOrdinary(members, usual, landed, 'unread'));
   }
   return candidates;
 }
@@ -1167,7 +1368,7 @@ function sourcedAreBots(rows: DeviceRow[], usual: Usual): boolean {
   return signs.onePage && signs.unread && !signs.stayed;
 }
 
-function groupDays(rows: Some<DeviceRow>, allBots: boolean): Some<BotGroupDay> {
+function groupDays(rows: Some<DeviceRow>, allBots: boolean, landed: Landed | null): Some<BotGroupDay> {
   const days = [...groupBy(rows, (row) => row.date)]
     .map(([date, members]): BotGroupDay => ({
       date,
@@ -1175,17 +1376,19 @@ function groupDays(rows: Some<DeviceRow>, allBots: boolean): Some<BotGroupDay> {
       unclear: allBots ? 0 : visitsOf(members.filter((row) => row.sourced)),
       engaged: totalsOf(members).engaged,
       version: Number(ranked(members, (row) => major(row.version))[0]?.[0]) || null,
+      spread: landed?.byDay.has(date) ? Math.round((landed.byDay.get(date) ?? 0) * 100) : null,
     }))
     .sort((left, right) => left.date.localeCompare(right.date));
-  return some(days) ?? [{ date: rows[0].date, visits: visitsOf(rows), unclear: 0, engaged: null, version: null }];
+  return some(days) ?? [{ date: rows[0].date, visits: visitsOf(rows), unclear: 0, engaged: null, version: null, spread: null }];
 }
 
 const lastOf = <T,>(items: Some<T>): T => items[items.length - 1] ?? items[0];
 
-/** The days a report has, by what they can show. */
-interface SeenDays { all: string[]; counted: string[] }
-const seenDays = (marks: Map<string, DayMarks>): SeenDays => ({
-  all: [...marks.keys()].sort(),
+/** The days a report has, by what they can show. `end` is the newest day of all
+ * reports together. */
+interface SeenDays { all: string[]; counted: string[]; end: string }
+const seenDays = (marks: Map<string, DayMarks>, end: string): SeenDays => ({
+  end, all: [...marks.keys()].sort(),
   counted: [...marks].filter(([, mark]) => !mark.provisional && !mark.truncated).map(([date]) => date).sort(),
 });
 
@@ -1195,23 +1398,20 @@ type Doubt = 'small' | 'goes-on' | null;
 /** Whether a group is still coming, judged by its own rhythm. A day that GA4 is
  * still counting, or that it cut, cannot show that somebody stayed away. */
 function groupStatus(days: Some<{ date: string }>, seen: SeenDays, doubt: Doubt): { state: BotGroupState; text: string } {
-  const own = new Set(days.map((day) => day.date));
   const last = lastOf(days).date;
   const quiet = seen.counted.filter((date) => date > last).length;
-  let longestPause = 0;
-  let pause = 0;
-  for (const date of seen.counted.filter((value) => value >= days[0].date && value <= last)) {
-    pause = own.has(date) ? 0 : pause + 1;
-    longestPause = Math.max(longestPause, pause);
-  }
+  const { longestPause, needed } = absenceOf(days.map((day) => day.date), seen.counted);
   const lastSeen = `Last seen on ${formatDay(last)}`;
-  if (last === seen.all[seen.all.length - 1]) return { state: 'active', text: 'Seen on the newest day.' };
+  if (last === seen.all[seen.all.length - 1]) {
+    return last === seen.end ? { state: 'active', text: 'Seen on the newest day.' }
+      : { state: 'unknown', text: `${lastSeen}, the newest day in the device report. Notice cannot see whether it still comes.` };
+  }
   if (quiet === 0) return { state: 'quiet', text: `${lastSeen}. Google Analytics is still counting the days since.` };
   if (doubt === 'goes-on') {
     return { state: 'unknown', text: `${lastSeen}. Since then about as many other visits came with the same browser and screen, so it may go on with another version.` };
   }
   if (quiet <= longestPause) return { state: 'active', text: `${lastSeen}. It has paused this long before.` };
-  if (quiet < Math.max(GONE_DAYS, longestPause * 2)) {
+  if (quiet < needed) {
     return { state: 'quiet', text: `${lastSeen}. ${plural(quiet, 'day')} without it ${quiet === 1 ? 'is' : 'are'} too few to call it gone.` };
   }
   return doubt === 'small'
@@ -1239,8 +1439,10 @@ function doubtAbout(rows: Some<DeviceRow>, all: DeviceRow[], marks: Map<string, 
 function pagesOf(candidate: Candidate, crawls: Crawl[], rivals: VisitsOn, pages: VisitorPages): BotGroupPages {
   const { landed } = candidate;
   const total = visitsOf(candidate.rows);
-  const per100 = landed === null || landed.different === null ? null : Math.round(landed.different * 100);
-  if (landed && landed.listedVisits >= total / 2) {
+  const { least, most } = landed?.different ?? { least: 0, most: 1 };
+  // One number only where the unlisted visits cannot move it by much.
+  const per100 = most - least <= 0.1 ? Math.round(((least + most) / 2) * 100) : null;
+  if (landed && landed.listedVisits >= total * PAGES_KNOWN) {
     const sections = ranked(landed.rows, (row) => pages.section(row.page)).map(([name, visits]) => ({ section: name, visits, usual: null }));
     return {
       basis: 'read', per100,
@@ -1265,7 +1467,7 @@ function pagesOf(candidate: Candidate, crawls: Crawl[], rivals: VisitsOn, pages:
   return {
     basis: 'unknown', per100, sections: [], examples: [],
     text: landed === null ? SHARED_SCREEN
-      : `Notice cannot say which pages it opened. Google Analytics lists the pages of ${landed.listedVisits === 0 ? 'none' : `only ${formatCount(landed.listedVisits)}`} of its ${formatCount(total)} visits.`,
+      : pagesNotKnown(landed.listedVisits, total),
   };
 }
 
@@ -1278,15 +1480,15 @@ function mergeSections(crawls: Crawl[]): BotGroupPages['sections'] {
 const examplesOf = (rows: { page: number; visits: number }[], pages: VisitorPages): BotGroupPages['examples'] =>
   byPage(rows).slice(0, LISTED.examples).map(([page, visits]) => ({ page: pages.label(page), visits }));
 
-const noFix = (why: string, affected: string, counts: Partial<BotFix> = {}): BotFix =>
-  ({ text: why, conditions: null, catches: 0, othersMatched: 0, sameScreen: 0, affected, tests: [], ...counts });
+const noFix = (why: string, affected: string, more: Partial<BotFix> = {}): BotFix =>
+  ({ text: why, conditions: null, ruleCanFollow: false, catches: 0, othersMatched: 0, sameScreen: 0, affected, tests: [], ...more });
 
 /**
  * What a page could check to leave this group out of analytics, or why Notice
  * offers nothing. Only a device that contradicts itself makes a rule, for one
  * exact screen size, and only after counting every other visit with that size.
  */
-function fixFor({ rows, judged }: Candidate, all: DeviceRow[], notDescribed: number, isSure: boolean): BotFix {
+function fixFor({ rows, judged }: Pick<Candidate, 'rows' | 'judged'>, all: DeviceRow[], notDescribed: number, isSure: boolean): BotFix {
   const [{ browser, screen }] = rows;
   const total = visitsOf(rows);
   const kind = contradiction(rows.find((row) => contradiction(row) !== null) ?? rows[0]);
@@ -1295,7 +1497,11 @@ function fixFor({ rows, judged }: Candidate, all: DeviceRow[], notDescribed: num
     return noFix('Notice offers no rule, because people use the same browser, system and screen.', 'A rule would also leave out people with this device.');
   }
   if (!isSure) {
-    return noFix('Notice offers a rule only for a bot that it is very sure of.', `A rule could leave out ${CONTRADICTIONS[kind].who}.`);
+    // With finished numbers like these it gets a rule, unless the rule itself
+    // would match other visitors.
+    const ruleCanFollow = judged.sureOnceCounted === true && fixFor({ rows, judged }, all, notDescribed, true).conditions !== null;
+    return noFix(ruleCanFollow ? 'Notice offers a rule once Google Analytics has finished counting these days, if the numbers stay like this.'
+      : 'Notice offers a rule only for a bot that it is very sure of.', `A rule could leave out ${CONTRADICTIONS[kind].who}.`, { ruleCanFollow });
   }
   const systems = systemsOf(rows.filter((row) => contradiction(row) !== null));
   const device = `${browser} on ${listed(systems.map(systemName), 5)} with a ${size} screen`;
@@ -1313,7 +1519,7 @@ function fixFor({ rows, judged }: Candidate, all: DeviceRow[], notDescribed: num
   const uncovered = total - catches;
   return {
     conditions: { browsers: [browser], operatingSystems: [...systems].sort(), screens: [screen] },
-    catches, othersMatched, sameScreen,
+    ruleCanFollow: false, catches, othersMatched, sameScreen,
     text: `Do not count a visit when the browser is ${browser}, the system is ${systems.map(plainSystem).join(' or ')} and the screen is exactly ${size}.` +
       (uncovered >= total * 0.1 ? ` This covers ${formatCount(catches)} of its ${formatCount(total)} visits.${hasSign(judged, 'changes-system') ? ' On its other systems real phones have the same screen.' : ''}` : ''),
     affected: `The rule would also leave out ${CONTRADICTIONS[kind].who}. ${counted}`,
@@ -1347,15 +1553,15 @@ const SEVERAL_PARTS = 'several-parts';
 
 /** Crawls of the same part of the site are one group. Its name comes from the
  * pages, so it stays when the first day leaves the report. */
-function crawlGroups(crawls: CountedCrawl[], seen: SeenDays, posthog: PosthogCheck, hasDevices: (date: string) => boolean, usualSpread: number | null, pages: VisitorPages): BotGroup[] {
-  // Where known visitors spread out in the same way, a crawl looks like them.
-  const peopleSpread = usualSpread !== null && usualSpread > SPREAD.people;
+function crawlGroups(crawls: CountedCrawl[], seen: SeenDays, posthog: PosthogCheck, hasDevices: (date: string) => boolean, usual: Usual, pages: VisitorPages): BotGroup[] {
   return [...groupBy(crawls, (entry) => entry.crawl.mainPart ?? SEVERAL_PARTS)].map(([part, run]): BotGroup => {
     const largest = run.reduce((left, right) => (right.visits > left.visits ? right : left)).crawl;
+    // Where known visitors spread out in the same way, a crawl looks like them.
+    const peopleSpread = (usual.spread(largest.date, largest.date, SPREAD.sample) ?? 0) > SPREAD.people;
     const count = Math.round(largest.extraPages);
     const sections = mergeSections(run.map((entry) => entry.crawl));
     const support = posthog(largest.date, largest.extraVisits);
-    const days = run.map(({ crawl, visits }): BotGroupDay => ({ date: crawl.date, visits, unclear: visits, engaged: null, version: null })) as Some<BotGroupDay>;
+    const days = run.map(({ crawl, visits }): BotGroupDay => ({ date: crawl.date, visits, unclear: visits, engaged: null, version: null, spread: null })) as Some<BotGroupDay>;
     const perPage = largest.extraVisits / largest.extraPages;
     const each = perPage < 1.25 ? 'about one visit' : perPage < 2.5 ? 'one or two visits' : 'a few visits';
     const direct = run.map(({ crawl, visits }) => ({ visits: Math.round(visits * crawl.direct.share), engaged: crawl.direct.engaged }));
@@ -1445,12 +1651,9 @@ function byDay(rows: AcquisitionRow[]): Map<string, DayVisits> {
 /** Signs that people make together. A bot can hide in a busy day, and the usual
  * visitors of that day would vouch for it, so every sign is read from what came
  * on top of a usual day. */
-function crowdSigns(byDate: Map<string, DayVisits>, days: string[], dates: string[]): BotEvidence[] {
-  const reference = dates.filter((date) => !days.includes(date));
-  const extraOf = (value: (day: DayVisits | undefined) => number): number => {
-    const usual = median(reference.map((date) => value(byDate.get(date))));
-    return sum(days.map((date) => value(byDate.get(date)) - usual));
-  };
+function crowdSigns(byDate: Map<string, DayVisits>, days: string[], referenceFor: (date: string) => string[]): BotEvidence[] {
+  const extraOf = (value: (day: DayVisits | undefined) => number): number =>
+    sum(days.map((date) => value(byDate.get(date)) - median(referenceFor(date).map((other) => value(byDate.get(other))))));
   const extra = extraOf((day) => day?.visits ?? 0);
   const found: BotEvidence[] = [];
   const known = extraOf((day) => day?.known ?? 0);
@@ -1531,28 +1734,36 @@ function findCrowds(input: CrowdInput): BotCrowd[] {
   if (dates.length - 1 < CRAWL.minReferenceDays) return [];
   const totals = new Map([...byDate].map(([date, rows]) => [date, visitsOf(rows)]));
   const totalOn: VisitsOn = (date) => totals.get(date) ?? 0;
-  const usualDay = median(dates.map(totalOn));
+  // A school week is busy every week, so a day is compared with the same weekday.
+  const referenceFor = (date: string): string[] => {
+    const same = dates.filter((other) => other !== date && weekdayOf(other) === weekdayOf(date));
+    return same.length >= BUSY.sameWeekdays ? same : dates.filter((other) => other !== date);
+  };
+  const usualOn: VisitsOn = (date) => median(referenceFor(date).map(totalOn));
+  /** What happens on several weeks is normal, also when a holiday lowers the rest. */
+  const isRepeated = (date: string) => dates.filter((other) => other !== date && weekdayOf(other) === weekdayOf(date) && totalOn(other) * BUSY.timesUsual > totalOn(date)).length >= BUSY.repeated;
   const isProvisional = (date: string) => input.marks.get(date)?.provisional ?? false;
   const devicesOn = groupBy(input.devices, (row) => row.date);
   const crowds: BotCrowd[] = [];
 
   const busy = dates.filter((date) => {
-    const extra = totalOn(date) - usualDay;
-    return totalOn(date) >= usualDay * BUSY.timesUsual && extra >= BUSY.extra && input.automated(date) < extra * BUSY.automated;
+    const extra = totalOn(date) - usualOn(date);
+    return totalOn(date) >= usualOn(date) * BUSY.timesUsual && extra >= BUSY.extra && input.automated(date) < extra * BUSY.automated && !isRepeated(date);
   });
   const busyDays = new Set(busy);
   const everyDay = byDay(input.rows);
   for (const run of runsOf(busy)) {
-    const found = crowdSigns(everyDay, run, dates);
+    const found = crowdSigns(everyDay, run, referenceFor);
+    const usual = sum(run.map(usualOn));
     const withDevices = run.every((date) => devicesOn.has(date));
     const when = formatDays(run[0], lastOf(run));
     crowds.push({
       ...judgeCrowd(found, withDevices, run.some(isProvisional)),
       id: `busy:${run[0]}`, kind: 'busy-days', from: run[0], to: lastOf(run), page: null, source: null,
       title: `${run.length === 1 ? 'Busy day' : 'Busy days'}, ${when}`,
-      visits: sum(run.map(totalOn)), usual: Math.round(usualDay * run.length),
-      days: run.map((date) => ({ date, extra: Math.round(totalOn(date) - usualDay) })),
-      direct: directPart(run.flatMap((date) => byDate.get(date) ?? []), sum(run.map(totalOn)) - usualDay * run.length),
+      visits: sum(run.map(totalOn)), usual: Math.round(usual),
+      days: run.map((date) => ({ date, extra: Math.round(totalOn(date) - usualOn(date)) })),
+      direct: directPart(run.flatMap((date) => byDate.get(date) ?? []), sum(run.map(totalOn)) - usual),
     });
   }
 
@@ -1570,7 +1781,7 @@ function findCrowds(input: CrowdInput): BotCrowd[] {
         const extra = visitsOn(date) - usual;
         // On a busy day everything rises. A page is news when it made most of it.
         return visitsOn(date) >= usual * PEAK.timesUsual && extra >= PEAK.extra && visitsOn(date) >= totalOn(date) * PEAK.dayShare &&
-          (!busyDays.has(date) || extra >= (totalOn(date) - usualDay) / 2) && !told(date, value);
+          (!busyDays.has(date) || extra >= (totalOn(date) - usualOn(date)) / 2) && !told(date, value);
       });
       for (const run of runsOf(high)) {
         const [date] = run;
@@ -1578,7 +1789,7 @@ function findCrowds(input: CrowdInput): BotCrowd[] {
         const fromBots = visitsOf(landings.filter((row) => input.botScreens.has(row.screen) && !row.sourced));
         const visits = sum(run.map(visitsOn));
         if (fromBots >= visits / 2) continue;
-        const found = crowdSigns(byDay(members), run, dates);
+        const found = crowdSigns(byDay(members), run, () => dates.filter((day) => !run.includes(day)));
         // The page report lists only its larger rows, so it speaks for a page
         // when it covers half of the visits.
         const described = visitsOf(landings) >= visits / 2;
@@ -1639,8 +1850,7 @@ export function detectBots(families: BotFamilies): BotReport {
   const deviceMarks = dayMarks(deviceRows, describesDevice);
   const landingMarks = dayMarks(landingRows, () => true);
   const pageMarks = dayMarks(acquisitionRows, () => true);
-  const deviceDays = seenDays(deviceMarks);
-  const dates = [...new Set([...deviceDays.all, ...pageMarks.keys()])].sort();
+  const dates = [...new Set([...deviceMarks.keys(), ...pageMarks.keys()])].sort();
   const [start] = dates;
   const end = dates[dates.length - 1];
   if (start === undefined || end === undefined) {
@@ -1650,18 +1860,22 @@ export function detectBots(families: BotFamilies): BotReport {
     };
   }
 
+  const deviceDays = seenDays(deviceMarks, end);
+  const missingOn = missingVisits(deviceMarks, pageMarks);
+  const isWhole = (date: string) => !deviceMarks.get(date)?.truncated && !missingOn.has(date);
   const pages = new VisitorPages();
   const devices = readDevices(deviceRows);
   const landings = readLandings(landingRows, pages);
   const acquisition = readAcquisition(acquisitionRows, pages);
   // How known visitors move through the site: from the report that lists every
-  // page, or from the listed rows of the other one.
+  // page, or from the other one if it listed every row of its days too.
   const known = (rows: { page: number; visits: number; sourced: boolean; date: string }[], marks: Map<string, DayMarks>) =>
     rows.filter((row) => row.sourced && !marks.get(row.date)?.provisional && pages.isKnown(row.page));
-  const usual = usualVisitors(devices, acquisition.length > 0 ? known(acquisition, pageMarks) : known(landings, landingMarks));
+  const listsAll = [...landingMarks.values()].every((mark) => mark.cutoff === null && !mark.truncated);
+  const usual = usualVisitors(devices, acquisition.length > 0 ? known(acquisition, pageMarks) : listsAll ? known(landings, landingMarks) : []);
   const posthog = posthogCheck(read('posthog-web-daily'), [{ name: ACQUISITION, marks: pageMarks }, { name: DEVICES, marks: deviceMarks }]);
   const crawls = findCrawls(acquisition, pageMarks, pages);
-  const candidates = nameApart(leanWithCrawls(groupDevices(devices, usual, landings, landingMarks), crawls));
+  const candidates = nameApart(leanWithCrawls(groupDevices(devices, usual, landings, landingMarks, isWhole), crawls));
   const notDescribed = sum([...deviceMarks.values()].map((mark) => mark.undescribed));
   // Groups that may have made a page crawl: nobody read, and the page report does
   // not show them on a few pages.
@@ -1672,7 +1886,7 @@ export function detectBots(families: BotFamilies): BotReport {
   const deviceGroups = candidates.map((candidate): BotGroup => {
     const { rows, judged } = candidate;
     const isBot = judged.verdict === 'bot';
-    const days = groupDays(rows, isBot && sourcedAreBots(rows, usual));
+    const days = groupDays(rows, isBot && sourcedAreBots(rows, usual), candidate.landed);
     const last = lastOf(days).date;
     const largest = days.reduce((left, right) => (right.visits > left.visits ? right : left));
     const support = isBot && largest.visits >= MIN_ORDINARY_VISITS ? posthog(largest.date, largest.visits) : null;
@@ -1685,10 +1899,9 @@ export function detectBots(families: BotFamilies): BotReport {
       evidence: [...judged.evidence, ...(support ? [support] : [])],
       missing: judged.missing,
       pages: pagesOf(candidate, crawls, walkersOn, pages),
-      ...(isBot ? { fix: fixFor(candidate, devices, notDescribed, judged.certainty === 'high') } : {
-        fix: noFix('Notice offers no rule while it cannot tell what this is.', 'A rule could leave out people.'),
-        fixIfBot: fixFor(candidate, devices, notDescribed, true),
-      }),
+      fix: isBot ? fixFor(candidate, devices, notDescribed, judged.certainty === 'high')
+        : noFix('Notice offers no rule while it cannot tell what this is.', 'A rule could leave out people.'),
+      ...(judged.certainty === 'high' ? {} : { fixIfBot: fixFor(candidate, devices, notDescribed, true) }),
       direct: directOf(rows),
       technical: technical(rows),
     };
@@ -1700,8 +1913,8 @@ export function detectBots(families: BotFamilies): BotReport {
     return !deviceMarks.has(crawl.date) ? [{ crawl, visits: Math.round(crawl.extraVisits) }]
       : left >= Math.max(MIN_ORDINARY_VISITS, crawl.extraVisits / 2) ? [{ crawl, visits: left }] : [];
   });
-  const pageGroups = crawlGroups(counted, seenDays(pageMarks), posthog, (date) => deviceMarks.has(date), differentPages(usual.perPage, SPREAD.sample), pages);
-  const days = sortDays(dates, deviceMarks, pageMarks, deviceGroups, counted);
+  const pageGroups = crawlGroups(counted, seenDays(pageMarks, end), posthog, (date) => deviceMarks.has(date), usual, pages);
+  const days = sortDays(dates, deviceMarks, pageMarks, deviceGroups, counted, missingOn);
 
   const all = [...deviceGroups, ...pageGroups].sort((left, right) => right.visits - left.visits || left.id.localeCompare(right.id));
   const groups = [
@@ -1721,7 +1934,8 @@ export function detectBots(families: BotFamilies): BotReport {
   const direct = directOf(devices);
   const pageOnly = days.filter((day) => day.basis === 'pages').length;
   const absent = datesBetween(start, end).filter((date) => !deviceMarks.has(date) && !pageMarks.has(date));
-  const cut = days.filter((day) => day.truncated).map((day) => day.date);
+  const cut = days.filter((day) => day.truncated && !day.missingVisits).map((day) => day.date);
+  const short = days.filter((day) => day.missingVisits);
   const [firstDeviceDate] = deviceDays.all;
   return {
     version: 1,
@@ -1737,6 +1951,7 @@ export function detectBots(families: BotFamilies): BotReport {
     missing: [
       ...(absent.length > 0 ? [`No visits were collected for ${describeDates(absent)}. Notice cannot know whether bots came then.`] : []),
       ...(cut.length > 0 ? [`Google Analytics cut its report for ${describeDates(cut)}, so there were more visits than shown.`] : []),
+      ...(short.length > 0 ? [`On ${describeDates(short.map((day) => day.date))} the device report has ${plural(visitsOf(short), 'visit')}, and the page report has at least ${formatCount(sum(short.map((day) => day.missingVisits ?? 0)))} more. Notice cannot check the missing ones, so bots can be among them.`] : []),
       ...(pageOnly > 0 ? [`${plural(pageOnly, 'day')} without device data. There Notice sees only which pages were opened.`] : []),
       ...(notDescribed > 0 ? [`Google Analytics gave no device details for ${plural(notDescribed, 'visit')}, so there can be more bots.`] : []),
       ...(usual.shortShare === null && deviceDays.all.length > 0 ? [`Fewer than ${MIN_KNOWN_VISITS} visits came from known sources with Chrome, Edge or Opera, so Notice does not know which browser versions are usual here.`] : []),
@@ -1764,8 +1979,17 @@ function nameApart(candidates: Candidate[]): Candidate[] {
   return apart(apart(candidates, (row) => formatScreen(row.screen)), (row) => `language ${row.language}`);
 }
 
+/** The days on which the page report counts many visits that the device report
+ * does not have, and how many. The two usually agree to within an eighth. */
+function missingVisits(deviceMarks: Map<string, DayMarks>, pageMarks: Map<string, DayMarks>): Map<string, number> {
+  return new Map([...deviceMarks].flatMap(([date, { visits }]): [string, number][] => {
+    const missing = (pageMarks.get(date)?.visits ?? 0) - visits;
+    return missing >= MIN_BOT_VISITS && missing > visits * (REPORTS_AGREE - 1) ? [[date, missing]] : [];
+  }));
+}
+
 /** Every visit of a day in exactly one place. */
-function sortDays(dates: string[], deviceMarks: Map<string, DayMarks>, pageMarks: Map<string, DayMarks>, groups: BotGroup[], crawls: CountedCrawl[]): BotDay[] {
+function sortDays(dates: string[], deviceMarks: Map<string, DayMarks>, pageMarks: Map<string, DayMarks>, groups: BotGroup[], crawls: CountedCrawl[], missingOn: Map<string, number>): BotDay[] {
   const sorted = new Map<string, { bots: number; unclear: number }>();
   for (const group of groups) {
     for (const day of group.days) {
@@ -1787,7 +2011,8 @@ function sortDays(dates: string[], deviceMarks: Map<string, DayMarks>, pageMarks
       return {
         date, basis: 'devices', visits: mark.visits,
         bots, unclear: unclear + fromUnchecked + fromPeople, people: people - fromPeople, notChecked: mark.undescribed - fromUnchecked,
-        provisional: mark.provisional, truncated: mark.truncated,
+        provisional: mark.provisional, truncated: mark.truncated || missingOn.has(date),
+        ...(missingOn.has(date) ? { missingVisits: missingOn.get(date) ?? 0 } : {}),
       };
     }
     const page = pageMarks.get(date);

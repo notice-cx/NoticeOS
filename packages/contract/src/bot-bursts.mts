@@ -13,6 +13,21 @@ const NEW = { timesUsual: 2, usualDays: 14, leastDays: 7 };
 /** Five days in a row always hold at least three working days. */
 export const GONE_DAYS = 5;
 
+/** How long a bot may stay away before it counts as gone: twice its longest pause
+ * so far, and at least `GONE_DAYS`. The days it came on, and the days that GA4
+ * has finished counting, both oldest first. */
+export function absenceOf(own: readonly string[], counted: readonly string[]): { longestPause: number; needed: number } {
+  const [first = ''] = own;
+  const last = own[own.length - 1] ?? '';
+  let longestPause = 0;
+  let pause = 0;
+  for (const date of counted.filter((value) => value >= first && value <= last)) {
+    pause = own.includes(date) ? 0 : pause + 1;
+    longestPause = Math.max(longestPause, pause);
+  }
+  return { longestPause, needed: Math.max(GONE_DAYS, longestPause * 2) };
+}
+
 type BurstReport = Pick<BotReport, 'days' | 'groups'>;
 
 export interface BotBurst {

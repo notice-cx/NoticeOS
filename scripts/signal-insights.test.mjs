@@ -1662,8 +1662,9 @@ function directDevices(automatedVisits) {
   });
   return [
     row(400),
-    ...(automatedVisits > 0 ? [row(automatedVisits, {
-      operatingSystem: 'Macintosh', screenResolution: '1366x1366', engagedSessions: 0, screenPageViews: automatedVisits, userEngagementDuration: 0,
+    // On another day, with fewer visits from a known source than from the bot.
+    ...(automatedVisits > 0 ? [row(210, { report_date: '2026-09-20', sessionDefaultChannelGroup: 'Organic Search' }), row(automatedVisits, {
+      report_date: '2026-09-20', browserVersion: '145.0.0.0', operatingSystem: 'Macintosh', screenResolution: '1366x1366', engagedSessions: 0, screenPageViews: automatedVisits, userEngagementDuration: 0,
     })] : []),
   ];
 }
@@ -1687,9 +1688,9 @@ test('the direct finding repeats what Bot Detector says about direct visits', ()
   const snapshot = buildExecutiveSnapshot({
     asset: 'meadow.example', archives: [{}],
     families: new Map([
-      ['ga4-landing-page-acquisition', [...manyPages(), visits('/', 'Organic Search', 200, 150)]], ['ga4-visitor-devices', directDevices(300)],
+      ['ga4-landing-page-acquisition', [...manyPages(), visits('/', 'Organic Search', 200, 150, { date: '2026-09-20' })]], ['ga4-visitor-devices', directDevices(300)],
       ['ga4-visitor-landings', Array.from({ length: 300 }, (_, page) => ({
-        report_date: '2026-10-04', provisional: 0, row_grain: 'detail', combinations: 1, landingPage: `/codes/${page}`, screenResolution: '1366x1366',
+        report_date: '2026-09-20', provisional: 0, row_grain: 'detail', combinations: 1, landingPage: `/codes/${page}`, screenResolution: '1366x1366',
         sessionDefaultChannelGroup: 'Direct', sessions: 1, engagedSessions: 0, screenPageViews: 1, userEngagementDuration: 0,
       }))],
     ]),
