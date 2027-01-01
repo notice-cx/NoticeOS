@@ -45,7 +45,7 @@ import type {
 import { BOT_MIN_VISITS_FOR_SHARE, botCampaignId, botSourceId } from '../packages/contract/src/bot-detector.mts';
 import { GONE_DAYS, absenceOf, burstNotes, describeSections, formatCount, listed } from '../packages/contract/src/bot-bursts.mts';
 import {
-  VisitorPages, cleanBrowser, cleanChannel, cleanLanguage, cleanSource, cleanSystem, cleanVersion, codeOf, nameId,
+  VisitorPages, cleanBrowser, cleanChannel, cleanLanguage, cleanSource, cleanSystem, cleanVersion, codeOf, isOwnName, nameId,
 } from './visitor-text.mts';
 
 // ---------------------------------------------------------------------------
@@ -1584,6 +1584,10 @@ function fixFor({ rows, judged }: Pick<Candidate, 'rows' | 'judged'>, all: Devic
   if (kind === null) {
     return noFix('Notice offers no rule, because people use the same browser, system and screen.', 'A rule would also leave out people with this device.');
   }
+  const systems = systemsOf(rows.filter((row) => contradiction(row) !== null)).filter(isOwnName);
+  if (!isOwnName(browser) || systems.length === 0) {
+    return noFix('Notice offers no rule, because it does not know the name of this browser or system.', 'A rule has to name the exact browser, system and screen.');
+  }
   if (!isSure) {
     // With finished numbers like these it gets a rule, unless the rule itself
     // would match other visitors.
@@ -1593,7 +1597,6 @@ function fixFor({ rows, judged }: Pick<Candidate, 'rows' | 'judged'>, all: Devic
       : isPossible ? 'Notice is not sure enough to offer a rule by itself. It offers one when a person says that this is a bot.'
         : 'Notice offers a rule only for a bot that it is very sure of.', `A rule could leave out ${CONTRADICTIONS[kind].who}.`, { ruleCanFollow });
   }
-  const systems = systemsOf(rows.filter((row) => contradiction(row) !== null));
   const device = `${browser} on ${listed(systems.map(systemName), 5)} with a ${size} screen`;
   const own = new Set<DeviceRow>(rows);
   const conditions = { browsers: [browser], operatingSystems: [...systems].sort(), screens: [screen] };

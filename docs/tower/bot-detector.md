@@ -194,7 +194,7 @@ When you say **These are real people** about a bot whose task is still open, the
 When a likely bot has no fix, the page says why:
 
 - **Too early for a fix.** Google Analytics is still counting the bot's days. The page names them. If the numbers hold, Notice offers a fix then.
-- **The bot has no fix.** People could have the same browser, system and screen, and a rule would leave them out too, or Notice is not sure enough to offer a rule by itself. The opened row says which, and who a rule could leave out.
+- **The bot has no fix.** People could have the same browser, system and screen, and a rule would leave them out too, or Notice is not sure enough to offer a rule by itself, or it does not know the name of the browser or system. The opened row says which, and who a rule could leave out.
 
 **Show people only** then opens the **Sessions** chart without the likely bots. This only changes what you see.
 

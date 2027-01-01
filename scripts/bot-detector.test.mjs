@@ -1094,6 +1094,21 @@ test('only a bot of high certainty gets a rule, and any other says why there is 
   }
 });
 
+test('a rule names only a browser and a system that the report has the names of', () => {
+  const called = (over) => {
+    const found = report(walker([20], 300, { screenResolution: '1280x9000', ...over }));
+    return applyBotCorrections(found, [{ id: found.groups[0].id, verdict: 'bot' }]).groups[0];
+  };
+  const named = called({});
+  assert.deepEqual([named.verdict, named.fix.conditions.browsers, named.fix.conditions.operatingSystems], ['bot', ['Chrome'], ['Macintosh']]);
+  // Nobody can check for "Another browser" in a page's code.
+  for (const over of [{ browser: 'Newname Browser' }, { operatingSystem: 'Newname System' }]) {
+    const { verdict, fix } = called(over);
+    assert.deepEqual([verdict, fix.conditions, fix.ruleCanFollow], ['bot', null, false]);
+    assert.match(fix.text, /does not know the name of this browser or system/);
+  }
+});
+
 test('a rule for a phone-size screen covers only the systems that cannot be a phone', () => {
   const { fix, visits } = report(eachItsPage(range(20, 23).flatMap((index) => changing(index)))).groups[0];
   assert.deepEqual(fix.conditions, { browsers: ['Chrome'], operatingSystems: ['Windows'], screens: ['375x812'] });

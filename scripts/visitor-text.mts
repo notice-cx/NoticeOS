@@ -166,6 +166,8 @@ const OTHER_BROWSER = 'Another browser';
 const OTHER_SYSTEM = 'Another system';
 export const cleanBrowser = (raw: string): string => (BROWSERS.has(raw) ? raw : OTHER_BROWSER);
 export const cleanSystem = (raw: string): string => (SYSTEMS.has(raw) ? raw : OTHER_SYSTEM);
+/** Whether it is the name that GA4 reports, and not the one for all that are unknown. */
+export const isOwnName = (shown: string): boolean => shown !== OTHER_BROWSER && shown !== OTHER_SYSTEM;
 export const cleanChannel = (raw: string): string => (CHANNELS.has(raw) || raw === '' ? raw : raw.startsWith('(') ? '(not set)' : 'Another channel');
 export const cleanVersion = (raw: string): string => (/^[\d.]{1,24}$/.test(raw) ? raw : '');
 export const cleanLanguage = (raw: string): string => (/^[a-z]{2,3}(?:[-_@][a-z\d]{1,8}){0,3}$/i.test(raw) ? raw.toLowerCase() : 'unknown');
