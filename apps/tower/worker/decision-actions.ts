@@ -4,7 +4,7 @@
 
 import { isBotDecisionKey } from "@noticeos/contract/bot-corrections";
 import { javascriptInstant, type Transaction, type WorkspaceStore } from "@noticeos/postgres";
-import { settleBotBurstAlerts } from "@noticeos/postgres/bot-burst-alerts";
+import { botDecisionNote, settleBotBurstAlerts } from "@noticeos/postgres/bot-burst-alerts";
 import { recordMutation, type MutationActor } from "@noticeos/postgres/mutation-audit";
 import type {
   AssetDecision,
@@ -46,18 +46,24 @@ type DispositionRow = {
   status: DecisionStatus;
   decidedAt: string;
   updatedAt: string;
+  note: string | null;
 };
 
 /** The columns every read returns, in the contract's names. */
-const DISPOSITION_COLUMNS = `kind, item_key AS "key", status, decided_at AS "decidedAt", updated_at AS "updatedAt"`;
+const DISPOSITION_COLUMNS = `kind, item_key AS "key", status, decided_at AS "decidedAt", updated_at AS "updatedAt", note`;
 
-function asDecision(row: DispositionRow): AssetDecision {
-  return { ...row, decidedAt: javascriptInstant(row.decidedAt), updatedAt: javascriptInstant(row.updatedAt) };
+const isAboutBots = ({ kind, key }: { kind: DecisionKind; key: string }): boolean => kind === "finding" && isBotDecisionKey(key);
+
+function asDecision({ note, ...row }: DispositionRow): AssetDecision {
+  return {
+    ...row, decidedAt: javascriptInstant(row.decidedAt), updatedAt: javascriptInstant(row.updatedAt),
+    ...(isAboutBots(row) ? { note } : {}),
+  };
 }
 
 /** What a person says about a bot also decides its alert, in the same step. */
 async function settleAlerts(tx: Transaction, asset: string, kind: DecisionKind, key: string, nowIso: string): Promise<void> {
-  if (kind === "finding" && isBotDecisionKey(key)) await settleBotBurstAlerts(tx, asset, nowIso, false);
+  if (isAboutBots({ kind, key })) await settleBotBurstAlerts(tx, asset, nowIso, false);
 }
 
 /**
@@ -68,11 +74,14 @@ async function settleAlerts(tx: Transaction, asset: string, kind: DecisionKind, 
  * only when the status or note actually changes — so repeating a decision is
  * idempotent rather than a fresh event. Nothing here touches the evidence the
  * decision was made about.
+ *
+ * An answer about a bot keeps what the group looked like, as this Worker sees it
+ * and not as the browser says.
  */
 export async function recordDecision(
   store: WorkspaceStore,
   asset: string,
-  { kind, key, status, note = null }: DecisionInput,
+  { kind, key, status, note: given = null }: DecisionInput,
   nowIso: string,
   actor: MutationActor | null = null,
 ): Promise<AssetDecision | null> {
@@ -82,6 +91,7 @@ export async function recordDecision(
     await tx.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [
       `noticeos.decision:${tx.workspaceId}:${JSON.stringify([asset, kind, key])}`,
     ]);
+    const note = isAboutBots({ kind, key }) ? await botDecisionNote(tx, asset, key) : given;
     const [prior] = await tx.query<{ status: DecisionStatus; note: string | null }>(
       `SELECT status, note FROM noticeos.item_dispositions
         WHERE asset_id = $1 AND kind = $2 AND item_key = $3 FOR UPDATE`, [asset, kind, key],

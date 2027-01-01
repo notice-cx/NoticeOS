@@ -45,9 +45,9 @@ function middle(values: number[]): number {
 
 const isLarge = (bots: number, day: BotDay): boolean => bots >= LARGE.visits && bots >= day.visits * LARGE.share;
 
-/** Pages alone, without a second report that agrees, are too little to raise
- * anything. A group without a certainty was confirmed by a person. */
-export const isLikelyBot = (group: BotGroup): boolean => group.verdict === 'bot' && group.certainty !== 'low';
+/** Notice calls a group a bot by its device only. Page crawls are never one,
+ * unless a person says so. */
+export const isLikelyBot = (group: BotGroup): boolean => group.verdict === 'bot';
 
 /** Groups that are followed together, and the days that can show them. */
 interface Track { groups: BotGroup[]; days: BotDay[]; on: Map<string, number> }
@@ -104,7 +104,7 @@ function stretches({ groups, days, on }: Track, known: (groups: BotGroup[], date
   return found;
 }
 
-const ORDER: BotCertainty[] = ['low', 'medium', 'high'];
+const ORDER: BotCertainty[] = ['medium', 'high'];
 
 /**
  * Every burst in the report, oldest first. Bots that became large on the same

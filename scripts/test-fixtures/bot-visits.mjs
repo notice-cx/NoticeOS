@@ -57,6 +57,30 @@ export const report = ({ devices = [], landings = [], sources = [], posthog = []
 export const SQUARE = { operatingSystem: 'Macintosh', screenResolution: '1366x1366', browserVersion: '145.0.0.0' };
 export const squareBot = (index, sessions, over = {}) => device(index, sessions, { ...SQUARE, ...unread(sessions), ...over });
 
+/** One visit on each of `sessions` pages, as the page report lists a screen. */
+export const onePageEach = (index, sessions, screenResolution, over = {}) =>
+  range(1, sessions).map((page) => landing(index, `/items/${index}-${page}`, 1, { screenResolution, ...unread(1), ...over }));
+/** The page report of such visits, for every odd screen among these devices. */
+export const walkedPages = (devices) => devices.filter((row) => row.screenResolution !== '1920x1080' && row.sessionDefaultChannelGroup === 'Direct')
+  .flatMap((row) => onePageEach((Date.parse(row.report_date) - Date.parse(FIRST_DAY)) / 86_400_000, row.sessions, row.screenResolution));
+/** A square screen that opens every page once, on each of these days. Nothing
+ * that the people of this site do looks like it. */
+export const walker = (days, sessions, over = {}) => ({
+  devices: days.map((index) => squareBot(index, sessions, over)),
+  landings: days.flatMap((index) => onePageEach(index, sessions, over.screenResolution ?? SQUARE.screenResolution)),
+});
+/** Sites or groups put together. */
+export const together = (...parts) => ({
+  devices: parts.flatMap((part) => part.devices ?? []), landings: parts.flatMap((part) => part.landings ?? []), sources: parts.flatMap((part) => part.sources ?? []),
+});
+
+const MANY = ['Windows', 'iOS', 'Android', 'Macintosh', 'Linux'];
+/** One phone-size screen that names every system each day, and switches between
+ * old, shortened versions. */
+export const changing = (index, over = {}) => MANY.map((operatingSystem, step) => device(index, 8, {
+  operatingSystem, screenResolution: '375x812', browserVersion: `${118 + ((index + step) % 6)}.0.0.0`, ...unread(8), ...over,
+}));
+
 /** A class that opens one page, from one kind of computer. */
 export const CHROMEBOOK = { operatingSystem: 'Chrome OS', screenResolution: '1366x768', browserVersion: '144.0.7559.241' };
 export const classVisit = (sessions, over = {}) => ({

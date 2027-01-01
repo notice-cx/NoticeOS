@@ -439,47 +439,74 @@ pnpm os:collect -- --asset example.com --families visitor-devices,visitor-landin
 ### Bot Detector
 
 `executive.json` holds `botDetector`: the visits of each day sorted into people,
-likely bots, unclear, and visits that could not be checked. The rules are in
+likely bots, unclear, and visits without device details. The rules are in
 `scripts/bot-detector.mts`. The data shape, a range of days, a person's
 corrections and the result of a fix are in
 `packages/contract/src/bot-detector.mts`. Every page, alert and finding that
 states a bot count reads them there.
 
-A verdict of `bot` needs signs that people do not produce together. The number
-of visits, a shared network, a common device, one popular page, low engagement
-and a missing source are never such a sign, alone or together.
+Calling people a bot is worse than missing one. So a verdict of `bot` needs
+something that people do not produce. An old browser, one page per visit, a
+missing source, many rarely visited pages, a shared network, one popular page
+and a large number of visits are never enough, alone or together. Neither is low
+engagement.
 
 | Verdict | What it takes |
 |---|---|
-| `bot`, from a device that contradicts itself | At least 20 visits from a device that says two things that do not fit: a phone-size screen on Windows or a Chromebook, a square screen on a computer, an iPhone with a computer's screen, a screen four times as tall as wide, 800 × 600 (a browser that runs without a window), or one phone-size screen on three or more operating systems. At least two more signs agree: an unusual browser version, one page per visit, nobody reading, one visit on each of many pages. With three of them and 50 visits the certainty is `high`, otherwise `medium`. |
-| `bot`, from an ordinary device | All of these: at least 100 visits on settled days, an unusual browser version, one page per visit, nobody reading, at least 50 different pages with about one visit on each a day, and a known source for at most 5% of the visits. Certainty is `medium`. |
-| `bot`, from pages only | At least 200 more rarely visited pages than usual, and three times the usual number, get up to three visits each without a known source on one day. They belong to at least three parts of the site, or there are at least 1,000. The number of pages with a visit from any source rose too. Certainty is `low`, or `medium` when PostHog did not see the visits. |
+| `bot`: one screen with changing systems | One phone-size screen with shortened Chrome, Edge or Opera versions, which within a week names at least three systems, one of them Windows or a Chromebook. On each system most visits have a version that is behind: three in four known visits have a newer one. Three of the systems switch between at least three versions, or two when one of them is Chrome on an iPhone, because Chrome [does not shorten its version there](https://www.chromium.org/updates/ua-reduction/). A group that read several pages per visit stays `unclear`. Certainty is `high` when nobody read, the days are counted and there are at least 50 visits, otherwise `medium`. |
+| `bot`: one rare screen with changing versions | At least 100 visits without a source from a computer screen that at most one known visitor in 200 has. Within a week it came with 12 or more shortened versions, none of them in over half of the visits. Nobody read, and it did not keep to a few pages. Certainty is `medium`. |
+| `bot`: an odd screen that walks through the site | A square computer screen, or one at least 8,000 pixels tall. Of 100 of its visits at least 90 opened different pages, while of 100 visits from known sources at most 75 do. One page per visit, and nobody read. Certainty is `high` with an old or shortened version on counted days, otherwise `medium`. A size that square office monitors are sold with (1920 × 1920, and what Windows makes of it when it enlarges text) stays `unclear`. |
 | `unclear` | Something is odd and people could explain it. `leaning` says which way it looks. |
 
+- **Many rarely visited pages on one day** are a group of their own when no
+  device explains them: at least 200 more than usual, three times the usual
+  number, at most three visits each. They are always `unclear`, because people
+  who each look something up leave the same trace. Where the site's known
+  visitors spread out in the same way, `leaning` is null.
 - **An unusual browser version** is measured on the site itself. It is a
   shortened version such as `148.0.0.0`, where at most 10% of the visits from
   known sources have one, or an old version that at most 2% of them have. With
   fewer than 50 such visits the site cannot tell, and the sign is not used.
-- **Nobody reading** means at most 3 seconds per visit and at most 20% engaged.
+- **Nobody reading** means at most 3 seconds per visit and at most 20% engaged,
+  and no version, day, system or language of the group in which half of the
+  visits were engaged. GA4 counts a visit as engaged after ten seconds, so a
+  program that waits gets that too. It therefore does not clear a screen that
+  keeps changing its system.
 - **`notChecked`** counts the visits that GA4 adds up without describing the
   device. They belong to no other number, so a bot count is a minimum.
 - **A day without device data** has `basis: "pages"`. `people` is null there,
   because nothing says who visited. A share never mixes such a day with days
-  that have device data.
+  that have device data. Bots that the share cannot hold are in `outsideShare`
+  with the reason, and the share is null rather than zero beside them.
+- **Days that are missing, cut off or still being counted** are named, in
+  `missingDates`, `truncatedDates` and `provisionalDates`. A period with only
+  such days has the state `not-known-yet`.
 - **Pages of a group** are `read` when the page report names a screen that only
   this group has. They are `concluded` when a rise in rarely visited pages has
-  the size of the group, and `unknown` otherwise.
-- **A group keeps its `id`** from panel to panel. The browser version is not part
-  of it, so an update does not make a new group.
-- **`fix`** offers a rule only for signs that contradict each other. It counts
-  other visitors with the same device, and never uses a browser version.
+  the size of the group and its screen is not listed on one page, and `unknown`
+  otherwise.
+- **A group keeps its `id`** from panel to panel. It is made of the browser, the
+  system, the screen and the language, so two bots with one screen are two
+  groups. Browser versions and dates are not part of it. A group is not called
+  gone while as many visits go on with its browser and screen.
+- **`fix`** offers a rule for a bot with `high` certainty only, for one exact
+  screen size. It states how many other listed visits have that size, how many
+  the rule would leave out, and how many visits GA4 does not describe. Without a
+  rule `conditions` is null and `text` has the reason.
+- **A person's answer** replaces the verdict in every number. It is stored with
+  what the group looked like then. When three times as many visits come, much
+  older browsers, or visits that are read or spread out very differently, the
+  answer no longer applies: Notice's own verdict counts again and
+  `outdatedCorrection` holds the answer.
+- **Page addresses, browser names and sources** are written by visitors.
+  `scripts/visitor-text.mts` cleans all of them in one place before they reach
+  the report: no query, no email address, token or long number, and no character
+  that could make a link, HTML or Markdown.
 - **`crowds`** lists busy days, pages and sources that could be mistaken for a
   bot, with the reasons they are people. Two reasons are needed, read from the
   visits above a usual day.
-- **On a small site** a group under 20 visits is always `unclear`. So is one
-  with at most 20 visits on its busiest day, which could be one computer, unless
-  it reaches at least 50 different pages or names three operating systems. A
-  period under 100 visits has no share.
+- **On a small site** a group under 20 visits is always `unclear`, and a period
+  under 100 visits has no share.
 
 ### Direct visits beside other channels
 

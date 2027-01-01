@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { botCorrections, botMarkNote } from "@noticeos/contract/bot-corrections";
 import { settleBotBurstAlerts } from "@noticeos/postgres/bot-burst-alerts";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
@@ -281,7 +282,7 @@ describe("POST/DELETE /api/assets/:id/decisions", () => {
 });
 
 describe("a correction in Bot Detector", () => {
-  const BOT = "bot-detector:device:chrome:1366x1366";
+  const BOT = "bot-detector:device:chrome:macintosh:1366x1366:en-us";
   const day = (index: number) => new Date(Date.parse("2026-07-10T00:00:00Z") + index * 86_400_000).toISOString().slice(0, 10);
 
   /** Twenty days with 200 visits, and 160 more by a bot on the last. */
@@ -293,7 +294,7 @@ describe("a correction in Bot Detector", () => {
     }));
     const group = {
       id: BOT.slice("bot-detector:".length), kind: "device", name: "Chrome on a Mac", verdict: "bot", certainty: "high", leaning: null, why: "Nobody read.",
-      visits: 160, firstSeen: last, lastSeen: last, days: [{ date: last, visits: 160, unclear: 0 }], pages: { basis: "unknown", text: "", sections: [], examples: [] },
+      visits: 160, firstSeen: last, lastSeen: last, days: [{ date: last, visits: 160, unclear: 0, engaged: 0, version: 145 }], pages: { basis: "unknown", per100: null, text: "", sections: [], examples: [] },
     };
     const botDetector = { version: 1, state: "ready", detail: "", window: { start: day(0), end: last }, days, groups: [group], crowds: [], notes: [], missing: [], direct: null };
     await writeInsightSnapshots(await store(), [{ id: "insight:one", asset: "meadow.example", generated_at: "2026-07-30T06:00:00.000Z", payload: JSON.stringify({ botDetector }) }]);
@@ -309,6 +310,20 @@ describe("a correction in Bot Detector", () => {
     const undo = post({ kind: "finding", key: BOT }, { method: "DELETE" });
     expect((await handle(undo, "meadow.example", T2)).status).toBe(200);
     expect(await open()).toEqual([true]);
+  });
+
+  it("keeps what the group looked like, as the Worker sees it and not as the browser says", async () => {
+    await publishBurst();
+    const mark = { from: day(19), to: day(19), busiest: 160, engaged: 0, version: 145, per100: null };
+    const sent = await handle(post({ kind: "finding", key: BOT, status: "dismissed", note: "seen as {}" }));
+    expect(await sent.json()).toMatchObject({ note: botMarkNote(mark) });
+    await handle(post({ kind: "finding", key: "bot-detector:gone", status: "dismissed" }));
+    await handle(post({ kind: "finding", key: "gsc-decline-1", status: "dismissed", note: "my own words" }));
+    const decisions = await loadDecisions(await store(), "meadow.example");
+    expect(botCorrections(decisions).map(({ id, mark: kept }) => [id, kept])).toEqual(expect.arrayContaining([
+      [BOT.slice("bot-detector:".length), mark], ["gone", null],
+    ]));
+    expect(decisions.find((decision) => decision.key === "gsc-decline-1")).not.toHaveProperty("note");
   });
 
   it("leaves the alert alone for every other decision", async () => {

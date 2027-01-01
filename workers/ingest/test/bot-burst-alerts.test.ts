@@ -1,12 +1,13 @@
 import { env } from 'cloudflare:test';
-import type { BotGroup, BotReport } from '@noticeos/contract/bot-detector';
+import { botMarkNote } from '@noticeos/contract/bot-corrections';
+import { botMark, type BotGroup, type BotReport } from '@noticeos/contract/bot-detector';
 import { settleBotBurstAlerts } from '@noticeos/postgres/bot-burst-alerts';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { writeInsightSnapshot } from '../src/insight-snapshots.js';
 import { archiveAsset, flagRows, pgCount, pgExecute, reset } from './helpers.js';
 
 const ASSET = 'meadow.example';
-const BOT = 'device:chrome:1366x1366';
+const BOT = 'device:chrome:macintosh:1366x1366:en-us';
 const DAY = 86_400_000;
 const START = Date.parse('2026-07-01T00:00:00Z');
 const date = (index: number): string => new Date(START + index * DAY).toISOString().slice(0, 10);
@@ -24,15 +25,15 @@ function report(newest: number, bots: Record<number, number>, over: Partial<BotG
     date: date(index), basis: 'devices' as const, visits: 200 + (bots[index] ?? 0), bots: bots[index] ?? 0, unclear: 0, people: 200, notChecked: 0,
     provisional: index > newest - 3, truncated: false,
   }));
-  const seen = Object.entries(bots).filter(([index]) => Number(index) <= newest).map(([index, visits]) => ({ date: date(Number(index)), visits, unclear: 0 }));
+  const seen = Object.entries(bots).filter(([index]) => Number(index) <= newest).map(([index, visits]) => ({ date: date(Number(index)), visits, unclear: 0, engaged: 0, version: 145 }));
   const group: BotGroup = {
-    id: BOT, kind: 'device', name: 'Chrome on a Mac', verdict: 'bot', certainty: 'high', leaning: null, why: 'No Mac has a square screen.',
+    id: BOT, kind: 'device', name: 'Chrome on a Mac', verdict: 'bot', certainty: 'high', leaning: null, why: 'It opened every page once.',
     visits: seen.reduce((sum, day) => sum + day.visits, 0), firstSeen: seen[0]?.date ?? '', lastSeen: seen.at(-1)?.date ?? '', days: seen,
     status: { state: 'active', text: '' }, provisionalDates: [], evidence: [], missing: [],
-    pages: { basis: 'unknown', text: '', sections: [], examples: [] },
-    fix: { safety: 'none', text: '', conditions: null, catches: 0, othersMatched: 0, affected: '', tests: [] },
+    pages: { basis: 'unknown', per100: null, text: '', sections: [], examples: [] },
+    fix: { text: '', conditions: null, catches: 0, othersMatched: 0, sameScreen: 0, affected: '', tests: [] },
     direct: { visits: 0, engaged: 0 },
-    technical: { browsers: [], versions: [], operatingSystems: [], screens: [], channels: [], pagesPerVisit: null, engagedShare: null, secondsPerVisit: null },
+    technical: { browsers: [], versions: [], operatingSystems: [], screens: [], languages: [], channels: [], pagesPerVisit: null, engagedShare: null, secondsPerVisit: null },
     ...over,
   };
   return {
@@ -57,13 +58,13 @@ async function alerts() {
   }));
 }
 
-async function correct(status: 'marked' | 'dismissed' | null, at: number): Promise<void> {
+async function correct(status: 'marked' | 'dismissed' | null, at: number, note: string | null = null): Promise<void> {
   await pgExecute(`DELETE FROM noticeos.item_dispositions WHERE asset_id = $1`, [ASSET]);
   if (status) {
     await pgExecute(
-      `INSERT INTO noticeos.item_dispositions (workspace_id, asset_id, kind, item_key, status, decided_at, updated_at)
-       SELECT workspace_id, asset_id, 'finding', $2, $3, $4::timestamptz, $4::timestamptz FROM noticeos.assets WHERE asset_id = $1`,
-      [ASSET, `bot-detector:${BOT}`, status, new Date(at).toISOString()],
+      `INSERT INTO noticeos.item_dispositions (workspace_id, asset_id, kind, item_key, status, decided_at, updated_at, note)
+       SELECT workspace_id, asset_id, 'finding', $2, $3, $4::timestamptz, $4::timestamptz, $5 FROM noticeos.assets WHERE asset_id = $1`,
+      [ASSET, `bot-detector:${BOT}`, status, new Date(at).toISOString(), note],
     );
   }
   await env.STORE.write((tx) => settleBotBurstAlerts(tx, ASSET, new Date(at).toISOString(), false));
@@ -130,6 +131,17 @@ describe('a person says what the bot is', () => {
 
     await correct(null, morningAfter(13) + 1_000);
     expect(await alerts()).toMatchObject([{ open: true, inputs: { bots: 460, people: false, ended: null } }]);
+  });
+
+  it('raises a new alert when much more comes later with the same device than the person had seen', async () => {
+    const seen = report(12, { 12: 160 });
+    await publish(12, seen);
+    const mark = botMark(seen, BOT);
+    await correct('dismissed', morningAfter(12) + 1_000, mark && botMarkNote(mark));
+    await publish(22, report(22, { 12: 160, 22: 170 }));
+    expect((await alerts()).map((alert) => alert.open)).toEqual([false]);
+    await publish(23, report(23, { 12: 160, 22: 170, 23: 900 }));
+    expect((await alerts()).filter((alert) => alert.open)).toMatchObject([{ inputs: { from: date(22), bots: 1070 } }]);
   });
 
   it('writes a reading for a correction only when it changes the alert', async () => {
