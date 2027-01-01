@@ -61,10 +61,17 @@ export const squareBot = (index, sessions, over = {}) => device(index, sessions,
 export const onePageEach = (index, sessions, screenResolution, over = {}) =>
   range(1, sessions).map((page) => landing(index, `/items/${index}-${page}`, 1, { screenResolution, ...unread(1), ...over }));
 /** The page report of such visits, for every odd screen among these devices. */
-export const walkedPages = (devices) => devices.filter((row) => row.screenResolution !== '1920x1080' && row.sessionDefaultChannelGroup === 'Direct')
-  .flatMap((row) => onePageEach((Date.parse(row.report_date) - Date.parse(FIRST_DAY)) / 86_400_000, row.sessions, row.screenResolution));
+export const walkedPages = (devices) => {
+  const visits = new Map();
+  for (const row of devices.filter((one) => one.screenResolution !== '1920x1080' && one.sessionDefaultChannelGroup === 'Direct')) {
+    const key = `${(Date.parse(row.report_date) - Date.parse(FIRST_DAY)) / 86_400_000}|${row.screenResolution}`;
+    visits.set(key, (visits.get(key) ?? 0) + row.sessions);
+  }
+  return [...visits].flatMap(([key, sessions]) => onePageEach(Number(key.split('|')[0]), sessions, key.split('|')[1]));
+};
 /** A square screen that opens every page once, on each of these days. Nothing
- * that the people of this site do looks like it. */
+ * that the people of this site do looks like it. Notice calls it a bot once it
+ * makes more visits on a day than the 150 from known sources. */
 export const walker = (days, sessions, over = {}) => ({
   devices: days.map((index) => squareBot(index, sessions, over)),
   landings: days.flatMap((index) => onePageEach(index, sessions, over.screenResolution ?? SQUARE.screenResolution)),
@@ -76,10 +83,12 @@ export const together = (...parts) => ({
 
 const MANY = ['Windows', 'iOS', 'Android', 'Macintosh', 'Linux'];
 /** One phone-size screen that names every system each day, and switches between
- * old, shortened versions. */
-export const changing = (index, over = {}) => MANY.map((operatingSystem, step) => device(index, 8, {
-  operatingSystem, screenResolution: '375x812', browserVersion: `${118 + ((index + step) % 6)}.0.0.0`, ...unread(8), ...over,
+ * old, shortened versions: 200 visits a day. */
+export const changing = (index, over = {}) => MANY.map((operatingSystem, step) => device(index, 40, {
+  operatingSystem, screenResolution: '375x812', browserVersion: `${118 + ((index + step) % 6)}.0.0.0`, ...unread(40), ...over,
 }));
+/** Devices whose every visit without a source opens another page. */
+export const eachItsPage = (devices) => ({ devices, landings: walkedPages(devices) });
 
 /** A class that opens one page, from one kind of computer. */
 export const CHROMEBOOK = { operatingSystem: 'Chrome OS', screenResolution: '1366x768', browserVersion: '144.0.7559.241' };

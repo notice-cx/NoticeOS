@@ -58,9 +58,10 @@ A metric is tested against the mean of its four matching prior weekdays, so a Sa
 Notice raises a warning when likely bots make a large part of a product's visits, such as **A bot made 40% of the visits on Dec 29 — 1,751 of 4,310**. The row says how sure Notice is and which days Google Analytics is still counting, and it leads to the product's Bot Detector page.
 
 - It is raised on the first day on which new bots make at least one visit in five and at least 50 visits. It does not wait until Google Analytics has finished the day, because people read the numbers before that. Later numbers update the same alert.
-- A bot that comes every day raises one alert, which lasts until the bot has been away for five finished days. A bot that was always there, and a small one, raise none.
+- A bot that comes every day raises one alert, which lasts until the bot has been away for five finished days. A bot that was always there raises none, and neither does one below these numbers.
 - Unclear visits, busy days with real people, and days without device details raise none.
-- **These are real people** on the Bot Detector page closes the alert, and it does not come back for that group. **Undo** brings it back. When the group later looks different from the one you answered about, your answer no longer applies and the alert can return.
+- **These are real people** on the Bot Detector page closes the alert, and it does not come back for that group. **Undo** brings it back. Your answer stays when more of them come, when their browser is updated, and when Notice lists them as another group within five days. It ends only when later visits do what those people did not: nobody stays any more, or each visit opens a page of its own. Notice then shows those visits as unclear.
+- When you call a busy time or another group a bot, the alert about the same days shows those visits as **Other bots**, so it agrees with the page.
 - **Resolve** closes it for that burst. The next report does not raise it again.
 
 ## States and labels

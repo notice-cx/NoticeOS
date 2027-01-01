@@ -294,7 +294,7 @@ describe("a correction in Bot Detector", () => {
     }));
     const group = {
       id: BOT.slice("bot-detector:".length), kind: "device", name: "Chrome on a Mac", verdict: "bot", certainty: "high", leaning: null, why: "Nobody read.",
-      visits: 160, firstSeen: last, lastSeen: last, days: [{ date: last, visits: 160, unclear: 0, engaged: 0, version: 145 }], pages: { basis: "unknown", per100: null, text: "", sections: [], examples: [] },
+      visits: 160, firstSeen: last, lastSeen: last, days: [{ date: last, visits: 160, unclear: 0, engaged: 0, version: 145, spread: null }], pages: { basis: "unknown", per100: null, text: "", sections: [], examples: [] },
     };
     const botDetector = { version: 1, state: "ready", detail: "", window: { start: day(0), end: last }, days, groups: [group], crowds: [], notes: [], missing: [], direct: null };
     await writeInsightSnapshots(await store(), [{ id: "insight:one", asset: "meadow.example", generated_at: "2026-07-30T06:00:00.000Z", payload: JSON.stringify({ botDetector }) }]);
@@ -314,7 +314,7 @@ describe("a correction in Bot Detector", () => {
 
   it("keeps what the group looked like, as the Worker sees it and not as the browser says", async () => {
     await publishBurst();
-    const mark = { from: day(19), to: day(19), busiest: 160, engaged: 0, version: 145, per100: null };
+    const mark = { from: day(19), to: day(19), busiest: 160, engaged: 0, version: 145, spread: null };
     const sent = await handle(post({ kind: "finding", key: BOT, status: "dismissed", note: "seen as {}" }));
     expect(await sent.json()).toMatchObject({ note: botMarkNote(mark) });
     await handle(post({ kind: "finding", key: "bot-detector:gone", status: "dismissed" }));

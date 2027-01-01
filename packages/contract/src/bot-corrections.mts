@@ -24,8 +24,8 @@ function readMark(note: string | null | undefined): BotMark | null {
   try {
     const mark = JSON.parse(note.slice(MARK.length)) as Partial<BotMark> | null;
     if (typeof mark?.from !== 'string' || typeof mark.to !== 'string' || typeof mark.busiest !== 'number') return null;
-    const { from, to, busiest, engaged = null, version = null, per100 = null } = mark;
-    return { from, to, busiest, engaged, version, per100 };
+    const { from, to, busiest, engaged = null, version = null, spread = null } = mark;
+    return { from, to, busiest, engaged, version, spread };
   } catch {
     return null;
   }

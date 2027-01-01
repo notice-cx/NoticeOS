@@ -13,21 +13,28 @@ const HIDDEN = '…';
 const PAGE_LENGTH = 80;
 const PART_LENGTH = 40;
 
-/** After one of these the address holds a secret, however it looks. */
-const BEFORE_A_SECRET = new Set([
-  'activate', 'auth', 'confirm', 'invitation', 'invite', 'key', 'login', 'magic', 'magic-link', 'password', 'reset', 'reset-password',
-  'secret', 'session', 'signin', 'token', 'unsubscribe', 'verify', 'verify-email',
-]);
+/** After a part like one of these the address holds a secret, however it looks.
+ * The first list is matched anywhere in a part, as in "password-reset" or
+ * "emailVerification". "otp" only begins or ends a word, because "hotpot" and
+ * "footpath" are ordinary pages. The others are words of their own. */
+const BEFORE_A_SECRET = [
+  /reset|verif|confirm|magic|login|token|passw/,
+  /(?<!\p{L})otp|otp(?!\p{L})/u,
+  /^(?:activate|auth|invitation|invite|key|secret|session|signin|sign-in|unsubscribe)$/,
+];
+/** An email address, also one that is spelled out: "name(at)example.com". */
+const MAIL = /@|[([{<]\s*at\s*[)\]}>]/i;
 
 const cut = (value: string, length: number): string => {
   const letters = [...value];
   return letters.length <= length ? value : `${letters.slice(0, length - 1).join('')}${HIDDEN}`;
 };
 
-/** Percent signs can hide a character twice. Broken ones stay as they are. */
+/** Percent signs can hide a character several times. Broken ones stay as they
+ * are. */
 function decode(value: string): string {
   let text = value;
-  for (let round = 0; round < 3 && text.includes('%'); round += 1) {
+  for (let round = 0; round < 10 && text.includes('%'); round += 1) {
     try {
       const next = decodeURIComponent(text);
       if (next === text) break;
@@ -39,10 +46,14 @@ function decode(value: string): string {
   return text;
 }
 
+/** The same letters for a reader and for the checks here: wide and small forms
+ * become plain ones, and characters that nobody sees are gone. */
+const normal = (value: string): string => value.normalize('NFKC').replace(/[\p{Cc}\p{Cf}]/gu, '');
+
 /** Letters and digits of every alphabet, and the few signs an address needs.
- * Control and direction characters, brackets, quotes and colons are gone, so
- * what is left is no link, no HTML and no Markdown. */
-const plainWords = (value: string): string => value.normalize('NFKC')
+ * Direction characters, brackets, quotes and colons are gone, so what is left is
+ * no link, no HTML and no Markdown. */
+const plainWords = (value: string): string => value
   .replace(/\s+/g, '-').replace(/[^\p{L}\p{M}\p{N}\-_.,+…]+/gu, '');
 
 const isDate = (value: string): boolean => /^(?:19|20)\d\d[-_.]?(?:0\d|1[0-2])(?:[-_.]?[0-3]\d)?$/.test(value);
@@ -56,9 +67,14 @@ function looksSecret(part: string): boolean {
     (word.length >= 6 && switches(word) >= 2) || (word.length >= 20 && /[a-z]/.test(word) && /[A-Z0-9]/.test(word)));
 }
 
-/** One part between two slashes. */
+const comesBeforeASecret = (part: string): boolean => BEFORE_A_SECRET.some((words) => words.test(part.toLowerCase()));
+
+/** One part between two slashes, in its `normal` form. */
 function cleanPart(raw: string): string {
-  if (raw.includes('@') || raw.includes('＠')) return HIDDEN;
+  if (MAIL.test(raw)) return HIDDEN;
+  // "login=abc" holds the secret in the same part.
+  const [name = '', value] = raw.split(/[=:;&]/, 2);
+  if (value && comesBeforeASecret(name)) return `${cleanPart(name)}${HIDDEN}`;
   const part = plainWords(raw);
   if (looksSecret(part)) return HIDDEN;
   if (/^[\d\-_.,+]+$/.test(part) && part.replace(/\D/g, '').length >= 7 && !isDate(part)) return HIDDEN;
@@ -70,9 +86,9 @@ const pathOf = (raw: string): string => raw.trim().replace(/(?:[?#]|%3f|%23).*$/
 
 function cleanParts(path: string): string[] {
   let secret = false;
-  return decode(path).replace(/[?#].*$/s, '').split('/').filter(Boolean).map((part) => {
+  return normal(decode(path)).replace(/[?#].*$/s, '').split('/').filter(Boolean).map((part) => {
     const shown = secret ? HIDDEN : cleanPart(part);
-    if (BEFORE_A_SECRET.has(part.toLowerCase())) secret = true;
+    if (comesBeforeASecret(part)) secret = true;
     return shown || HIDDEN;
   });
 }
@@ -127,7 +143,7 @@ export class VisitorPages {
 /** Where visits came from. A link can name any source. */
 export function cleanSource(raw: string): string {
   const source = raw.trim().toLowerCase().replace(/^www\./, '');
-  return source.startsWith('(') ? '(not set)' : cleanPart(source.replace(/\//g, '-')) || HIDDEN;
+  return source.startsWith('(') ? '(not set)' : cut(cleanParts(source).join('-'), PART_LENGTH) || HIDDEN;
 }
 
 /** The names GA4 gives. Any other name is a visitor's own words. */

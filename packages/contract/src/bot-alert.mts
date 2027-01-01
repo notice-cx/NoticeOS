@@ -29,6 +29,9 @@ export interface BotAlertFacts {
   bots: number;
   visits: number;
   peak: number;
+  /** Visits of every other bot on these days, also of those a person named. With
+   * `bots` they are the number that the page shows for these days. */
+  others: number;
   groups: { id: string; name: string }[];
   /** Null when a person confirmed the bot. */
   certainty: BotCertainty | null;
@@ -64,8 +67,9 @@ const isNear = (left: { from: string; to: string }, right: { from: string; to: s
 
 const isSame = (facts: BotAlertFacts, burst: BotBurst): boolean => isNear(facts, burst) && sharesBot(facts, idsOf(burst));
 
-const factsOf = (burst: BotBurst): BotAlertFacts => ({
+const factsOf = (burst: BotBurst, report: BotReport): BotAlertFacts => ({
   from: burst.from, to: burst.to, bots: burst.bots, visits: burst.visits, peak: burst.peak,
+  others: Math.max(0, report.days.filter((day) => day.date >= burst.from && day.date <= burst.to).reduce((total, day) => total + (day.bots ?? 0), 0) - burst.bots),
   groups: burst.groups.slice(0, GROUPS_KEPT).map(({ group }) => ({ id: group.id, name: group.name })),
   certainty: burst.certainty, why: burst.groups[0]?.group.why ?? '',
   counting: burst.counting, people: false, ended: null,
@@ -89,8 +93,12 @@ export function planBotAlerts<Id>(
 ): BotAlertChange<Id>[] {
   if (!report.window) return [];
   const corrected = applyBotCorrections(report, corrections);
-  const outdated = new Set(corrected.groups.filter((group) => group.outdatedCorrection).map((group) => group.id));
-  const people = new Set(corrections.filter((correction) => correction.verdict === 'people' && !outdated.has(correction.id)).map((correction) => correction.id));
+  const unused = new Set(corrected.groups.filter((group) => group.outdatedCorrection && !group.corrected).map((group) => group.id));
+  const people = new Set([
+    ...corrections.filter((correction) => correction.verdict === 'people' && !unused.has(correction.id)).map((correction) => correction.id),
+    // Visitors whom a person cleared under another id.
+    ...corrected.groups.filter((group) => group.corrected && group.verdict === 'people').map((group) => group.id),
+  ]);
   // Notice's own verdict decides who can raise an alert: a person who has just
   // called a group a bot need not be told that it is one.
   const own = new Set(report.groups.filter(isLikelyBot).map((group) => group.id));
@@ -111,12 +119,12 @@ export function planBotAlerts<Id>(
     if (isOpen) {
       if (said) end('people');
       else if (burst && told.has(burst)) end('joined');
-      else if (burst?.over) end('ended', factsOf(burst));
-      else if (burst) changes.push({ change: 'update', id, facts: factsOf(burst) });
+      else if (burst?.over) end('ended', factsOf(burst, corrected));
+      else if (burst) changes.push({ change: 'update', id, facts: factsOf(burst, corrected) });
       else if (facts.to < report.window.start) end('ended');
       else if (canSee(report, facts)) end('withdrawn');
     } else if (burst && !told.has(burst) && isCurrent(burst) && (facts.ended === 'people' || facts.ended === 'withdrawn')) {
-      changes.push({ change: 'reopen', id, facts: factsOf(burst) });
+      changes.push({ change: 'reopen', id, facts: factsOf(burst, corrected) });
     } else if (said !== facts.people) {
       changes.push({ change: 'update', id, facts: { ...facts, people: said } });
     }
@@ -126,7 +134,7 @@ export function planBotAlerts<Id>(
   for (const burst of bursts) {
     const isKnown = stored.some(({ facts }) => (facts.ended === null || facts.ended === 'ended') && !facts.people &&
       sharesBot(facts, idsOf(burst)) && dayAfter(facts.to, KNOWN_DAYS) >= burst.from && burst.peak < facts.peak * LARGER);
-    if (!told.has(burst) && !isKnown && isCurrent(burst)) changes.push({ change: 'raise', facts: factsOf(burst) });
+    if (!told.has(burst) && !isKnown && isCurrent(burst)) changes.push({ change: 'raise', facts: factsOf(burst, corrected) });
   }
   return changes;
 }
@@ -177,6 +185,7 @@ export function botAlertWords(facts: BotAlertFacts): BotAlertWords {
     rows: [
       { label: facts.groups.length === 1 ? 'Who' : 'Largest', text: [facts.groups[0]?.name, facts.why].filter(Boolean).join('. ') },
       ...(facts.groups.length > 1 ? [{ label: 'Also', text: listed(facts.groups.slice(1).map((group) => group.name)) }] : []),
+      ...(facts.others > 0 ? [{ label: 'Other bots', text: `${formatCount(facts.others)} more visits ${isOneDay ? 'on this day' : 'on these days'}` }] : []),
       ...(isOneDay ? [] : [{ label: 'Busiest day', text: `${formatCount(facts.peak)} visits by ${facts.groups.length === 1 ? 'the bot' : 'the bots'}` }]),
     ],
   };
@@ -192,6 +201,6 @@ export function readBotAlertFacts(value: unknown): BotAlertFacts | null {
   if (!isRead) return null;
   return {
     ...facts as BotAlertFacts,
-    certainty: facts.certainty ?? null, why: facts.why ?? '', people: facts.people === true, ended: facts.ended ?? null,
+    others: facts.others ?? 0, certainty: facts.certainty ?? null, why: facts.why ?? '', people: facts.people === true, ended: facts.ended ?? null,
   };
 }

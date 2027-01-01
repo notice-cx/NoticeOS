@@ -11,7 +11,7 @@ const show = (raw) => {
 };
 
 test('an ordinary address is shown as it is', () => {
-  for (const page of ['/', '/recipes/soup', '/2026/09/back-to-school', '/blog/2026-09-01', '/foods/100-gram-rice', '/mp3-to-mp4', '/рецепты/борщ', '/レシピ/味噌汁', '/a_b.html', '/c++']) {
+  for (const page of ['/', '/recipes/soup', '/2026/09/back-to-school', '/blog/2026-09-01', '/foods/100-gram-rice', '/mp3-to-mp4', '/рецепты/борщ', '/レシピ/味噌汁', '/a_b.html', '/c++', '/hotpot/beef', '/footpath/north']) {
     assert.equal(show(page), page);
   }
 });
@@ -30,8 +30,18 @@ test('what can name a person or open an account is not shown', () => {
     '/share/9f86d081884c7d659a2feaa0c55ad015': '/share/…', '/s/eyJhbGciOiJIUzI1NiJ9abcDEF': '/s/…', '/join/a8f3k2m9x1': '/join/…',
     '/call/4155550123': '/call/…', '/call/415-555-0123': '/call/…', '/order-4155550123-paid': '/order-…-paid', '/id/550e8400-e29b-41d4-a716-446655440000': '/id/…',
     '/reset/blue-horse/now': '/reset/…/…', '/Verify/short': '/Verify/…',
+    // The word can stand anywhere in the part before the secret.
+    '/account/password-reset-now/blue': '/account/password-reset-now/…', '/emailVerification/blue': '/emailVerification/…', '/please-confirm/blue': '/please-confirm/…',
+    '/magic-link/blue': '/magic-link/…', '/userLogin/blue': '/userLogin/…', '/accesstoken/blue': '/accesstoken/…', '/otp/blue': '/otp/…', '/sms-otp/blue': '/sms-otp/…',
+    '/login=blue': '/login…',
+    // Letters that only look different are the same to a reader.
+    '/ｒｅｓｅｔ/blue': '/reset/…', '/re\u200Bset/blue': '/reset/…', '/user/ada\u200B@example.com': '/user/…', '/user/ada﹫example.com': '/user/…', '/user/ada(at)example.com': '/user/…',
   };
   for (const [raw, shown] of Object.entries(hidden)) assert.equal(show(raw), shown, raw);
+  let encoded = 'ada@example.com';
+  for (let round = 0; round < 8; round += 1) encoded = encoded.replaceAll('%', '%25').replace('@', '%40');
+  assert.equal(show(`/user/${encoded}`), '/user/…');
+  assert.equal(show(`/%${'25'.repeat(8)}72eset/blue`), '/reset/…');
 });
 
 test('no address works as a link, as HTML, as Markdown or as a hidden character', () => {
@@ -76,7 +86,7 @@ test('only the names Google Analytics gives are shown, and others stay apart', (
   assert.deepEqual(['148.0.7778.97', '148<script>', '1'.repeat(40)].map(cleanVersion), ['148.0.7778.97', '', '']);
   assert.deepEqual(['en-US', 'en-us@posix', 'ada@example.com', '"><script>'].map(cleanLanguage), ['en-us', 'en-us@posix', 'unknown', 'unknown']);
   assert.deepEqual(['lessons.example.com', 'www.Example.com', 'ada@example.com', '(not set)', 'https://evil.example/<b>'].map(cleanSource),
-    ['lessons.example.com', 'example.com', '…', '(not set)', 'https--evil.example-b']);
+    ['lessons.example.com', 'example.com', '…', '(not set)', 'https-evil.example-b']);
 });
 
 test('nothing a visitor wrote reaches the report, a correction or an alert unclean', () => {

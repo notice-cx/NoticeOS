@@ -25,13 +25,13 @@ function report(newest: number, bots: Record<number, number>, over: Partial<BotG
     date: date(index), basis: 'devices' as const, visits: 200 + (bots[index] ?? 0), bots: bots[index] ?? 0, unclear: 0, people: 200, notChecked: 0,
     provisional: index > newest - 3, truncated: false,
   }));
-  const seen = Object.entries(bots).filter(([index]) => Number(index) <= newest).map(([index, visits]) => ({ date: date(Number(index)), visits, unclear: 0, engaged: 0, version: 145 }));
+  const seen = Object.entries(bots).filter(([index]) => Number(index) <= newest).map(([index, visits]) => ({ date: date(Number(index)), visits, unclear: 0, engaged: 0, version: 145, spread: null }));
   const group: BotGroup = {
     id: BOT, kind: 'device', name: 'Chrome on a Mac', verdict: 'bot', certainty: 'high', leaning: null, why: 'It opened every page once.',
     visits: seen.reduce((sum, day) => sum + day.visits, 0), firstSeen: seen[0]?.date ?? '', lastSeen: seen.at(-1)?.date ?? '', days: seen,
     status: { state: 'active', text: '' }, provisionalDates: [], evidence: [], missing: [],
     pages: { basis: 'unknown', per100: null, text: '', sections: [], examples: [] },
-    fix: { text: '', conditions: null, catches: 0, othersMatched: 0, sameScreen: 0, affected: '', tests: [] },
+    fix: { text: '', conditions: null, ruleCanFollow: false, catches: 0, othersMatched: 0, sameScreen: 0, affected: '', tests: [] },
     direct: { visits: 0, engaged: 0 },
     technical: { browsers: [], versions: [], operatingSystems: [], screens: [], languages: [], channels: [], pagesPerVisit: null, engagedShare: null, secondsPerVisit: null },
     ...over,
@@ -133,15 +133,14 @@ describe('a person says what the bot is', () => {
     expect(await alerts()).toMatchObject([{ open: true, inputs: { bots: 460, people: false, ended: null } }]);
   });
 
-  it('raises a new alert when much more comes later with the same device than the person had seen', async () => {
+  it('raises no second alert when many more of the people come later', async () => {
     const seen = report(12, { 12: 160 });
     await publish(12, seen);
     const mark = botMark(seen, BOT);
     await correct('dismissed', morningAfter(12) + 1_000, mark && botMarkNote(mark));
     await publish(22, report(22, { 12: 160, 22: 170 }));
-    expect((await alerts()).map((alert) => alert.open)).toEqual([false]);
     await publish(23, report(23, { 12: 160, 22: 170, 23: 900 }));
-    expect((await alerts()).filter((alert) => alert.open)).toMatchObject([{ inputs: { from: date(22), bots: 1070 } }]);
+    expect((await alerts()).map((alert) => alert.open)).toEqual([false]);
   });
 
   it('writes a reading for a correction only when it changes the alert', async () => {
