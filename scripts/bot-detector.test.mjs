@@ -2149,7 +2149,7 @@ test('people of one system stay people when Notice joins the systems of their sc
   assert.deepEqual([20, ...after].map((index) => split(weekLater, index)[0]), [1200, 1200, 1200, 1200, 1200, 1200]);
   assert.deepEqual([20, ...after].map((index) => split(asked, index)), [20, ...after].map(() => [400, 0, 1000]));
   const mixed = joinedOf(asked);
-  assert.deepEqual([mixed.verdict, mixed.certainty, mixed.fix.conditions, mixed.earlierAnswers], ['bot', 'medium', null, [{ id: withWindows(alone), verdict: 'people', visits: 4800, unseen: 4000 }]]);
+  assert.deepEqual([mixed.verdict, mixed.certainty, mixed.fix.conditions, mixed.earlierAnswers], ['bot', 'medium', null, [{ id: withWindows(alone), verdict: 'people', visits: 4800 }]]);
   for (const [verdict, parts] of [['bot', [1200, 0, 200]], ['people', [0, 0, 1400]]]) {
     const again = applyBotCorrections(weekLater, [...followed, saidOn(weekLater, joinedOf(weekLater).id, verdict, 2)]);
     assert.deepEqual([...[20, 25].map((index) => split(again, index)), joinedOf(again).earlierAnswers], [parts, parts, undefined], verdict);
@@ -2161,7 +2161,7 @@ test('people of one system stay people when Notice joins the systems of their sc
   // Also once the day of the answer has left the report.
   const only = phoneScreen({ windows: 800, android: 240, ios: 160 }, range(0, 25), after);
   const since = applyBotCorrections(only, followed);
-  assert.deepEqual([after.map((index) => split(since, index)), joinedOf(since).earlierAnswers.map(({ visits, unseen }) => [visits, unseen])], [after.map(() => [400, 0, 1000]), [[4000, 4000]]]);
+  assert.deepEqual([after.map((index) => split(since, index)), joinedOf(since).earlierAnswers.map(({ visits }) => visits)], [after.map(() => [400, 0, 1000]), [4000]]);
   assert.deepEqual(planBotAlerts(only, followed, [], day(26)).map(({ change, facts }) => [change, facts.bots, facts.certainty]), [['raise', 2000, 'medium']]);
   // The same screen that stood beside the answered row is no news.
   assert.deepEqual(split(applyBotCorrections(only, [saidOn({ ...alone, groups: [...alone.groups, joinedOf(only)] }, withWindows(alone), 'people')]), 25), [1200, 0, 200]);

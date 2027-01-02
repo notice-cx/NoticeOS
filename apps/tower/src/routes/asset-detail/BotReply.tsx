@@ -15,7 +15,7 @@ export interface Answering {
   /** The day it was saved, once the store has it. */
   on: string | null;
   /** Other answers about some of these visits, most of them given for another row. */
-  earlier?: readonly { verdict: "bot" | "people"; visits: number; unseen?: number; unsure?: number; on: string | null }[];
+  earlier?: readonly { verdict: "bot" | "people"; visits: number; unsure?: number; on: string | null }[];
   /** With null it takes back `given`, or without one those of `earlier`. Absent for somebody who may read this product and not change it. */
   answer?: (next: FindingDecision | null) => void;
 }
@@ -32,27 +32,24 @@ interface Whole { visits: number; from: string }
  * "a bot" about other days of this one. No report says which device opened which page, so
  * visits that can be confirmed readers are only named, and the row asks about them. */
 function Earlier({ earlier, id, asks, whole }: { earlier: NonNullable<Answering["earlier"]>; id: string; asks: boolean; whole?: Whole }) {
-  const all = whole ? `Of its ${countVisits(whole.visits)} since ${formatSeriesDate(whole.from)}, ` : "";
+  const these = whole ? `its ${countVisits(whole.visits)} since ${formatSeriesDate(whole.from)}` : "these visits";
   const daysOf = (answers: typeof earlier) => {
     const days = [...new Set(answers.flatMap(({ on }) => on ?? []))].sort();
     return days.length > 0 ? ` on ${listed(days.map((day) => formatSeriesDate(day)))}` : "";
   };
-  const said = (verdict: "bot" | "people") => {
+  // Some of them can be others than the person saw, so this names what counts, and not
+  // what the person called them.
+  const counted = (verdict: "bot" | "people") => {
     const answers = earlier.filter((answer) => answer.verdict === verdict && answer.visits > 0);
-    const unseen = answers.reduce((sum, answer) => sum + (answer.unseen ?? 0), 0);
-    const visits = answers.reduce((sum, answer) => sum + answer.visits, 0) - unseen;
-    const [called, as] = verdict === "bot" ? ["a bot", "a bot"] : ["real people", "people"];
-    // Nobody called these anything, so the sentence does not say so.
-    if (visits === 0) return unseen > 0 && `${all}${formatInt(unseen)}${all ? "" : " of these visits"} ${unseen === 1 ? "counts" : "count"} as ${as}, because Notice cannot tell ${unseen === 1 ? "it" : "them"} apart from visits that you called ${called}${daysOf(answers)}.`;
-    const others = unseen > 0 ? ` So ${unseen === 1 ? "does 1 other" : `do ${formatInt(unseen)} others`} that Notice cannot tell apart from ${visits === 1 ? "it" : "them"}.` : "";
-    return `${all ? `${all}you` : "You"} called ${formatInt(visits)}${all ? "" : " of these visits"} ${called}${daysOf(answers.filter((answer) => answer.visits > (answer.unseen ?? 0)))}, and ${visits === 1 ? "it counts" : "they count"} as ${as}.${others}`;
+    const visits = answers.reduce((sum, answer) => sum + answer.visits, 0);
+    return visits > 0 && `Because of your ${answers.length === 1 ? "answer" : "answers"}${daysOf(answers)}, ${formatInt(visits)} of ${these} ${visits === 1 ? "counts" : "count"} as ${verdict === "bot" ? "a bot" : "real people"}.`;
   };
   const open = earlier.filter((answer) => answer.unsure);
   const unsure = open.reduce((sum, answer) => sum + (answer.unsure ?? 0), 0);
   return (
     <p id={id} className="m-0 w-full max-w-prose text-sm leading-relaxed text-foreground" data-bot-earlier="">
-      {[said("people"), said("bot"),
-        unsure > 0 && `${all}${formatInt(unsure)}${all ? "" : " of these visits"} can be ones that you called real people${daysOf(open)}. Google Analytics does not say which device opened which page or came from which source, so they count as unclear${asks ? " until you answer" : ""}.`].filter(Boolean).join(" ")}
+      {[counted("people"), counted("bot"),
+        unsure > 0 && `${formatInt(unsure)} of ${these} can be ones that you called real people${daysOf(open)}. Google Analytics does not say which device opened which page or came from which source, so they count as unclear${asks ? " until you answer" : ""}.`].filter(Boolean).join(" ")}
     </p>
   );
 }
@@ -69,7 +66,7 @@ function TakesBack({ earlier, id }: { earlier: NonNullable<Answering["earlier"]>
  * something else: then the person is asked again, about some of the visits or
  * about all of them. Those can lie between days that the answer covers, or on one
  * of them, so the sentences do not call them later visits. */
-export function Reply({ name, answering, settled, follows = false, outdated, onlyHere, joined, leftAs = ", so they count as unclear", elsewhere, whole, offer, question, quiet = false }: {
+export function Reply({ name, answering, settled, follows = false, outdated, onlyHere, leftAs = ", so they count as unclear", elsewhere, whole, offer, question, quiet = false }: {
   name: string;
   answering: Answering;
   /** The detection's report follows the answer. */
@@ -80,8 +77,6 @@ export function Reply({ name, answering, settled, follows = false, outdated, onl
   outdated?: OutdatedCorrection;
   /** The visits that "real people" covers in this row only. */
   onlyHere?: number;
-  /** The visits that this row has got since then on the days that the person saw. */
-  joined?: number;
   /** Where those count. */
   leftAs?: string;
   /** What an answer decides beside the visits that the row shows. */
@@ -109,14 +104,15 @@ export function Reply({ name, answering, settled, follows = false, outdated, onl
   const undo = <Button type="button" variant="outline" size="sm" aria-label={isSeveral ? `Undo ${earlier.length} answers about ${name}` : `Undo the ${given ? "" : "earlier "}answer about ${name}`}
     aria-describedby={given ? said : isSeveral ? `${before} ${back}` : before} onClick={press(null)}><Undo2 aria-hidden />{isSeveral ? `Undo ${earlier.length} answers` : "Undo"}</Button>;
   const told = earlier.length > 0 ? <Earlier id={before} earlier={earlier} asks={given === null && answer !== undefined} whole={whole} /> : null;
-  const isMore = joined ? ` On the days that you saw, this row now has ${formatInt(joined)} more visits than then. They count as people too, because Notice cannot tell them apart.` : "";
+  // Visits of another row can come into this one, also of one that the person called a bot.
+  const isMore = given === "dismissed" && !follows ? " Other visits that come to this row count as real people too, also on later days, unless Notice can tell them apart." : "";
   const isHere = onlyHere ? ` If ${formatInt(onlyHere)} of these visits come into another row later, it does not cover them there: the saved answer does not have a number for every kind of device, source and page in this row.` : "";
   const marked = given ? <><strong className="font-semibold text-foreground">{follows ? "Counted as real people" : ANSWER[given].said}</strong>{follows ? ", as in your answer about another row" : ""}{on ? ` on ${formatSeriesDate(on)}` : ""}.</> : null;
   if (given && settled && !outdated) {
     return (
       <>
         <p role="status" className="m-0 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-secondary-foreground" data-bot-answer="" data-bot-answered={given}>
-          <span id={said}>{marked} The numbers on this page follow this answer.{isMore}{isHere}</span>
+          <span id={said}>{marked} The numbers on this page follow this answer.{isHere}{isMore}</span>
           {answer ? undo : null}
         </p>
         {told}
@@ -132,8 +128,8 @@ export function Reply({ name, answering, settled, follows = false, outdated, onl
     <p id={said} className="m-0 w-full max-w-prose text-sm leading-relaxed text-secondary-foreground" data-bot-answer-outdated="">
       {marked} {!settled || !uncovered ? `It does not cover these visits: ${why}, so Notice shows its own answer again.`
         : noRoom > 0 && !isFull
-          ? `${uncovered}${leftAs}. A saved answer has no room for ${formatInt(noRoom)} of them. The rest can be others than the visits you saw${answer ? ", and a new answer covers those" : ""}.${isMore}${isHere}`
-          : `${uncovered}: ${why}${leftAs}.${answer && !isFull ? " A new answer covers them too." : ""}${isMore}${isHere}`}
+          ? `${uncovered}${leftAs}. A saved answer has no room for ${formatInt(noRoom)} of them. The rest can be others than the visits you saw${answer ? ", and a new answer covers those" : ""}.${isHere}${isMore}`
+          : `${uncovered}: ${why}${leftAs}.${answer && !isFull ? " A new answer covers them too." : ""}${isHere}${isMore}`}
     </p>
   ) : null;
   if (!answer) return <>{left}{told}</>;

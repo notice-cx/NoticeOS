@@ -623,9 +623,10 @@ Windows and not on a Mac.
     kinds "People" gets only what came since. `beside` in the stored answer has the
     number for each kind. When its visits are in a row with another id
     later, or in the answered row, nothing tells them apart. So "People" gets them too,
-    also those that "Bot" was about. `joined` of the answered row is how many more visits
-    it has on the days that the person saw, from twenty. It leaves out later days, on which
-    "People" gets all visits of its kinds in the answered row.
+    also those that "Bot" was about, and also on later days. Two rows had 100 and 60 visits
+    of one device. The person called the 100 people and the 60 a bot, and then all 160 are
+    in one row: all count as people. The reports would look the same if 60 of the people
+    had moved and the bot had taken their place.
   - After "People", visits in `unlisted` can be of a kind that the answer names and that no
     row lists any more. Four a day for each such kind are `unclear` in the row of a bot,
     because a row has no more of a kind that is not listed. In other rows than its own
@@ -635,12 +636,14 @@ Windows and not on a Mac.
   - Two "People" about busy pages or days can be about the same visits. So another row has
     as many `people` as one answer vouches for: its own visits, and those of rows that stood
     beside it (`beside`) and were called people too. The largest number counts, and in the
-    row of a bot the others are `unclear`.
+    row of a bot the others are `unclear`. So two pages with 125 visits each, answered on
+    one report, are 250 `people` in one later row. In two later rows with 150 and 100
+    visits they are only 150, because each answer uses up its own number in the first row.
   - A row in which an answer decides only a part keeps Notice's verdict, and names the
-    answer in `earlierAnswers`. There `visits` has all that the answer decides, and
-    `unseen` those of them that the person did not see or that can be another row's. The
-    page says only of the rest that the person called them so. The days of the row have
-    the decided visits in `people` or `bots`. A bot with visits of people has at most the
+    answer in `earlierAnswers`. There `visits` has all that the answer decides. Some of
+    them can be others than the person saw, so the page says that they count because of the
+    answer, and not what the person called them. The days of the row have the decided
+    visits in `people` or `bots`. A bot with visits of people has at most the
     certainty `medium` and no rule.
 - **A second answer about the same row** is stored beside the first one when it is
   given on a later report. It decides what the row has on that report. A first "People"
@@ -653,7 +656,13 @@ Windows and not on a Mac.
   stored answer). The missing ones are counted for each kind by itself. As many visits
   of that row are `unclear` and not a bot, until a person answers about it. `unsure` in
   `earlierAnswers` is their number. The same holds for visits without a name in the row
-  that the person answered about.
+  that the person answered about. Only what the row has more than before shows this. When
+  50 of the bot's own visits leave it and 100 confirmed readers come, 50 of these are
+  `unclear` and 50 count as a bot.
+- **People can leave a row and come back.** 38 visits were called people and 30 of them
+  left the row. The person then called the other 8 a bot. When all 38 are in the row
+  again, the newer "Bot" decides 8, and 30 are `unclear`, or a bot when Notice itself calls
+  the row one.
 - **Later days** are treated differently for the two answers:
   - "People" goes on when more come, when their browser is updated, and when the
     same kind of device is in another group within five days. It ends on days on

@@ -117,10 +117,6 @@ export interface BotEarlierAnswer {
   id: string;
   verdict: 'bot' | 'people';
   visits: number;
-  /** So many of these the person did not see, or nobody can tell whether they did. They
-   * count the same, because nothing tells them apart from those that the person answered
-   * about. Absent when none. */
-  unseen?: number;
   /** As many visits as left the rows that the answer "real people" is about. They can
    * be these, and no report says which page a device opened. So they count as unclear
    * and not as a bot, until somebody answers about this row. Absent when none. */
@@ -211,9 +207,6 @@ export interface BotGroup {
   earlierAnswers?: BotEarlierAnswer[];
   /** As many visits as the "real people" that is used here decides in this row only. */
   onlyHere?: number;
-  /** So many more visits than the person saw the row has now on the same days. They are
-   * people too, because nothing tells them apart. Absent when few or none. */
-  joined?: number;
 }
 
 /** A busy day, page or source that could be mistaken for a bot. It has only the
@@ -259,7 +252,6 @@ export interface BotCrowd {
   outdatedCorrection?: OutdatedCorrection;
   earlierAnswers?: BotEarlierAnswer[];
   onlyHere?: number;
-  joined?: number;
 }
 
 /** One day. Null is unknown, and never zero. */
@@ -1116,7 +1108,7 @@ interface Word {
   /** Visits that can be real people's, in a row that Notice calls a bot. */
   heldOn: (date: string) => number;
   isTouched: boolean;
-  more: Pick<BotGroup, 'outdatedCorrection' | 'earlierAnswers' | 'onlyHere' | 'answeredAs' | 'follows' | 'joined'>;
+  more: Pick<BotGroup, 'outdatedCorrection' | 'earlierAnswers' | 'onlyHere' | 'answeredAs' | 'follows'>;
 }
 
 /** As many of the visits of these days as no answer decides and a new one would leave
@@ -1132,24 +1124,7 @@ function withoutRoom({ row, on }: Place, verdict: 'bot' | 'people', dates: reado
   return sum(dates.map((date) => freeIn(on.get(date)?.filter(({ code }) => isCut(date) || (code !== null && unnumbered.includes(code))))));
 }
 
-/** How many of the visits that an answer decides in a row the person has answered about:
- * those of the days that they saw, as many as there were then, and without those that can
- * be in other rows. */
-function seenIn({ row, on, taken }: Place, answer: Answer, places: readonly Place[]): number {
-  const { mark } = answer;
-  if (!mark) return 0;
-  return sum([...on].filter(([date]) => sees(mark, date)).map(([date, cells]) => {
-    const mine = taken.filter((share) => share.answer === answer && share.date === date);
-    if (isOwn(answer, row)) return Math.min(shownOn(mark, date), sum(mine.map(({ visits }) => visits)));
-    return sum(mine.map(({ code, visits }) => {
-      if (!code) return 0;
-      const elsewhere = sum(places.filter((place) => place.on.get(date) !== cells).map((place) => Math.max(0, visitsIn(place.on.get(date), (one) => one === code) - stoodOn(answer, mark, place.name, code, date))));
-      return Math.max(0, Math.min(visits, kindOn(mark, code, date) - elsewhere));
-    }));
-  }));
-}
-
-function wordOn(place: Place, answers: readonly Answer[], report: BotReport, places: readonly Place[]): Word {
+function wordOn(place: Place, answers: readonly Answer[], report: BotReport): Word {
   const { row, on, about: [own], taken, held } = place;
   const takenBy = (answer: Answer) => sum(taken.filter((share) => share.answer === answer).map(({ visits }) => visits));
   const cells = [...on.values()].flat();
@@ -1171,8 +1146,6 @@ function wordOn(place: Place, answers: readonly Answer[], report: BotReport, pla
   // answer that somebody gives now.
   const noRoom = isTold ? withoutRoom(place, own.verdict, open.map(({ date }) => date), report) : 0;
   const onlyHere = mark && own?.verdict === 'people' ? (mark.unnamed ?? 0) + sum((mark.shown ?? []).map((_, back) => kindsOn(mark, unnumbered, dayBefore(mark.to, back)))) : 0;
-  const joined = word && word === own && own.verdict === 'people' && mark?.shown
-    ? sum([...on].filter(([date]) => sees(mark, date)).map(([date]) => Math.max(0, sum(taken.filter((share) => share.answer === own && share.date === date).map(({ visits }) => visits)) - shownOn(mark, date)))) : 0;
   const unsure = new Map<Answer, number>();
   for (const date of on.keys()) {
     let left = unclearOn(date);
@@ -1186,8 +1159,7 @@ function wordOn(place: Place, answers: readonly Answer[], report: BotReport, pla
   // What the row itself says needs no second sentence.
   const earlier = answers.filter((answer) => answer !== word && answer.verdict !== word?.verdict).map((answer): BotEarlierAnswer => {
     const decided = takenBy(answer);
-    const unseen = decided - seenIn(place, answer, places);
-    return { id: answer.id, verdict: answer.verdict, visits: decided, ...(unseen > 0 ? { unseen } : {}), ...(unsure.has(answer) ? { unsure: unsure.get(answer) ?? 0 } : {}) };
+    return { id: answer.id, verdict: answer.verdict, visits: decided, ...(unsure.has(answer) ? { unsure: unsure.get(answer) ?? 0 } : {}) };
   }).filter((answer) => answer.visits > 0 || answer.unsure);
   const told = word ?? own;
   return {
@@ -1199,7 +1171,6 @@ function wordOn(place: Place, answers: readonly Answer[], report: BotReport, pla
       ...(isTold ? { outdatedCorrection: { verdict: own.verdict, from: first.date, visits, ...(noRoom > 0 ? { noRoom } : {}) } } : {}),
       ...(earlier.length > 0 ? { earlierAnswers: earlier } : {}),
       ...(word && word === own && onlyHere >= LATER.askAgain ? { onlyHere } : {}),
-      ...(joined >= LATER.askAgain ? { joined } : {}),
     },
   };
 }
@@ -1217,8 +1188,7 @@ function wordOn(place: Place, answers: readonly Answer[], report: BotReport, pla
 export function applyBotCorrections(report: BotReport, corrections: readonly BotCorrection[]): BotReport {
   if (corrections.length === 0) return report;
   const answers = answersOf(report, corrections);
-  const all = placesOf(report, answers);
-  const places = new Map(all.map((place) => [place.row, place]));
+  const places = new Map(placesOf(report, answers).map((place) => [place.row, place]));
   const wanted = new Map<string, 'bot' | 'people'>();
   let isMoved = false;
   // No report says which visits were Direct on a day, so what an answer covers is
@@ -1243,7 +1213,7 @@ export function applyBotCorrections(report: BotReport, corrections: readonly Bot
   const groups = report.groups.map((group): BotGroup => {
     const place = places.get(group);
     if (!place) return group;
-    const { word, isAgreed, on, heldOn, isTouched, more } = wordOn(place, answers, report, all);
+    const { word, isAgreed, on, heldOn, isTouched, more } = wordOn(place, answers, report);
     if (!isTouched) return { ...group, ...more };
     const verdict = word?.verdict ?? group.verdict;
     if (word) wanted.set(group.id, word.verdict);
@@ -1277,7 +1247,7 @@ export function applyBotCorrections(report: BotReport, corrections: readonly Bot
   const crowds = report.crowds.map((crowd): BotCrowd => {
     const place = places.get(crowd);
     if (!place) return crowd;
-    const { word, on, isTouched, more } = wordOn(place, answers, report, all);
+    const { word, on, isTouched, more } = wordOn(place, answers, report);
     if (!isTouched) return { ...crowd, ...more };
     const verdict = word?.verdict ?? crowd.verdict;
     if (word) wanted.set(crowd.id, word.verdict);
