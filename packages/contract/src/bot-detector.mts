@@ -642,6 +642,8 @@ interface Cell {
   free: number;
   /** How many of the others count as people. */
   people: number;
+  /** The most people that one answer about another row vouches for. */
+  sure: number;
 }
 
 function cellsOf(row: Row): Map<string, Cell[]> {
@@ -652,7 +654,7 @@ function cellsOf(row: Row): Map<string, Cell[]> {
     listed.splice(index < 0 ? listed.length : index, 0, { code: UNLISTED, visits: row.unlisted });
   }
   const kinds = listed.map(({ code, visits, engaged }) => ({ code, all: visits === undefined, visits: readBotSeries(visits), engaged: readBotSeries(engaged) }));
-  const cell = (code: string | null, visits: number, engaged: number | null): Cell => ({ code, visits, engaged, free: visits, people: 0 });
+  const cell = (code: string | null, visits: number, engaged: number | null): Cell => ({ code, visits, engaged, free: visits, people: 0, sure: 0 });
   return new Map(lookOf(row).map((day, index) => {
     let left = day.visits;
     const cells = kinds.flatMap(({ code, all, visits, engaged }) => {
@@ -908,11 +910,12 @@ function placesOf(report: BotReport, answers: readonly Answer[]): Place[] {
   const begins = report.days.find((day) => day.basis === 'devices')?.date ?? '';
   const named = new Set(places.flatMap(({ row }) => row.kinds?.map(({ code }) => code) ?? []));
   const last: (() => void)[] = [];
+  const people = answers.filter(({ verdict }) => verdict === 'people');
   for (const answer of answers) {
     const own = places.filter(({ about }) => about.includes(answer));
     const { mark } = answer;
     if (mark) {
-      const laid: Laid = { answer, mark, places, own, others: places.filter((place) => !own.includes(place)), begins, named };
+      const laid: Laid = { answer, mark, people, places, own, others: places.filter((place) => !own.includes(place)), begins, named };
       if (answer.verdict === 'bot') last.push(...layBot(laid));
       else {
         layPeople(laid);
@@ -928,7 +931,17 @@ function placesOf(report: BotReport, answers: readonly Answer[]): Place[] {
 }
 
 /** `named`: the kinds that the report lists. `begins`: the first day by device. */
-interface Laid { answer: Answer; mark: BotMark; places: readonly Place[]; own: Place[]; others: Place[]; begins: string; named: ReadonlySet<string> }
+interface Laid { answer: Answer; mark: BotMark; people: readonly Answer[]; places: readonly Place[]; own: Place[]; others: Place[]; begins: string; named: ReadonlySet<string> }
+
+/** How many visits left the rows that stood beside an answered one and that the person
+ * called people too. No visit is in two rows of a report, so they are others than its own. */
+function besideLeft({ mark, people, places }: Laid, code: string, date: string): number {
+  return sum((mark.beside ?? []).filter(({ kind }) => kind === code).map((row) => {
+    const called = people.flatMap(({ name, mark: seen }) => (seen && sees(seen, date) && botCode(name) === row.code ? [kindOn(seen, code, date)] : []));
+    const now = sum(places.filter(({ name }) => botCode(name) === row.code).map(({ on }) => visitsIn(on.get(date), (one) => one === code)));
+    return Math.max(0, Math.min(onDay(row.shown, mark, date), Math.max(0, ...called)) - now);
+  }));
+}
 
 /** Whether a row can have visits of an answer's kind without saying so, because no row
  * has enough of it to be listed. */
@@ -974,8 +987,8 @@ function layPeople(laid: Laid): void {
     return last;
   };
 
-  // Of a busy page or day only as many as its own rows do not have any more. Nobody knows
-  // whether those of two answers are the same.
+  // Of a busy page or day only as many as its own rows do not have any more. Those of two
+  // answers can be the same, so a row has as many people as one answer vouches for.
   const isPart = /^(?:busy|page):/.test(answer.row);
   const left = new Map<string, number>();
   for (const place of others) for (const code of codes.filter((one) => !unnumbered.includes(one) && place.row.kinds?.some((kind) => kind.code === one))) {
@@ -986,14 +999,17 @@ function layPeople(laid: Laid): void {
       // Of a row that stood beside this one, only what it got since then. Once both are one
       // row, nobody can tell which visits were confirmed, so all of them stay people.
       let most = Math.max(0, cell.visits - stoodOn(answer, mark, place.name, code, date));
+      let sure = most;
       if (isPart) {
         const key = `${code}|${date}`;
         const more = left.get(key) ?? kindOn(mark, code, date) - sum(own.map(({ on }) => visitsIn(on.get(date), (one) => one === code)));
         most = Math.max(0, Math.min(most, more));
+        sure = Math.min(sure, most + besideLeft(laid, code, date));
         left.set(key, more - most);
         keep(place, answer, date, most, code);
       }
-      take(place, answer, date, cell, most - cell.people);
+      cell.sure = Math.max(cell.sure, sure);
+      take(place, answer, date, cell, Math.min(most, cell.sure - cell.people));
     }
   }
 

@@ -624,16 +624,18 @@ Windows and not on a Mac.
     number for each kind. When its visits are in a row with another id
     later, or in the answered row, nothing tells them apart. So "People" gets them too,
     also those that "Bot" was about. `joined` of the answered row is how many more visits
-    it has on the days that the person saw, from twenty.
+    it has on the days that the person saw, from twenty. It leaves out later days, on which
+    "People" gets all visits of its kinds in the answered row.
   - After "People", visits in `unlisted` can be of a kind that the answer names and that no
     row lists any more. Four a day for each such kind are `unclear` in the row of a bot,
     because a row has no more of a kind that is not listed. In other rows than its own
     this ends when none came for more than five days. They cannot be of a kind when the
     ids of both rows name another browser, system, screen or language, and those that
     stood beside the answered row (`beside`) are not meant.
-  - Two "People" about busy pages or days can be about the same visits. Another row then
-    has as many `people` as the larger of the two, and in the row of a bot the others are
-    `unclear`.
+  - Two "People" about busy pages or days can be about the same visits. So another row has
+    as many `people` as one answer vouches for: its own visits, and those of rows that stood
+    beside it (`beside`) and were called people too. The largest number counts, and in the
+    row of a bot the others are `unclear`.
   - A row in which an answer decides only a part keeps Notice's verdict, and names the
     answer in `earlierAnswers`. There `visits` has all that the answer decides, and
     `unseen` those of them that the person did not see or that can be another row's. The

@@ -567,6 +567,34 @@ test('when two rows of one kind become one, no confirmed visit is lost there, wh
   }
 });
 
+test('two busy times of one report that were both called people keep all their visits in a later row', () => {
+  const [soup, bread, crowd] = [`page:/soup:${day(20)}`, `page:/bread:${day(20)}`, `busy:${day(20)}`];
+  for (const other of [bread, crowd]) for (const verdict of ['unclear', 'bot']) {
+    const then = reportOf({ [soup]: { a: 125 }, [other]: { a: 125 } });
+    const give = ([first, second], now = then) => [said(then, soup, 'people', first), said(now, other, 'people', second)];
+    // Sixty others came to the row where all are now.
+    const later = (words) => decide(reportOf({ 'campaign:a': { a: 310, verdict } }), ...words);
+    for (const words of [give([1, 2]), give([2, 1]),
+      // The second answer comes a day later: on the same rows, or when the first one is gone or has lost some to the other one.
+      ...[{ [soup]: { a: [125, 10] }, [other]: { a: [125, 10] } }, { [other]: { a: [125, 10] }, 'campaign:a': { a: [125, 0] } }, { [soup]: { a: [85, 0] }, [other]: { a: [165, 10] } }].map((rows) => give([1, 2], reportOf(rows, [20, 21])))]) {
+      assert.equal(later(words).days[0][2], 250, `${other}, ${verdict}`);
+    }
+    // The row names both answers, each with its own visits.
+    assert.deepEqual(later(give([1, 2])).row('campaign:a').earlierAnswers.map(({ visits, unseen }) => [visits, unseen]), [[125, undefined], [125, undefined]]);
+    // Alone in its report, each can be about the same people.
+    assert.equal(later([[soup, 1], [other, 2]].map(([id, at]) => said(reportOf({ [id]: { a: 125 } }), id, 'people', at))).days[0][2], 125);
+  }
+});
+
+test('a third "real people" takes nobody from a row that it is not about', () => {
+  // Ten visits came to the page. They can be of the busy day or of the campaign, and not ten of each.
+  const [busy, page] = [`busy:${day(20)}`, `page:/soup:${day(20)}`];
+  const sites = [{ [busy]: { b: 50 }, [page]: { b: 50 }, 'campaign:b': { b: 40 } }, { [busy]: { b: 50 }, [page]: { b: 50 }, 'campaign:b': { b: 80 } }, { [busy]: { b: 30 }, [page]: { b: 50 } }].map((rows) => reportOf(rows));
+  const words = [[busy, 1], ['campaign:b', 2], [busy, 3]].map(([id, at], index) => early(sites[index], id, 'people', at));
+  const now = reportOf({ [busy]: { b: 20 }, [page]: { b: 60 } });
+  assert.deepEqual([1, 2, 3].map((count) => countedAs(decide(now, ...words.slice(0, count)).row(page), 'people').get(day(20))), [10, 10, 10]);
+});
+
 test('a row tells the visits that the person called people from those that only count like them', () => {
   const [known, program, other] = ['device:k:unread', 'device:k:short-version', 'device:k:old-version'];
   const then = reportOf({ [known]: { k: 100 }, [program]: { k: 60 } });
