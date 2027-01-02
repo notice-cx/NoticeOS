@@ -15,7 +15,7 @@ export interface Answering {
   /** The day it was saved, once the store has it. */
   on: string | null;
   /** Other answers about some of these visits, most of them given for another row. */
-  earlier?: readonly { verdict: "bot" | "people"; visits: number; unsure?: number; on: string | null }[];
+  earlier?: readonly { verdict: "bot" | "people"; visits: number; unseen?: number; unsure?: number; on: string | null }[];
   /** With null it takes back `given`, or without one those of `earlier`. Absent for somebody who may read this product and not change it. */
   answer?: (next: FindingDecision | null) => void;
 }
@@ -39,8 +39,13 @@ function Earlier({ earlier, id, asks, whole }: { earlier: NonNullable<Answering[
   };
   const said = (verdict: "bot" | "people") => {
     const answers = earlier.filter((answer) => answer.verdict === verdict && answer.visits > 0);
-    const visits = answers.reduce((sum, answer) => sum + answer.visits, 0);
-    return visits > 0 && `${all ? `${all}you` : "You"} called ${formatInt(visits)}${all ? "" : " of these visits"} ${verdict === "bot" ? "a bot" : "real people"}${daysOf(answers)}, and ${visits === 1 ? "it counts" : "they count"} as ${verdict === "bot" ? "a bot" : "people"}.`;
+    const unseen = answers.reduce((sum, answer) => sum + (answer.unseen ?? 0), 0);
+    const visits = answers.reduce((sum, answer) => sum + answer.visits, 0) - unseen;
+    const [called, as] = verdict === "bot" ? ["a bot", "a bot"] : ["real people", "people"];
+    // Nobody called these anything, so the sentence does not say so.
+    if (visits === 0) return unseen > 0 && `${all}${formatInt(unseen)}${all ? "" : " of these visits"} ${unseen === 1 ? "counts" : "count"} as ${as}, because Notice cannot tell ${unseen === 1 ? "it" : "them"} apart from visits that you called ${called}${daysOf(answers)}.`;
+    const others = unseen > 0 ? ` So ${unseen === 1 ? "does 1 other" : `do ${formatInt(unseen)} others`} that Notice cannot tell apart from ${visits === 1 ? "it" : "them"}.` : "";
+    return `${all ? `${all}you` : "You"} called ${formatInt(visits)}${all ? "" : " of these visits"} ${called}${daysOf(answers.filter((answer) => answer.visits > (answer.unseen ?? 0)))}, and ${visits === 1 ? "it counts" : "they count"} as ${as}.${others}`;
   };
   const open = earlier.filter((answer) => answer.unsure);
   const unsure = open.reduce((sum, answer) => sum + (answer.unsure ?? 0), 0);
@@ -64,11 +69,13 @@ function TakesBack({ earlier, id }: { earlier: NonNullable<Answering["earlier"]>
  * something else: then the person is asked again, about some of the visits or
  * about all of them. Those can lie between days that the answer covers, or on one
  * of them, so the sentences do not call them later visits. */
-export function Reply({ name, answering, settled, outdated, onlyHere, leftAs = ", so they count as unclear", elsewhere, whole, offer, question, quiet = false }: {
+export function Reply({ name, answering, settled, follows = false, outdated, onlyHere, leftAs = ", so they count as unclear", elsewhere, whole, offer, question, quiet = false }: {
   name: string;
   answering: Answering;
   /** The detection's report follows the answer. */
   settled: boolean;
+  /** The answer was given about another row. */
+  follows?: boolean;
   /** The visits that the answer does not cover. */
   outdated?: OutdatedCorrection;
   /** The visits that "real people" covers in this row only. */
@@ -101,7 +108,7 @@ export function Reply({ name, answering, settled, outdated, onlyHere, leftAs = "
     aria-describedby={given ? said : isSeveral ? `${before} ${back}` : before} onClick={press(null)}><Undo2 aria-hidden />{isSeveral ? `Undo ${earlier.length} answers` : "Undo"}</Button>;
   const told = earlier.length > 0 ? <Earlier id={before} earlier={earlier} asks={given === null && answer !== undefined} whole={whole} /> : null;
   const isHere = onlyHere ? ` If ${formatInt(onlyHere)} of these visits come into another row later, it does not cover them there: the saved answer does not have a number for every kind of device, source and page in this row.` : "";
-  const marked = given ? <><strong className="font-semibold text-foreground">{ANSWER[given].said}</strong>{on ? ` on ${formatSeriesDate(on)}` : ""}.</> : null;
+  const marked = given ? <><strong className="font-semibold text-foreground">{follows ? "Counted as real people" : ANSWER[given].said}</strong>{follows ? ", as in your answer about another row" : ""}{on ? ` on ${formatSeriesDate(on)}` : ""}.</> : null;
   if (given && settled && !outdated) {
     return (
       <>

@@ -620,7 +620,9 @@ Windows and not on a Mac.
     later, when no other answer is about them.
   - A row that the person saw beside the answered one had other visits. Of each of its
     kinds "People" gets only what came since. `beside` in the stored answer has the
-    number for each kind. When both become one row, it gets all visits of the kind there.
+    number for each kind. When both become one row, the visits that the other row has lost
+    stay with Notice's verdict there, as far as the new row has more of the kind than the
+    answer has for that day. On later days "People" gets all of them.
   - After "People", visits in `unlisted` can be of a kind that the answer names and that no
     row lists any more. Four a day for each such kind are `unclear` in the row of a bot,
     because a row has no more of a kind that is not listed. In other rows than its own
@@ -631,9 +633,11 @@ Windows and not on a Mac.
     has as many `people` as the larger of the two, and in the row of a bot the others are
     `unclear`.
   - A row in which an answer decides only a part keeps Notice's verdict, and names the
-    answer in `earlierAnswers`. The days of the row have the decided visits in `people`
-    or `bots`. A bot with visits of people has at most the certainty `medium` and no
-    rule.
+    answer in `earlierAnswers`. There `visits` has all that the answer decides, and
+    `unseen` those of them that the person did not see or that can be another row's. The
+    page says only of the rest that the person called them so. The days of the row have
+    the decided visits in `people` or `bots`. A bot with visits of people has at most the
+    certainty `medium` and no rule.
 - **A second answer about the same row** is stored beside the first one when it is
   given on a later report. It decides what the row has on that report. A first "People"
   goes on deciding the visits that are in other rows by then, and the first answer holds
@@ -668,7 +672,8 @@ Windows and not on a Mac.
     answer about a crowd is found by its page, source or kind and its days. When one
     crowd becomes two, both follow the answer. When two answered crowds become one,
     each answer keeps its days, and the row follows the newest. `answeredAs` of a
-    group or crowd has the id of the answer that it follows.
+    group or crowd has the id of the answer that it follows, and `follows` is set when
+    that one was given about another row.
 - **What an answer leaves out.** Visits of a group that the answer does not cover are
   `unclear`, and those of a crowd stay where they were. `outdatedCorrection` has the
   first day with any and how many they are. A new answer covers them too, except for
