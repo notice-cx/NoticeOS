@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { botCode, botCorrections, botDecisionKey, botMarkNote, readBotSeries, writeBotSeries } from '../packages/contract/src/bot-corrections.mts';
 import { certain } from '../packages/contract/src/bot-bursts.mts';
 import { applyBotCorrections, botAnswer, directVisitReading } from '../packages/contract/src/bot-detector.mts';
-import { campaign, day, device, eachItsPage, report, unread } from './test-fixtures/bot-visits.mjs';
+import { campaign, countedAs, day, device, eachItsPage, numbers, range, report, unread } from './test-fixtures/bot-visits.mjs';
 
 const sum = (values) => values.reduce((total, value) => total + value, 0);
 const NO_FIX = { text: '', conditions: null, ruleCanFollow: false, catches: 0, othersMatched: 0, sameScreen: 0, affected: '', tests: [] };
@@ -80,12 +80,12 @@ test('"real people" about a busy day covers in other rows only as many of a sour
   assert.deepEqual(decide(reportOf({ 'campaign:a': { a: 200 } }), said(reportOf({ [SMALL]: { a: 60, b: 70 } }), SMALL, 'people')).days, [[0, 0, 200]]);
 });
 
-test('an older answer neither comes back nor goes on where a newer one says the other thing', () => {
+test('where a newer answer says the other thing, an older one does not go on, and no other row gets a bot', () => {
   const [old, short] = ['device:k:old-version', 'device:k:short-version'];
   const people = said(reportOf({ [old]: { k: 100 } }), old, 'people', 1);
   const bot = (kinds, days) => said(reportOf({ [short]: kinds }, days), short, 'bot', 2);
-  // In another row, on the day of both answers and on a later one.
-  assert.deepEqual(decide(reportOf({ [MANY]: { k: [300, 300], l: [10, 10] } }, [20, 22]), people, bot({ k: 100 })).days, [[100, 210, 0], [0, 310, 0]]);
+  // In another row the confirmed people stay on the day of both answers, and on a later one nobody can tell.
+  assert.deepEqual(decide(reportOf({ [MANY]: { k: [300, 300], l: [10, 10] } }, [20, 22]), people, bot({ k: 100 })).days, [[0, 10, 300], [0, 310, 0]]);
   // The newer row did not have the kind on that day. So it says nothing about it.
   assert.deepEqual(decide(reportOf({ [MANY]: { k: 200, l: 10 } }), people, bot({ k: [100, 0], l: [0, 50] }, [18, 20])).days, [[10, 0, 200]]);
   // A busy page with two first days, and then a later day.
@@ -364,8 +364,8 @@ test('what "real people" leaves to a newer answer about other visits does not go
   const source = said(reportOf({ 'campaign:z': { z: 30 } }), 'campaign:z', 'bot', 3);
   const now = page({ '/soup': [60, 47], few: [0, 18] }, [20, 21]);
   assert.deepEqual(decide(now, older, people).days, [[0, 0, 60], [0, 0, 65]]);
-  // The 18 can be of that source, and the person called the rest of the page real people last.
-  assert.deepEqual(decide(now, older, people, source).days, [[0, 0, 60], [0, 18, 47]]);
+  // The 18 can be of that source. But an answer about another row takes no confirmed reader away.
+  assert.deepEqual(decide(now, older, people, source).days, [[0, 0, 60], [0, 0, 65]]);
   // Without the answer in between, the older one holds for what it showed.
   assert.deepEqual(decide(now, older, source).days, [[10, 50, 0], [44, 21, 0]]);
   // It also holds for a day before the one that the person called real people.
@@ -378,13 +378,13 @@ test('what "real people" leaves to a newer answer about other visits does not go
   const row = (kinds) => reportOf({ [MANY]: { ...kinds, verdict: 'bot' } });
   const last = { ...said(row({ q: 50, r: 50 }), MANY, 'bot', 2), id: `@later:${MANY}` };
   assert.deepEqual(['k', 'l'].map((kind) => decide(row({ l: 30, few: 3 }), said(row({ [kind]: 100 }), MANY, 'people', 1), last).days[0]), [[33, 0, 0], [33, 0, 0]]);
-  // In another row it still does for a kind that the newer answer was not about, and not for one that it was.
+  // In another row it still does, whatever kind the newer answer was about.
   const phone = 'device:chrome:android:375x812:en-us:old-version';
   const [once, later] = ['people', 'bot'].map((verdict, index) => (kind) => ({ ...said(reportOf({ [phone]: { [kind]: 100 } }), phone, verdict, index + 1), id: `${index === 0 ? '' : '@later:'}${phone}` }));
-  assert.deepEqual(['q', 'k'].map((kind) => decide(row({ l: 30, few: 3 }), once('k'), later(kind)).days[0]), [[30, 3, 0], [33, 0, 0]]);
+  assert.deepEqual(['q', 'k'].map((kind) => decide(row({ l: 30, few: 3 }), once('k'), later(kind)).days[0]), [[30, 3, 0], [30, 3, 0]]);
 });
 
-test('visits of kinds that the report does not list go to no answer where a newer or another one can be about them', () => {
+test('visits of kinds that the report does not list go to no "a bot" that can have them elsewhere, and stay with confirmed readers', () => {
   const [old, busy] = ['device:k:old-version', `busy:${day(20)}`];
   const people = (kinds, id, at = 1) => said(reportOf({ [id]: kinds }), id, 'people', at);
   // "A bot" showed two of the source that is not listed any more, and not four.
@@ -393,11 +393,10 @@ test('visits of kinds that the report does not list go to no answer where a newe
   // A newer answer calls one of these sources a bot.
   const [readers, spam] = [people({ b: 50, few: 4 }, SMALL), said(reportOf({ 'campaign:a': { a: 22 } }), 'campaign:a', 'bot', 2)];
   const again = reportOf({ [SMALL]: { b: 50, few: 4 } });
-  assert.deepEqual([[readers], [readers, spam]].map((words) => decide(again, ...words).days), [[[0, 0, 54]], [[0, 4, 50]]]);
-  // So nothing may be left of an older answer in its own row. The others there are not
-  // a bot because of that.
+  assert.deepEqual([[readers], [readers, spam]].map((words) => decide(again, ...words).days), [[[0, 0, 54]], [[0, 0, 54]]]);
+  // Nor does one about a kind of device that no row lists.
   const screen = reportOf({ 'device:k': { k: [38, 3] }, [MANY]: { m: [0, 12], few: [3, 0], verdict: 'bot' } }, [20, 21]);
-  assert.deepEqual(decide(screen, people({ k: 30, few: 6 }, MANY), said(reportOf({ 'device:z': { z: 20 } }), 'device:z', 'bot', 2)).days, [[0, 3, 38], [0, 12, 3]]);
+  assert.deepEqual(decide(screen, people({ k: 30, few: 6 }, MANY), said(reportOf({ 'device:z': { z: 20 } }), 'device:z', 'bot', 2)).days, [[0, 0, 41], [0, 12, 3]]);
   // The same four can be readers of two answers, and count once.
   const phones = reportOf({ [MANY]: { l: 30, few: 4, verdict: 'bot' } });
   assert.deepEqual(decide(phones, people({ k: 100 }, old), people({ n: 50 }, 'device:n', 2)).days, [[30, 4, 0]]);
@@ -420,14 +419,14 @@ test('a source that no row lists any more is not counted a second time in a busy
   const now = (kinds) => reportOf({ [busy]: { b: [0, 19] }, 'campaign:c': { c: [5, 0] }, [SMALL]: { d: [9, 50], ...kinds } }, [20, 21]);
   // Two of this day's visits moved to the small sites, with or without their name.
   assert.deepEqual([{ a: [6, 2] }, { few: [0, 2] }].map((kinds) => decide(now(kinds), bot).days[1]), [[2, 69, 0], [0, 71, 0]]);
-  // They are not real people either because an older answer is about the source of others.
+  // The others of that day stay real people when an older answer says so.
   const people = said(reportOf({ 'campaign:b': { b: [0, 19] } }, [20, 21]), 'campaign:b', 'people', 1);
-  assert.deepEqual(decide(now({ few: [0, 2] }), people, bot).days[1], [0, 54, 17]);
+  assert.deepEqual(decide(now({ few: [0, 2] }), people, bot).days[1], [0, 52, 19]);
 });
 
 test('of Direct visits the bots of a row that is none count as far as they must be Direct', () => {
   const found = reportOf({ [MANY]: { k: [100, 100], l: [0, 300], verdict: 'bot' } }, [19, 20]);
-  const people = said(found, MANY, 'people', 1);
+  const people = said(reportOf({ [MANY]: { k: [100, 100] } }, [19, 20]), MANY, 'people', 1);
   const bot = said(reportOf({ 'device:l': { l: [0, 300] } }, [19, 20]), 'device:l', 'bot', 2);
   // 500 visits, and 200 of them are no bot's.
   for (const [direct, bots] of [[500, 300], [420, 220], [200, 0]]) {
@@ -565,4 +564,169 @@ test('two busy times with different answers that become one keep their own days,
   // "Real people" goes on away from the other answer, and not past it.
   assert.deepEqual(decide(joined, late('people', 1), early('bot', 2)).days, [[100, 0, 0], [0, 100, 0], [0, 0, 100], [0, 0, 100]]);
   assert.deepEqual(decide(joined, early('people', 1), late('bot', 2)).days, [[0, 0, 100], [0, 100, 0], [100, 0, 0], [0, 100, 0]]);
+});
+
+/** The same answer as one of several about a row. */
+const early = (found, id, verdict, at) => ({ ...said(found, id, verdict, at), id: `@${at}:${id}` });
+/** What the days count after the first answer, after two, and so on. */
+const oneByOne = (found, ...words) => words.map((_, index) => decide(found, ...words.slice(0, index + 1)).days);
+/** The row of a bot whose visits have no name, so some can be confirmed readers who are in no other row. */
+const nameless = (visits) => ({ 'device:z': { '': visits, verdict: 'bot' } });
+
+test('people of small sources who came after the first "real people" are not taken for its missing readers', () => {
+  // Ninety of 150 readers are missing. Twenty small visits that came since then are none of them.
+  const small = reportOf({ [SMALL]: { a: 60, few: 20 }, ...nameless(250) });
+  assert.deepEqual(oneByOne(small, early(reportOf({ [SMALL]: { a: 150 } }), SMALL, 'people', 1), said(small, SMALL, 'people', 2)), [[[160, 110, 60]], [[160, 90, 80]]]);
+});
+
+test('three times "a bot" about one busy day make no more bots in another row than the first did', () => {
+  // Twenty of the first sixty bots moved to another row, and two more answers about the busy time change nothing there.
+  const busy = `busy:${day(20)}`;
+  const grows = [{ [busy]: { a: 60, b: 20 } }, { [busy]: { a: 20, b: 80 }, 'campaign:a': { a: 20 } }, { [busy]: { a: 40, b: 120 }, 'campaign:a': { a: 80 } }].map((rows) => reportOf(rows));
+  const three = grows.map((found, index) => early(found, busy, 'bot', index + 1));
+  assert.deepEqual([1, 2, 3].map((count) => decide(grows[2], ...three.slice(0, count)).row('campaign:a').days[0].bots), [20, 20, 20]);
+});
+
+test('"a bot" without the number of each source sets no missing reader free in another row', () => {
+  // A report over 400 days, so the saved answer has no room for the numbers of any source.
+  const days = range(1, 400);
+  const each = (kinds) => Object.fromEntries(Object.entries(kinds).map(([name, visits]) => [name, days.map(() => visits)]));
+  const then = reportOf({ 'campaign:x': each({ x: 100 }), [SMALL]: each({ x: 20 }) }, days);
+  const long = reportOf({ [SMALL]: each({ l: 160, x: 30, y: 10 }), 'device:z': { ...each({ '': 250 }), verdict: 'bot' } }, days);
+  const [readers, bot] = [said(then, 'campaign:x', 'people', 1), said(long, SMALL, 'bot', 2)];
+  assert.ok(bot.mark.kinds.every(({ shown }) => shown === undefined));
+  assert.deepEqual([[readers], [readers, bot]].map((words) => decide(long, ...words).row('device:z').days.at(-1).unclear), [90, 90]);
+});
+
+test('visits that move on twice count the same after each answer that says the same about them', () => {
+  // Fifty of a hundred visits move on twice, and each time the person says the same about them.
+  const [first, second, third] = [SMALL, 'campaign:k', `source:k:${day(20)}`];
+  const moving = (verdict, now) => oneByOne(now, said(reportOf({ [first]: { k: 100 } }), first, verdict, 1), said(reportOf({ [first]: { k: 50 }, [second]: { k: 50 } }), second, verdict, 2), said(now, third, verdict, 3));
+  assert.deepEqual(moving('people', reportOf({ [third]: { k: 50 }, ...nameless(100) })), [[[50, 50, 50]], [[50, 50, 50]], [[50, 50, 50]]]);
+  // Nor are fewer a bot then.
+  assert.deepEqual(moving('bot', reportOf({ [first]: { k: 50 }, [third]: { k: 50 } })), [[[100, 0, 0]], [[100, 0, 0]], [[100, 0, 0]]]);
+});
+
+test('confirmed people stay in every row that a newer "a bot" is not about, and are unclear there once the person took them back', () => {
+  const [busy, page] = ['busy', '/soup'].map((name) => (name === 'busy' ? `busy:${day(20)}` : `page:${name}:${day(20)}`));
+  const readers = said(reportOf({ [busy]: { a: 20 } }), busy, 'people', 1);
+  const spam = said(reportOf({ 'campaign:a': { a: 30 } }), 'campaign:a', 'bot', 2);
+  assert.deepEqual([70, 40, 20].map((a) => decide(reportOf({ [SMALL]: { a } }), readers, spam).days[0]), [[30, 20, 20], [20, 0, 20], [0, 0, 20]]);
+
+  // The person called the same device real people first and a bot last. In another row it is neither.
+  const old = 'device:k:old-version';
+  const [people, bot] = ['people', 'bot'].map((verdict, index) => early(reportOf({ [old]: { k: 100 } }), old, verdict, index + 1));
+  for (const verdict of ['unclear', 'bot']) assert.deepEqual(oneByOne(reportOf({ [MANY]: { k: [100, 100], verdict } }, [20, 21]), people, bot), [[[0, 0, 100], [0, 0, 100]], [[0, 100, 0], [0, 100, 0]]], verdict);
+  // Where the row has more of it than both answers are about, as many others can be a bot.
+  const crowds = ['people', 'bot'].map((verdict, index) => early(reportOf({ [busy]: { a: 100 } }), busy, verdict, index + 1));
+  assert.deepEqual(oneByOne(reportOf({ [SMALL]: { a: 250 } }), ...crowds), [[[0, 150, 100]], [[100, 150, 0]]]);
+
+  // Ten readers of the busy day can be among those of the page, or others. So they are no bot either.
+  const some = said(reportOf({ [busy]: { a: 10 }, [page]: { a: 40, b: 10 }, [SMALL]: { a: 30, b: 30 } }), page, 'people', 2);
+  assert.deepEqual(decide(reportOf({ [busy]: { a: 10 }, [SMALL]: { a: 70, b: 40, verdict: 'bot' } }), readers, some).days, [[50, 10, 60]]);
+
+  // A second answer that says the same elsewhere leaves the rest of the first one's row as it was.
+  const phones = said(reportOf({ [MANY]: { k: 80, verdict: 'bot' } }), MANY, 'people', 1);
+  const again = said(reportOf({ [old]: { k: 80 } }), old, 'people', 2);
+  assert.deepEqual(oneByOne(reportOf({ [MANY]: { k: 80, l: 70, verdict: 'bot' } }), phones, again), [[[0, 70, 80]], [[0, 70, 80]]]);
+  // People of a busy time go on in it, also when its source was a bot's on the day before.
+  const [crowd, link] = [said(reportOf({ [busy]: { b: 60 } }), busy, 'people', 1), said(reportOf({ 'campaign:a': { a: 30 } }), 'campaign:a', 'bot', 2)];
+  assert.deepEqual(oneByOne(reportOf({ [busy]: { a: [0, 40], b: [60, 40] } }, [20, 21]), crowd, link), [[[0, 0, 60], [0, 0, 80]], [[0, 0, 60], [0, 0, 80]]]);
+});
+
+test('the checks over made-up sites see the confirmed people in a busy time that is unclear', () => {
+  const found = reportOf({ [`busy:${day(20)}`]: { a: 100, b: 100 } });
+  const word = said(reportOf({ 'campaign:a': { a: 100 } }), 'campaign:a', 'people');
+  assert.deepEqual([[], [word]].map((words) => ['bot', 'people'].map((as) => countedAs(applyBotCorrections(found, words).crowds[0], as).get(day(20)))), [[0, 0], [0, 100]]);
+});
+
+/** Four mornings of the same two days. Each time some blocks of ten visits are in another
+ * row, or in none, and some new ones have come. A report shows how many visits of a kind a
+ * row has, and not which. So a row that got some later loses all of them or none, and one
+ * that lost some gets no others: no report would show that. */
+function movingSite(seed) {
+  const { between, pick, chance } = numbers(seed);
+  const [kinds, rows] = seed % 2 === 0 ? [['k', 'l'], ['device:k:old-version', 'device:k:short-version', MANY, 'device:chrome:412x915:many-systems']]
+    : [['a', 'b'], [SMALL, 'campaign:a', 'campaign:b', `busy:${day(20)}`, `page:/soup:${day(20)}`]];
+  const places = kinds.flatMap((kind) => [0, 1].map((index) => ({ kind, index, got: new Set(), lost: new Set(['none']),
+    at: new Map([...rows.filter((id) => !id.startsWith('campaign:') || id === `campaign:${kind}`), 'none'].map((id) => [id, id === 'none' ? [] : range(1, between(0, 5)).map(() => ({}))])) })));
+  const unnamed = 10 * between(5, 25);
+  return range(0, 3).map((step) => {
+    const [made, blocks] = [{ 'device:z': { '': [unnamed + 30 * step, unnamed], verdict: 'bot' } }, new Map()];
+    for (const { kind, index, at, got, lost } of places) {
+      for (const [from, there] of step > 0 ? at : []) {
+        const to = chance(0.15) ? 'none' : pick([...at.keys()]);
+        if (from === 'none' || there.length === 0 || to === from || (lost.has(to) && to !== 'none') || chance(0.4)) continue;
+        at.get(to).push(...there.splice(0, got.has(from) ? there.length : between(1, there.length)));
+        lost.add(from);
+        got.add(to);
+      }
+      const where = pick([...at.keys()]);
+      if (step > 0 && !lost.has(where) && chance(0.3)) { at.get(where).push(...range(1, between(1, 3)).map(() => ({}))); got.add(where); }
+      for (const [id, there] of at) for (const block of id === 'none' ? [] : there) {
+        made[id] ??= { verdict: chance(0.25) ? 'bot' : 'unclear' };
+        made[id][kind] ??= [0, 0];
+        made[id][kind][index] += 10;
+        blocks.set(block, { id, index });
+      }
+    }
+    return { found: reportOf(made, [20, 21]), blocks };
+  });
+}
+
+test('on sites whose visits move from row to row, a newer answer adds no bot elsewhere and takes no confirmed reader away, and no more visits are a bot than the person called one', () => {
+  const itemsOf = ({ groups, crowds }) => [...groups, ...crowds];
+  const verdicts = ['bot', 'people'];
+  const tried = { second: 0, third: 0, people: 0, bots: 0 };
+  for (const seed of range(1, 12)) {
+    const mornings = movingSite(seed);
+    const [first, second, third] = mornings.map(({ found }, step) => itemsOf(found).flatMap((item) => verdicts.map((verdict) => ({ step, item, verdict, word: early(found, item.id, verdict, step) }))));
+    const told = (list) => `site ${seed}: ${list.map(({ verdict, item }) => `"${verdict}" about ${item.id}`).join(', then ')}`;
+    const count = (found, list) => itemsOf(applyBotCorrections(found, list.map(({ word }) => word))).map((row) => verdicts.map((as) => countedAs(row, as)));
+    // In every row that the newest answer is not about. Only on a later morning can it follow
+    // its visits there, and only what the person took back is not called people any more.
+    const tryEach = (step, earlier, answers) => {
+      const { found } = mornings[step];
+      const before = count(found, earlier);
+      for (const last of answers) {
+        const isLater = step > last.step;
+        const isBack = isLater && earlier.some(({ item }) => item.id === last.item.id);
+        for (const [place, [bots, people]] of count(found, [...earlier, last]).entries()) {
+          const { id } = itemsOf(found)[place];
+          for (const date of id === last.item.id ? [] : bots.keys()) {
+            const [called, confirmed] = before[place].map((days) => days.get(date));
+            assert.ok((isLater || bots.get(date) <= called) && (isBack || people.get(date) >= confirmed),
+              `${told([...earlier, last])}: on morning ${step}, ${id} had ${called} bots and ${confirmed} people on ${date}, and has ${bots.get(date)} and ${people.get(date)}`);
+            if (confirmed > 0) tried.people += 1;
+          }
+        }
+        tried[earlier.length > 1 ? 'third' : 'second'] += 1;
+      }
+    };
+    // On the last morning, where Notice itself calls nothing a bot.
+    const { found } = mornings[3];
+    const unclear = (row) => ({ ...row, verdict: 'unclear', certainty: null });
+    const last = { ...found, groups: found.groups.map(unclear), crowds: found.crowds.map(unclear) };
+    const seen = new Map(mornings.flatMap(({ blocks }) => [...blocks].map(([block, { index }]) => [block, index])));
+    const tryLast = (list) => {
+      if (list.some(({ item }) => item.id === 'device:z')) return;
+      const said = new Map(list.flatMap(({ step, item, verdict }) => [...mornings[step].blocks].filter(([, { id }]) => id === item.id).map(([block]) => [block, verdict])));
+      const bots = count(last, list).map(([days]) => days);
+      for (const index of [0, 1]) {
+        const most = 10 * [...said].filter(([block, verdict]) => verdict === 'bot' && seen.get(block) === index).length;
+        const called = sum(bots.map((days) => days.get(day(20 + index)) ?? 0));
+        assert.ok(called <= most, `${told(list)}: ${called} bots on ${day(20 + index)}, and the person called ${most} one`);
+        if (called > 0) tried.bots += 1;
+      }
+    };
+    for (const one of first) {
+      tryEach(1, [one], second);
+      tryEach(3, [one], second);
+      for (const two of second) {
+        tryEach(2, [one, two], third);
+        for (const three of third) tryLast([one, two, three]);
+      }
+    }
+  }
+  for (const [what, times] of Object.entries(tried)) assert.ok(times > 0, `no ${what} was tried`);
 });

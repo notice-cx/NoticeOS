@@ -168,7 +168,16 @@ Notice sorts the visits into rows again for each report. For example, a small so
 
 An answer never decides the visits of another row that you saw beside the first one on the same day, only what came to that row since. The same holds on later days: when two rows had the same kind of device, **These are real people** about one of them does not go on in the other one. Answer there too.
 
-So when you answer, no visit of another row becomes a bot, and the people that you confirmed there stay people. The same holds for two busy times on different days, also when both are about the same page or source: an answer about one changes nothing in the other. Only one thing can change in another row. When you called visits a bot earlier, and your new answer can be about the same ones, they count once, for the new answer. Fewer visits of the other row then count as a bot, and the rest counts as what Notice says about that row.
+So when you answer, no visit of another row becomes a bot, and the people that you confirmed there stay people. The same holds for two busy times on different days, also when both are about the same page or source: an answer about one changes nothing in the other.
+
+In later reports, the visits that you called a bot can be in a row where others are people that you confirmed. Those stay people, and only the rest of the row can count as your bot. When some of the rest can be confirmed people too, that part is unclear. So fewer visits than you saw can count as a bot there.
+
+After **These are real people**, visits in another row become unclear in two cases:
+
+- You called the same row, or the same busy page, source or day, a bot after that.
+- They came on a day that you saw with neither answer, and you last called the same kind of device a bot.
+
+One more thing can change in another row. When you called visits a bot earlier, and your new answer can be about the same ones, they count once, for the new answer. Fewer visits of the other row then count as a bot, and the rest counts as what Notice says about that row.
 
 **Undo** in the other row takes your answer back everywhere. An answer about the other row itself decides all of it. **Undo** then takes back that answer first, and the row names the earlier one again.
 

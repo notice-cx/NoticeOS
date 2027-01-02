@@ -9,26 +9,13 @@ import { GONE_DAYS } from '../packages/contract/src/bot-bursts.mts';
 import { botCorrections, botDecisionKey, botMarkNote, readBotSeries } from '../packages/contract/src/bot-corrections.mts';
 import { applyBotCorrections, botAnswer, directVisitReading, summarizeBotReport } from '../packages/contract/src/bot-detector.mts';
 import { detectBots } from './bot-detector.mts';
-import { CHROMEBOOK, DIRECT, FULL, SCHOOL, SEARCH, day, device, landing, range, remainder, source } from './test-fixtures/bot-visits.mjs';
+import { CHROMEBOOK, DIRECT, FULL, SCHOOL, SEARCH, countedAs, day, device, landing, numbers, range, remainder, source } from './test-fixtures/bot-visits.mjs';
 
 const DAYS = 28;
 /** How many days a report looks back on a later morning. */
 const WINDOW = 24;
 /** The last ones each had a fault that only one site in hundreds has. */
 const SEEDS = [...range(1, 120), 1188, 1206, 1376, 1517, 1746, 2484, 10183, 10641, 10973, 20043, 20401];
-
-/** Numbers that look random and are the same in every run. */
-function numbers(seed) {
-  let state = seed * 2_654_435_761;
-  const next = () => {
-    state = (state + 0x6D2B79F5) | 0;
-    let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
-    mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
-    return ((mixed ^ (mixed >>> 14)) >>> 0) / 4_294_967_296;
-  };
-  const between = (from, to) => from + Math.floor(next() * (to - from + 1));
-  return { next, between, pick: (list) => list[between(0, list.length - 1)], chance: (part) => next() < part };
-}
 
 const from = (channel, name) => ({ sessionDefaultChannelGroup: channel, sessionSourceMedium: name });
 const FAKE = from('Referral', 'cheap-visits.example.net / referral');
@@ -530,37 +517,53 @@ test('"a bot" about an odd device goes on, and leaves out the people who begin t
   for (const sign of ['square-screen', 'phone-screen', 'page-long-screen', 'changes-system']) assert.ok(goesOn.get(sign) > 0, `no ${sign} went on`);
 });
 
-/** How many visits of each day a row counts as a bot, or as people. */
-const countedAs = (row, verdict) => new Map(row.days.map(({ date, visits, extra, unclear = 0, notChecked = 0, people = 0, bots = 0 }) =>
-  [date, (verdict === 'bot' ? bots : people) + (row.verdict === verdict ? (visits ?? extra) - unclear - notChecked - people - bots : 0)]));
+const isRelated = (one, other) => isSameRow(one, other) || one.kinds?.some(({ code }) => other.kinds?.some((kind) => kind.code === code));
 
-test('a second answer adds no bot to another row, and leaves the confirmed people there', () => {
+test('a newer answer adds no bot to another row and leaves the confirmed people there, whether one or two came before it', () => {
   // On the last ones of each kind of site a wrong rule showed.
-  const more = [[kindsOnOneScreen, [...range(1, 14), 20, 22, 45, 48, 54, 59]], [kindsThatComeTwice, [...range(1, 9), 10, 14, 22, 23, 26, 38]]]
-    .flatMap(([kindsOf, seeds]) => seeds.map((seed) => ({ seed, ...madeUp(seed, kindsOf) })));
-  const tried = { bot: 0, people: 0, elsewhere: 0, goesOn: 0 };
-  onEverySite(({ morningAfter }) => {
-    const reports = MORNINGS.map(morningAfter);
-    for (const [index, then] of reports.entries()) for (const report of reports.slice(index + 1, index + 3)) for (const first of itemsOf(then)) for (const verdict of VERDICTS) {
-      const word = { ...answer(then, first, verdict), id: `@before:${first.id}`, at: day(0) };
-      const before = itemsOf(applyBotCorrections(report, [word]));
-      if (before.some((row) => row.earlierAnswers)) tried.elsewhere += 1;
-      if (before.some((row) => isSameRow(row, first) && countedAs(row, verdict).get(row.days.at(-1).date) > 0 && row.days.at(-1).date > word.mark.to)) tried.goesOn += 1;
-      for (const second of itemsOf(report)) for (const last of VERDICTS) {
-        const after = itemsOf(applyBotCorrections(report, [word, { ...answer(report, second, last), at: day(1) }]));
-        for (const [place, row] of after.entries()) {
-          const isMine = isSameRow(row, second);
-          if (isMine && last === 'bot') continue;
-          const [bots, people, botsBefore, peopleBefore] = [row, before[place]].flatMap((one) => VERDICTS.map((as) => countedAs(one, as)));
-          for (const date of bots.keys()) {
-            const said = `"${verdict}" about ${first.id} and then "${last}" about ${second.id}: ${row.id} on ${date} has`;
-            assert.ok(bots.get(date) <= botsBefore.get(date), `${said} ${bots.get(date)} bots and had ${botsBefore.get(date)}`);
-            assert.ok(people.get(date) === peopleBefore.get(date) || (isMine && people.get(date) > peopleBefore.get(date)), `${said} ${people.get(date)} people and had ${peopleBefore.get(date)}`);
-          }
+  const made = [[kindsOnOneScreen, [...range(1, 14), 20, 22, 45, 48, 54, 59]], [kindsThatComeTwice, [...range(1, 9), 10, 14, 22, 23, 26, 38]]]
+    .map(([kindsOf, seeds]) => seeds.map((seed) => ({ seed, ...madeUp(seed, kindsOf) })));
+  const tried = { bot: 0, people: 0, elsewhere: 0, goesOn: 0, third: 0, inBusyTime: 0 };
+  /** With each answer that the person can give on this report after the earlier ones. */
+  const tryEach = (report, words, items) => {
+    const before = itemsOf(applyBotCorrections(report, words));
+    const counted = before.map((row) => VERDICTS.map((as) => countedAs(row, as)));
+    for (const last of items) for (const verdict of VERDICTS) {
+      const after = itemsOf(applyBotCorrections(report, [...words, { ...answer(report, last, verdict), at: day(words.length) }]));
+      for (const [place, row] of after.entries()) {
+        const isMine = isSameRow(row, last);
+        if (isMine && verdict === 'bot') continue;
+        const [[bots, people], [botsBefore, peopleBefore]] = [VERDICTS.map((as) => countedAs(row, as)), counted[place]];
+        for (const date of bots.keys()) {
+          const told = `${[...words.map((word) => `"${word.verdict}" about ${word.id}`), `"${verdict}" about ${last.id}`].join(', then ')}: ${row.id} on ${date} has`;
+          assert.ok(bots.get(date) <= botsBefore.get(date), `${told} ${bots.get(date)} bots and had ${botsBefore.get(date)}`);
+          // What is no bot any more counts as what Notice says about that row.
+          const [more, fewer] = [people.get(date) - peopleBefore.get(date), botsBefore.get(date) - bots.get(date)];
+          assert.ok(more >= 0 && (isMine || more <= fewer), `${told} ${people.get(date)} people and had ${peopleBefore.get(date)}`);
         }
-        tried[last] += 1;
+      }
+      tried[verdict] += 1;
+      if (words.length > 1) tried.third += 1;
+    }
+    return before;
+  };
+  onEverySite(({ morningAfter, isLong }) => {
+    const reports = MORNINGS.map(morningAfter);
+    const said = (step, item, verdict) => ({ ...answer(reports[step], item, verdict), id: `@${step}:${item.id}`, at: day(0) });
+    for (const [index, then] of reports.entries()) for (const first of itemsOf(then)) for (const verdict of VERDICTS) {
+      const word = said(index, first, verdict);
+      for (const report of reports.slice(index + 1, index + 3)) {
+        const before = tryEach(report, [word], itemsOf(report));
+        if (before.some((row) => row.earlierAnswers)) tried.elsewhere += 1;
+        if (before.some((row) => row.verdict === 'unclear' && row.days.some(({ extra, unclear }) => extra > unclear && unclear > 0))) tried.inBusyTime += 1;
+        if (before.some((row) => isSameRow(row, first) && countedAs(row, verdict).get(row.days.at(-1).date) > 0 && row.days.at(-1).date > word.mark.to)) tried.goesOn += 1;
+      }
+      const [next, report] = reports.slice(index + 1);
+      if (!isLong || !report) continue;
+      for (const second of itemsOf(next).filter((item) => isRelated(item, first))) for (const again of VERDICTS) {
+        tryEach(report, [word, { ...said(index + 1, second, again), at: day(1) }], itemsOf(report).filter((item) => isRelated(item, first) || isRelated(item, second)));
       }
     }
-  }, [...sites.filter(({ seed }) => seed <= 30), ...following.slice(0, 30), ...more]);
+  }, [...sites.filter(({ seed }) => seed <= 30), ...following.slice(0, 30), ...made[0], ...made[1].map((site) => ({ ...site, isLong: true }))]);
   for (const [what, times] of Object.entries(tried)) assert.ok(times > 0, `no answer was ${what}`);
 });

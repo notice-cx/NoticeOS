@@ -200,12 +200,12 @@ describe('a person says what the bot is', () => {
     expect(await alerts()).toMatchObject([{ open: true, inputs: { certainty: null, lastObservedAt: madeAt(12) } }]);
   });
 
-  it('follows the newest of two answers that were given about the same device in other rows', async () => {
+  it('raises no alert about confirmed people when a newer "a bot" is about the same device in another row', async () => {
     const seen = botMarkNote({ from: date(12), to: date(12), busiest: 160, engaged: 0, version: null, spread: null, shown: [160], kinds: [{ code: 'mac' }] });
     await say(`${BOT}:old-version`, 'dismissed', morningAfter(12), seen);
     await say(`${BOT}:short-version`, 'marked', morningAfter(12) + 1_000, seen);
     await publish(12, report(12, { 12: 160 }, { kinds: [{ code: 'mac' }] }));
-    expect(await alerts()).toMatchObject([{ open: true, inputs: { bots: 160 } }]);
+    expect(await alerts()).toEqual([]);
   });
 
   it('stores a new answer about two busy times that became one row under the name of that row', async () => {

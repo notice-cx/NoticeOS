@@ -122,3 +122,23 @@ export const campaign = (index, visits, stay = 0, from = FROM_AD) => ({
   devices: range(1, 8).map((phone) => device(index, visits / 8, { ...IN_APP, screenResolution: `${380 + phone * 10}x844`, screenPageViews: visits / 8, engagedSessions: stay / 8, userEngagementDuration: stay * 4, ...from })),
   sources: range(1, 5).map((page) => source(index, `/offer/${page}`, visits / 5, { engagedSessions: stay / 5, ...from })),
 });
+
+/** How many visits of each day a corrected row counts as a bot, or as people. What nobody
+ * decided in a busy time counts as people unless the whole time is a bot. */
+export const countedAs = (row, verdict) => new Map(row.days.map(({ date, visits, extra, unclear = 0, notChecked = 0, people = 0, bots = 0 }) => {
+  const rest = extra !== undefined && row.verdict !== 'bot' ? 'people' : row.verdict;
+  return [date, (verdict === 'bot' ? bots : people) + (rest === verdict ? (visits ?? extra) - unclear - notChecked - people - bots : 0)];
+}));
+
+/** Numbers that look random and are the same in every run. */
+export function numbers(seed) {
+  let state = seed * 2_654_435_761;
+  const next = () => {
+    state = (state + 0x6D2B79F5) | 0;
+    let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
+    mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
+    return ((mixed ^ (mixed >>> 14)) >>> 0) / 4_294_967_296;
+  };
+  const between = (from, to) => from + Math.floor(next() * (to - from + 1));
+  return { next, between, pick: (list) => list[between(0, list.length - 1)], chance: (part) => next() < part };
+}

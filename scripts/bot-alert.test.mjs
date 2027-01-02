@@ -326,8 +326,8 @@ test('the alert and the page name the same number of bots after a person found m
 });
 
 /** A class that sets a phone's screen, on one or more systems. */
-const phoneView = (index, systems) => systems.flatMap((operatingSystem) => [118, 119, 120].map((version) =>
-  device(index, 60, { operatingSystem, screenResolution: '375x812', browserVersion: `${version}.0.0.0`, ...unread(60) })));
+const phoneView = (index, systems, visits = 60) => systems.flatMap((operatingSystem) => [118, 119, 120].map((version) =>
+  device(index, visits, { operatingSystem, screenResolution: '375x812', browserVersion: `${version}.0.0.0`, ...unread(visits) })));
 
 test('the alert is only about the other systems when Notice joins one that a person called real people with them', () => {
   // First on one system and then on three, 180 visits on each.
@@ -350,23 +350,26 @@ test('the alert is only about the other systems when Notice joins one that a per
 });
 
 test('the alert and the finding about direct visits keep the part of a row of real people that a newer answer calls a bot', () => {
-  const now = morning(13, { devices: [12, 13].flatMap((index) => phoneView(index, ['Windows', 'iOS', 'Android'])) });
-  const then = morning(13, { devices: [12, 13].flatMap((index) => phoneView(index, ['Windows'])) });
+  // The visits with Linux come to the row of the other three systems after the answer about it.
+  const site = (...views) => morning(13, { devices: [12, 13].flatMap((index) => views.flatMap((view) => phoneView(index, ...view))) });
+  const [three, linux] = [[['Windows', 'iOS', 'Android']], [['Linux'], 100]];
+  const [now, before, then] = [site(three, linux), site(three), site(linux)];
   const answer = (found, verdict, index) => ({ id: found.groups[0].id, verdict, mark: botMark(found, found.groups[0].id, verdict), at: `${day(index)}T08:00:00Z` });
   const [row] = now.groups;
-  assert.ok(now.groups.length === 1 && then.groups[0].id !== row.id);
-  const both = [answer(now, 'people', 14), answer(then, 'bot', 15)];
+  assert.ok(now.groups.length === 1 && before.groups[0].id === row.id && then.groups[0].id !== row.id);
+  const both = [answer(before, 'people', 14), answer(then, 'bot', 15)];
   const box = inbox();
   box.read(now, 13);
-  assert.equal(box.alerts[0].facts.bots, 1080);
+  assert.equal(box.alerts[0].facts.bots, 1680);
   box.read(now, 13, both);
-  assert.deepEqual([box.events, box.alerts[0].facts.bots, box.alerts[0].facts.people], [['raise 13'], 360, false]);
+  assert.deepEqual([box.events, box.alerts[0].facts.bots, box.alerts[0].facts.people], [['raise 13'], 600, false]);
   assert.match(words(box.alerts[0]).headline, /^A bot made/);
   const corrected = applyBotCorrections(now, both);
-  assert.deepEqual([corrected.groups[0].verdict, summarizeBotReport(corrected, day(12), day(13)).bots], ['people', 360]);
+  assert.deepEqual([corrected.groups[0].verdict, summarizeBotReport(corrected, day(12), day(13)).bots], ['people', 600]);
   // All visits of this report were Direct.
-  assert.deepEqual([directVisitReading(corrected).bots, directVisitReading(corrected).botDays], [360, [day(12), day(13)]]);
-  box.read(now, 13, both.slice(0, 1));
+  assert.deepEqual([directVisitReading(corrected).bots, directVisitReading(corrected).botDays], [600, [day(12), day(13)]]);
+  // Visits that the person called real people in this very row stay people there.
+  box.read(now, 13, [answer(now, 'people', 14), both[1]]);
   assert.deepEqual([box.events.at(-1), box.alerts[0].facts.people], ['close 13', true]);
 });
 
@@ -417,7 +420,7 @@ test('an alert closes when its visits can be readers whom a person confirmed, an
   assert.match(words(box.alerts[0]).headline, /^A bot made/);
 });
 
-test('of two answers about one device the newer one decides the alert, whatever its row was called then', () => {
+test('"a bot" about a row with another name raises no alert about people who are confirmed in this one', () => {
   const site = { devices: [squareBot(12, 400)] };
   const now = morning(13, site);
   const [{ id }] = now.groups;
@@ -425,7 +428,7 @@ test('of two answers about one device the newer one decides the alert, whatever 
   const box = inbox();
   box.read(now, 13);
   box.read(now, 13, [said('people', 14), said('bot', 15, `${id}:old-version`)]);
-  assert.deepEqual([box.events, box.alerts[0].facts.people], [['raise 13'], false]);
+  assert.deepEqual([box.events, box.alerts[0].facts.people], [['raise 13', 'close 13'], true]);
   box.read(now, 13, [said('people', 16), said('bot', 15, `${id}:old-version`)]);
   assert.match(words(box.alerts[0]).headline, /^Real people/);
 });

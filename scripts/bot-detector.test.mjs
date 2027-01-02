@@ -2225,7 +2225,7 @@ test('visits that can be confirmed readers of a page are no bot, and two answers
   const usual = (visits) => ({ devices: [device(20, visits, { ...COMMON, ...unread(visits) })] });
 
   // Two answers about 400 readers, and a bot with 320 visits.
-  assert.deepEqual(read(bot, people, busy('/recipes/stew', 200, 'people', 2)), [[0, 320, 200], ['unclear', null, 320, ['people', 0, 200], ['people', 0, 120]]]);
+  assert.deepEqual(read(bot, people, busy('/recipes/stew', 200, 'people', 2)), [[0, 320, 200], ['unclear', null, 320, ['people', 0, 120], ['people', 0, 200]]]);
   const { leaning, couldBePeople, fix } = applyBotCorrections(bot, [people, busy('/recipes/stew', 200, 'people', 2)]).groups[0];
   assert.deepEqual([leaning, couldBePeople, fix.conditions], ['bot', 'Somebody called as many visits of these days real people, and no report says which device those had.', null]);
   assert.deepEqual(read(bot, people, busy('/recipes/stew', 200, 'bot', 2)), [[120, 200, 200], ['bot', 'medium', 120, ['people', 0, 200]]]);
@@ -2247,17 +2247,18 @@ test('visits that can be confirmed readers of a page are no bot, and two answers
   assert.deepEqual(read(report(soup(600)), own(usual(200), 'people', 1)), [[0, 600, 200]]);
   assert.deepEqual([600, 400, 300].map((visits) => split(applyBotCorrections(report(soup(visits)), [late, own(usual(200), 'people', 2)]), 20)), [[300, 300, 200], [200, 200, 200], [100, 200, 200]]);
 
-  // A newer answer about the same busy page leaves nothing of the older one.
+  // A newer answer about the same busy page counts nobody twice, and makes no bot of them in this row.
   const wider = report(together(soup(400), busyPage(19, '/recipes/soup', 300, 0, {}, 1900)));
   const twice = (...verdicts) => [busy('/recipes/soup', 400, verdicts[0], 1), saidOn(wider, wider.crowds[0].id, verdicts[1], 2)];
   const grown = report(walker([20], 600));
   assert.notEqual(wider.crowds[0].id, people.id);
-  assert.deepEqual([['people', 'bot'], ['people', 'people'], ['bot', 'people']].map((verdicts) => read(grown, ...twice(...verdicts))), [
-    [[600, 0, 200], ['bot', 'high', 600]], [[200, 400, 200], ['bot', 'medium', 200, ['people', 0, 400]]], [[200, 400, 200], ['bot', 'medium', 200, ['people', 0, 400]]]]);
-  // Nor one about the same device, whatever the row was called then.
+  for (const verdicts of [['people', 'bot'], ['people', 'people'], ['bot', 'people']]) {
+    assert.deepEqual(read(grown, ...twice(...verdicts)), [[200, 400, 200], ['bot', 'medium', 200, ['people', 0, 400]]], verdicts.join(', then '));
+  }
+  // Nor does one about the same device in a row with another name.
   const first = own(usual(200), 'people', 1);
   const second = { ...own(usual(200), 'bot', 2), id: `${first.id}:old-version` };
-  assert.deepEqual([[first, second], [{ ...first, at: '2026-10-03T10:00:00.000Z' }, second]].map((words) => split(applyBotCorrections(report(usual(200)), words), 20)), [[200, 0, 200], [0, 0, 400]]);
+  assert.deepEqual([[first, second], [{ ...first, at: '2026-10-03T10:00:00.000Z' }, second]].map((words) => split(applyBotCorrections(report(usual(200)), words), 20)), [[0, 0, 400], [0, 0, 400]]);
 
   // Two answers about 400 readers, and a newer one that calls 300 visits of a device a
   // bot. The 100 that came to it since can be readers.
