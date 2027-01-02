@@ -969,10 +969,6 @@ function layPeople(laid: Laid): void {
     return last;
   };
 
-  /** How many of a kind left the rows that stood beside the answered one. */
-  const lostBeside = (code: string, date: string): number => sum((mark.beside ?? []).filter(({ kind }) => kind === code)
-    .map(({ code: row, shown }) => Math.max(0, onDay(shown, mark, date) - sum(places.filter(({ name }) => botCode(name) === row).map(({ on }) => visitsIn(on.get(date), (one) => one === code))))));
-
   // Of a busy page or day only as many as its own rows do not have any more. Nobody knows
   // whether those of two answers are the same.
   const isPart = /^(?:busy|page):/.test(answer.row);
@@ -982,10 +978,9 @@ function layPeople(laid: Laid): void {
     const goOn = isDevice(place.row) && !besideOf(answer, place.name, code) ? laterDays(place.row, daysOfKind(place, code), verdict, mark) : new Set<string>();
     for (const [date, cells] of place.on) for (const cell of cells) {
       if (cell.code !== code || !(sees(mark, date) || (!isPart && isDevice(place.row) && (date < mark.from || (date <= last && goOn.has(date)))))) continue;
-      // Of a row that stood beside this one, only what it got since then. What such a row
-      // has lost can be here too, when there are more than the answer can be about.
-      const spare = sees(mark, date) ? Math.max(0, cell.visits - kindOn(mark, code, date)) : 0;
-      let most = Math.max(0, cell.visits - Math.max(stoodOn(answer, mark, place.name, code, date), Math.min(spare, lostBeside(code, date))));
+      // Of a row that stood beside this one, only what it got since then. Once both are one
+      // row, nobody can tell which visits were confirmed, so all of them stay people.
+      let most = Math.max(0, cell.visits - stoodOn(answer, mark, place.name, code, date));
       if (isPart) {
         const key = `${code}|${date}`;
         const more = left.get(key) ?? kindOn(mark, code, date) - sum(own.map(({ on }) => visitsIn(on.get(date), (one) => one === code)));

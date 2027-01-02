@@ -533,28 +533,28 @@ test('a newer answer about another row changes nothing that an older one covers'
   assert.deepEqual([[readers], [readers, { ...said(gone, MANY, 'people', 2), id: `@later:${MANY}` }]].map((words) => decide(gone, ...words).days), [[[150, 180, 50]], [[150, 100, 130]]]);
 });
 
-test('when two rows of one kind become one, each answer keeps its own visits, and never fewer people than the person confirmed', () => {
-  // One kind of device in two rows: 100 visits are people, and the 60 beside them are a bot.
-  const [known, program] = ['device:k:unread', 'device:k:short-version'];
-  const then = reportOf({ [known]: { k: 100 }, [program]: { k: 60 } });
-  for (const [first, second] of [[1, 2], [2, 1]]) {
-    const words = [said(then, known, 'people', first), said(then, program, 'bot', second)];
-    // The joined row counts as Notice says, except for the people.
-    for (const [verdict, rest] of [['unclear', (visits) => [0, visits]], ['bot', (visits) => [visits, 0]]]) {
-      for (const [visits, people] of [[170, 110], [160, 100], [130, 100], [100, 100], [60, 60]]) {
-        const now = decide(reportOf({ [MANY]: { k: visits, verdict } }), ...words);
-        assert.deepEqual(now.days, [[...rest(visits - people), people]], `${visits} visits in ${verdict}`);
-        assert.ok(people >= Math.min(visits, 100));
-        // The row says no more than what the person called people.
-        const { earlierAnswers: [told] = [], follows } = now.row(MANY);
-        assert.deepEqual(told ? [told.visits - (told.unseen ?? 0), follows] : [people, follows], [Math.min(visits, 100), told ? undefined : true], `${visits} visits in ${verdict}`);
-      }
+test('when two rows of one kind become one, no confirmed visit is lost there, whichever answer came first', () => {
+  // One kind of device in two rows, with 100 and 60 visits.
+  const [known, beside] = ['device:k:unread', 'device:k:short-version'];
+  const then = reportOf({ [known]: { k: 100 }, [beside]: { k: 60 } });
+  const give = (verdicts, [first, second]) => [said(then, known, verdicts[0], first), said(then, beside, verdicts[1], second)];
+  for (const order of [[1, 2], [2, 1]]) for (const verdict of ['unclear', 'bot']) {
+    // [bots, unclear, people] under a new name, and under the name of either row.
+    for (const [verdicts, ...expected] of [
+      [['people', 'bot'], [0, 0, 160], [0, 0, 160], [60, 0, 100]],
+      [['people', 'people'], [0, 0, 160], [0, 0, 160], [0, 0, 160]],
+    ]) for (const [index, id] of [MANY, known, beside].entries()) {
+      assert.deepEqual(decide(reportOf({ [id]: { k: 160, verdict } }), ...give(verdicts, order)).days, [expected[index]], `${verdicts}, now ${id}, in a row that is ${verdict}`);
     }
-    // The row beside it is still there, so it has lost nothing.
-    assert.deepEqual(decide(reportOf({ [MANY]: { k: 110 }, [program]: { k: 60 } }), ...words).days, [[60, 0, 110]]);
+    for (const visits of [170, 130, 100, 60]) {
+      const now = decide(reportOf({ [MANY]: { k: visits, l: 30, verdict } }), ...give(['people', 'bot'], order));
+      assert.equal(now.days[0][2], visits);
+      // The row does not say that the person called more than 100 of them people.
+      assert.deepEqual(now.row(MANY).earlierAnswers.map(({ visits: all, unseen = 0 }) => [all, all - unseen]), [[visits, Math.min(visits, 100)]]);
+    }
     // An answer about the joined row decides all of it.
     const joined = reportOf({ [MANY]: { k: 160 } });
-    assert.deepEqual(['bot', 'people'].map((verdict) => decide(joined, ...words, said(joined, MANY, verdict, 3)).days), [[[160, 0, 0]], [[0, 0, 160]]]);
+    assert.deepEqual(['bot', 'people'].map((last) => decide(joined, ...give(['people', 'bot'], order), said(joined, MANY, last, 3)).days), [[[160, 0, 0]], [[0, 0, 160]]]);
   }
 });
 
@@ -563,9 +563,9 @@ test('a row tells the visits that the person called people from those that only 
   const then = reportOf({ [known]: { k: 100 }, [program]: { k: 60 } });
   const people = said(then, known, 'people');
   const told = (row) => [row.earlierAnswers?.map(({ visits, unseen }) => [visits, unseen]), row.follows];
-  // On later days nobody can tell the two apart, so all count as people.
+  // Also on later days nobody can tell the two apart, so all count as people.
   const later = decide(reportOf({ [MANY]: { k: [160, 150, 170], l: [30, 30, 30] } }, [20, 21, 22]), people);
-  assert.deepEqual([later.days.map(([, , count]) => count), told(later.row(MANY))], [[100, 150, 170], [[[420, 320]], undefined]]);
+  assert.deepEqual([later.days.map(([, , count]) => count), told(later.row(MANY))], [[160, 150, 170], [[[480, 380]], undefined]]);
   const since = decide(reportOf({ [MANY]: { k: [150, 170], l: [30, 30] } }, [21, 22]), people);
   assert.deepEqual([since.days.map(([, , count]) => count), told(since.row(MANY))], [[150, 170], [[[320, 320]], undefined]]);
   // An answer about another row can decide all of this one.
@@ -742,13 +742,13 @@ test('on sites whose visits move from row to row, up to three answers add no bot
       const at = new Map(itemsOf(found).map(({ id }) => [id, new Map()]));
       for (const [block, { id, index }] of blocks) at.get(id).set(day(20 + index), [...at.get(id).get(day(20 + index)) ?? [], block]);
       const unclear = (row) => ({ ...row, verdict: 'unclear', certainty: null });
-      // The same report where Notice itself calls nothing a bot.
-      return { found, at, open: { ...found, groups: found.groups.map(unclear), crowds: found.crowds.map(unclear) } };
+      // The same report where Notice itself calls nothing a bot, and where it calls every group one.
+      return { found, at, open: { ...found, groups: found.groups.map(unclear), crowds: found.crowds.map(unclear) }, strict: { ...found, groups: found.groups.map((row) => ({ ...row, verdict: 'bot', certainty: 'high' })) } };
     });
     const answers = mornings.slice(0, 3).map(({ found }, step) => itemsOf(found).flatMap(({ id }) => verdicts.map((verdict) => ({ step, id, verdict, word: early(found, id, verdict, step) }))));
     const count = (found, list) => new Map(itemsOf(applyBotCorrections(found, list.map(({ word }) => word))).map((row) => [row.id, verdicts.map((as) => countedAs(row, as))]));
-    const tryEach = (step, earlier, newest) => {
-      const { found, at, open } = mornings[step];
+    const tryEach = (step, earlier, newest, as = 'found') => {
+      const { [as]: found, at, open } = mornings[step];
       const before = count(found, earlier);
       for (const last of newest) {
         const list = [...earlier, last];
@@ -775,6 +775,9 @@ test('on sites whose visits move from row to row, up to three answers add no bot
     };
     for (const one of answers[0]) {
       tryEach(1, [one], answers[1]);
+      // Two rows of one morning can be one row later.
+      const beside = answers[0].filter(({ id }) => id !== one.id).map((two) => ({ ...two, word: { ...two.word, at: answers[1][0].word.at } }));
+      for (const step of [1, 2, 3]) tryEach(step, [one], beside, 'strict');
       for (const two of answers[1]) for (const step of [2, 3]) tryEach(step, [one, two], answers[2]);
     }
   }

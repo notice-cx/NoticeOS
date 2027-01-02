@@ -615,14 +615,14 @@ Windows and not on a Mac.
     those that GA4 adds later. Of a busy page or day it decides in other rows at most
     as many as it showed.
   - "Bot" decides on each day at most as many visits of a kind as the row showed. In any
-    other row they count as Notice says, until a person answers about that row. Only a
-    device in `GOES_ON` (see "Later days") also gets the visits that GA4 adds to such a day
-    later, when no other answer is about them.
+    other row they count as Notice says, until a person answers about that row, or as
+    people where "People" has their kind. Only a device in `GOES_ON` (see "Later days")
+    also gets the visits that GA4 adds to such a day later, when no other answer is about
+    them.
   - A row that the person saw beside the answered one had other visits. Of each of its
     kinds "People" gets only what came since. `beside` in the stored answer has the
-    number for each kind. When both become one row, the visits that the other row has lost
-    stay with Notice's verdict there, as far as the new row has more of the kind than the
-    answer has for that day. On later days "People" gets all of them.
+    number for each kind. When both become one row, nobody can tell which visits
+    are whose, so "People" gets all of the kind there, also those that "Bot" was about.
   - After "People", visits in `unlisted` can be of a kind that the answer names and that no
     row lists any more. Four a day for each such kind are `unclear` in the row of a bot,
     because a row has no more of a kind that is not listed. In other rows than its own
