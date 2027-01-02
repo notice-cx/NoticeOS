@@ -80,7 +80,7 @@ export function Reply({ name, answering, settled, follows = false, outdated, onl
   outdated?: OutdatedCorrection;
   /** The visits that "real people" covers in this row only. */
   onlyHere?: number;
-  /** The visits that the answer covers too, although the row did not have them then. */
+  /** The visits that this row has got since then on the days that the person saw. */
   joined?: number;
   /** Where those count. */
   leftAs?: string;
@@ -109,7 +109,7 @@ export function Reply({ name, answering, settled, follows = false, outdated, onl
   const undo = <Button type="button" variant="outline" size="sm" aria-label={isSeveral ? `Undo ${earlier.length} answers about ${name}` : `Undo the ${given ? "" : "earlier "}answer about ${name}`}
     aria-describedby={given ? said : isSeveral ? `${before} ${back}` : before} onClick={press(null)}><Undo2 aria-hidden />{isSeveral ? `Undo ${earlier.length} answers` : "Undo"}</Button>;
   const told = earlier.length > 0 ? <Earlier id={before} earlier={earlier} asks={given === null && answer !== undefined} whole={whole} /> : null;
-  const isMore = joined ? ` It also covers ${formatInt(joined)} visits that this row did not have then, on the days that you saw: Notice cannot tell them apart.` : "";
+  const isMore = joined ? ` On the days that you saw, this row now has ${formatInt(joined)} more visits than then. They count as people too, because Notice cannot tell them apart.` : "";
   const isHere = onlyHere ? ` If ${formatInt(onlyHere)} of these visits come into another row later, it does not cover them there: the saved answer does not have a number for every kind of device, source and page in this row.` : "";
   const marked = given ? <><strong className="font-semibold text-foreground">{follows ? "Counted as real people" : ANSWER[given].said}</strong>{follows ? ", as in your answer about another row" : ""}{on ? ` on ${formatSeriesDate(on)}` : ""}.</> : null;
   if (given && settled && !outdated) {

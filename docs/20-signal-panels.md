@@ -616,18 +616,15 @@ Windows and not on a Mac.
     as many as it showed.
   - "Bot" decides on each day at most as many visits of a kind as the row showed. In any
     other row they count as Notice says, until a person answers about that row, or as
-    people where they can be those of a "People". Only a device in `GOES_ON` (see "Later
-    days") also gets the visits that GA4 adds to such a day later, when no other answer is
-    about them.
+    people where "People" has their kind. Only a device in `GOES_ON` (see "Later days")
+    also gets the visits that GA4 adds to such a day later, when no other answer is about
+    them.
   - A row that the person saw beside the answered one had other visits. Of each of its
     kinds "People" gets only what came since. `beside` in the stored answer has the
-    number for each kind. When that row has lost visits of the kind on a day that the
-    person saw, "People" leaves out as many in the row that has them now, as far as it
-    has more than the confirmed ones that can be there. On later days "People" gets all
-    of them. `joined` of the answered row has the other visits that it did not have then
-    and that "People" decides on the days that the person saw, from twenty.
-  - Two "People" about rows that stood beside each other are about different visits, so
-    their numbers add up in another row.
+    number for each kind. When its visits are in a row with another id
+    later, or in the answered row, nothing tells them apart. So "People" gets them too,
+    also those that "Bot" was about. `joined` of the answered row is how many more visits
+    it has on the days that the person saw, from twenty.
   - After "People", visits in `unlisted` can be of a kind that the answer names and that no
     row lists any more. Four a day for each such kind are `unclear` in the row of a bot,
     because a row has no more of a kind that is not listed. In other rows than its own

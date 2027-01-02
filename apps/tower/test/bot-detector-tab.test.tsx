@@ -863,7 +863,7 @@ describe("an answer about visits that are in another row now", () => {
   it("says how many visits the row has got since the person answered", () => {
     const shown = unclear.days.map(({ visits }) => visits - 10);
     open(detail(site, { decisions: [stored({ id: unclear.id, at: SOUP.at }, "dismissed", 0, { from: unclear.firstSeen, to: unclear.lastSeen, shown, kinds: unclear.kinds!.slice(0, 1).map(({ code }) => ({ code })) })] }));
-    expect(row(unclear.name)).toHaveTextContent(new RegExp(`The numbers on this page follow this answer\\. It also covers ${shown.length * 10} visits that this row did not have then, on the days that you saw: Notice cannot tell them apart\\.`));
+    expect(row(unclear.name)).toHaveTextContent(new RegExp(`The numbers on this page follow this answer\\. On the days that you saw, this row now has ${shown.length * 10} more visits than then\\. They count as people too, because Notice cannot tell them apart\\.`));
   });
 
   it("names an earlier answer about other days of the same busy time", () => {

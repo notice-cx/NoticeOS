@@ -211,8 +211,8 @@ export interface BotGroup {
   earlierAnswers?: BotEarlierAnswer[];
   /** As many visits as the "real people" that is used here decides in this row only. */
   onlyHere?: number;
-  /** So many visits that the row did not have then the answer decides too, on the days
-   * that the person saw, because nothing tells them apart. Absent when few or none. */
+  /** So many more visits than the person saw the row has now on the same days. They are
+   * people too, because nothing tells them apart. Absent when few or none. */
   joined?: number;
 }
 
@@ -974,15 +974,6 @@ function layPeople(laid: Laid): void {
     return last;
   };
 
-  const ownOn = (code: string, date: string): number => sum(own.map(({ on }) => visitsIn(on.get(date), (one) => one === code)));
-  /** How many of a kind the rows that stood beside the answered one have lost since then. */
-  const lostBeside = (code: string, date: string): number => sum((mark.beside ?? []).filter(({ kind }) => kind === code).map(({ code: row, shown }) =>
-    Math.max(0, onDay(shown, mark, date) - sum(places.filter(({ name }) => botCode(name) === row).map(({ on }) => visitsIn(on.get(date), (one) => one === code))))));
-  /** The visits of a row without those that such a row has lost, as far as there are more
-   * than the `confirmed` ones that can be here. */
-  const withoutLost = ({ code, visits }: Cell, date: string, confirmed: number): number =>
-    (code === null || !sees(mark, date) ? visits : visits - Math.min(Math.max(0, visits - confirmed), lostBeside(code, date)));
-
   // Of a busy page or day only as many as its own rows do not have any more. Nobody knows
   // whether those of two answers are the same.
   const isPart = /^(?:busy|page):/.test(answer.row);
@@ -992,18 +983,17 @@ function layPeople(laid: Laid): void {
     const goOn = isDevice(place.row) && !besideOf(answer, place.name, code) ? laterDays(place.row, daysOfKind(place, code), verdict, mark) : new Set<string>();
     for (const [date, cells] of place.on) for (const cell of cells) {
       if (cell.code !== code || !(sees(mark, date) || (!isPart && isDevice(place.row) && (date < mark.from || (date <= last && goOn.has(date)))))) continue;
-      // Of a row that stood beside this one, only what it got since then.
-      let most = Math.max(0, Math.min(cell.visits - stoodOn(answer, mark, place.name, code, date), withoutLost(cell, date, Math.max(0, kindOn(mark, code, date) - ownOn(code, date)))));
+      // Of a row that stood beside this one, only what it got since then. Once both are one
+      // row, nobody can tell which visits were confirmed, so all of them stay people.
+      let most = Math.max(0, cell.visits - stoodOn(answer, mark, place.name, code, date));
       if (isPart) {
         const key = `${code}|${date}`;
-        const more = left.get(key) ?? kindOn(mark, code, date) - ownOn(code, date);
+        const more = left.get(key) ?? kindOn(mark, code, date) - sum(own.map(({ on }) => visitsIn(on.get(date), (one) => one === code)));
         most = Math.max(0, Math.min(most, more));
         left.set(key, more - most);
         keep(place, answer, date, most, code);
       }
-      // Two answers can be about the same visits, unless their rows stood beside each other.
-      const same = place.taken.filter((share) => share.date === date && share.code === code && share.answer.verdict === verdict && !besideOf(answer, share.answer.name, code));
-      take(place, answer, date, cell, most - sum(same.map(({ visits }) => visits)));
+      take(place, answer, date, cell, most - cell.people);
     }
   }
 
@@ -1020,7 +1010,7 @@ function layPeople(laid: Laid): void {
       // said anything about those of a busy time.
       for (const cell of open.filter(isMine)) if (sees(mark, date) || (date < mark.from ? !isCrowd(row) : isWhole ? whole.has(date) : later.get(cell.code ?? '')?.has(date))) {
         place.found.add(answer);
-        take(place, answer, date, cell, withoutLost(cell, date, kindOn(mark, cell.code, date)));
+        take(place, answer, date, cell, cell.free);
       }
       // Those that can be of its own kinds are kept from being a bot anyway.
       const isLast = ({ code }: Cell) => Number(code === UNLISTED && canHide(laid, place));
