@@ -533,34 +533,35 @@ test('a newer answer about another row changes nothing that an older one covers'
   assert.deepEqual([[readers], [readers, { ...said(gone, MANY, 'people', 2), id: `@later:${MANY}` }]].map((words) => decide(gone, ...words).days), [[[150, 180, 50]], [[150, 100, 130]]]);
 });
 
-test('when two rows of one kind become one, no confirmed visit is lost there, whichever answer came first', () => {
-  // One kind of device in two rows, with 100 and 60 visits.
+test('visits that stood beside confirmed people are told from them in whatever row they are later, and no confirmed visit is lost', () => {
+  // One kind of device in two rows. A hundred visits are people, and sixty are not, or are people too.
   const [known, beside] = ['device:k:unread', 'device:k:short-version'];
   const then = reportOf({ [known]: { k: 100 }, [beside]: { k: 60 } });
-  const give = (verdicts, [first, second]) => [said(then, known, verdicts[0], first), said(then, beside, verdicts[1], second)];
-  for (const order of [[1, 2], [2, 1]]) for (const verdict of ['unclear', 'bot']) {
-    // [bots, unclear, people] under a new name, and under the name of either row.
-    for (const [verdicts, ...expected] of [
-      [['people', 'bot'], [0, 0, 160], [0, 0, 160], [60, 0, 100]],
-      [['people', 'people'], [0, 0, 160], [0, 0, 160], [0, 0, 160]],
-    ]) for (const [index, id] of [MANY, known, beside].entries()) {
-      assert.deepEqual(decide(reportOf({ [id]: { k: 160, verdict } }), ...give(verdicts, order)).days, [expected[index]], `${verdicts}, now ${id}, in a row that is ${verdict}`);
+  // The visits of each row later, and how many of them are the hundred.
+  const ways = {
+    'the other row has a new name': [{ [known]: 100, [MANY]: 60 }, { [known]: 100, [MANY]: 0 }],
+    'both are in a new row': [{ [MANY]: 160 }, { [MANY]: 100 }],
+    'both are in the confirmed row': [{ [known]: 160 }, { [known]: 100 }],
+    'both are in the other row': [{ [beside]: 160 }, { [beside]: 100 }],
+    'half of the hundred are in a new row with the sixty': [{ [known]: 50, [MANY]: 110 }, { [known]: 50, [MANY]: 50 }],
+  };
+  const give = (verdicts, order) => [known, beside].flatMap((id, index) => (verdicts[index] ? [said(then, id, verdicts[index], order[index])] : []));
+  for (const [way, [rows, hundred]] of Object.entries(ways)) for (const order of [[1, 2], [2, 1]]) for (const verdict of ['unclear', 'bot']) {
+    const now = reportOf(Object.fromEntries(Object.entries(rows).map(([id, k]) => [id, { k, verdict }])));
+    for (const other of [null, 'bot', 'people']) {
+      const told = `${way}, ${order}, the sixty are ${other}, and Notice says ${verdict}`;
+      const { row, days: [[bots, unclear, people]] } = decide(now, ...give(['people', other], order));
+      for (const [id, visits] of Object.entries(rows)) assert.equal(countedAs(row(id), 'people').get(day(20)), other === 'people' ? visits : hundred[id], `${told}: ${id}`);
+      // The sixty are what Notice says. In the confirmed row they are unclear, and a bot in the row where the person said so.
+      const isBot = rows[beside] ? other === 'bot' || verdict === 'bot' : verdict === 'bot' && rows[known] !== 160;
+      assert.deepEqual([bots, unclear, people], other === 'people' ? [0, 0, 160] : isBot ? [60, 0, 100] : [0, 60, 100], told);
+      // No row says that the person called more of its visits people than they did.
+      for (const id of Object.keys(rows)) for (const one of row(id).earlierAnswers ?? []) if (one.verdict === 'people') assert.ok(one.visits - (one.unseen ?? 0) <= (other === 'people' ? rows[id] : hundred[id]), `${told}: ${id}`);
     }
-    for (const visits of [170, 130, 100, 60]) {
-      const now = decide(reportOf({ [MANY]: { k: visits, l: 30, verdict } }), ...give(['people', 'bot'], order));
-      assert.equal(now.days[0][2], visits);
-      // The row does not say that the person called more than 100 of them people.
-      assert.deepEqual(now.row(MANY).earlierAnswers.map(({ visits: all, unseen = 0 }) => [all, all - unseen]), [[visits, Math.min(visits, 100)]]);
-    }
-    // The confirmed row says what it has got since then, unless it is little.
-    assert.deepEqual([160, 110].map((visits) => decide(reportOf({ [known]: { k: visits } }), ...give(['people', 'bot'], order)).row(known).joined), [60, undefined]);
-    // The other row alone can get a new name. Its visits are people too, and the row does not say that the person called them so.
-    const renamed = decide(reportOf({ [known]: { k: 100 }, [MANY]: { k: 60, l: 30, verdict } }), ...give(['people', 'bot'], order));
-    assert.deepEqual([renamed.days[0][2], renamed.row(known).joined, renamed.row(MANY).earlierAnswers.map(({ visits, unseen }) => [visits, unseen])], [160, undefined, [[60, 60]]]);
-    // An answer about the joined row decides all of it.
-    const joined = reportOf({ [MANY]: { k: 160 } });
-    assert.deepEqual(['bot', 'people'].map((last) => decide(joined, ...give(['people', 'bot'], order), said(joined, MANY, last, 3)).days), [[[160, 0, 0]], [[0, 0, 160]]]);
   }
+  // Without a row beside it that has lost any, nobody knows what the others are. The row says how many, unless they are few.
+  const alone = said(reportOf({ [known]: { k: 100 } }), known, 'people');
+  assert.deepEqual([160, 110].map((visits) => { const { days, row } = decide(reportOf({ [known]: { k: visits } }), alone); return [days[0], row(known).joined]; }), [[[0, 0, 160], 60], [[0, 0, 110], undefined]]);
 });
 
 test('a row tells the visits that the person called people from those that only count like them', () => {
@@ -568,9 +569,9 @@ test('a row tells the visits that the person called people from those that only 
   const then = reportOf({ [known]: { k: 100 }, [program]: { k: 60 } });
   const people = said(then, known, 'people');
   const told = (row) => [row.earlierAnswers?.map(({ visits, unseen }) => [visits, unseen]), row.follows];
-  // Also on later days nobody can tell the two apart, so all count as people.
+  // On later days nobody can tell the two apart, so all count as people.
   const later = decide(reportOf({ [MANY]: { k: [160, 150, 170], l: [30, 30, 30] } }, [20, 21, 22]), people);
-  assert.deepEqual([later.days.map(([, , count]) => count), told(later.row(MANY))], [[160, 150, 170], [[[480, 380]], undefined]]);
+  assert.deepEqual([later.days.map(([, , count]) => count), told(later.row(MANY))], [[100, 150, 170], [[[420, 320]], undefined]]);
   const since = decide(reportOf({ [MANY]: { k: [150, 170], l: [30, 30] } }, [21, 22]), people);
   assert.deepEqual([since.days.map(([, , count]) => count), told(since.row(MANY))], [[150, 170], [[[320, 320]], undefined]]);
   // An answer about another row can decide all of this one.
