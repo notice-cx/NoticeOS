@@ -435,7 +435,8 @@ describe("a person's correction", () => {
     const at = "2026-07-04T10:00:00.000Z";
     const note = botMarkNote({ from: "2026-06-01", to: END, busiest: 900, engaged: null, version: null, spread: null, kinds: burst.kinds });
     const { writes } = open(detail(site, { decisions: [{ kind: "finding", key: key(earlier), status: "dismissed", decidedAt: at, updatedAt: at, note } as never] }));
-    expect(within(row(burst.name)).getByText("Marked as real people")).toBeInTheDocument();
+    expect(row(burst.name)).toHaveTextContent("Counted as real people, as in your answer about another row on Jul 4. The numbers on this page follow this answer.");
+    expect(row(burst.name)).not.toHaveTextContent("Marked as real people");
     press(`Undo the answer about ${burst.name}`);
     expect(screen.getByRole("button", { name: `These are real people: ${burst.name}` })).toHaveFocus();
     await waitFor(() => expect(writes()).toMatchObject([{ method: "DELETE", body: { key: key(earlier) } }]));
@@ -534,19 +535,17 @@ describe("a campaign: visits from one source that read nothing", () => {
     await waitFor(() => expect(writes()).toMatchObject([{ method: "DELETE", body: { key: earlier } }]));
   });
 
-  it("counts as a bot only the days that an answer covers, and asks about the other ones", () => {
+  it("leaves the row to Notice when the busy days of its source were called a bot, and asks", () => {
     const earlier = botDecisionKey("source:news.example.net:2026-07-02");
     const note = botMarkNote({ from: "2026-07-02", to: "2026-07-03", busiest: 600, engaged: 0, version: null, spread: null, shown: [600, 600], kinds: campaign.kinds });
     open(detail(from));
-    const before = count(figure("bots"));
+    const before = figure("bots");
     cleanup();
     open(detail(from, { decisions: [{ kind: "finding", key: earlier, status: "marked", decidedAt: at, updatedAt: at, note } as never] }));
-    // July 2 is part of no share, and nobody has answered about July 4.
-    expect(count(figure("bots")) - before).toBe(600);
-    expect(row(campaign.name).querySelector("[data-bot-earlier]")).toHaveTextContent(/^You called 1,200 of these visits a bot on Jul 4, and they count as a bot\.$/);
-    for (const ask of ["These are real people", "This is a bot", "Undo the earlier answer about"]) {
-      expect(screen.getByRole("button", { name: ask.startsWith("Undo") ? `${ask} ${campaign.name}` : `${ask}: ${campaign.name}` })).toBeInTheDocument();
-    }
+    expect(figure("bots")).toBe(before);
+    expect(row(campaign.name).querySelector("[data-bot-earlier]")).toBeNull();
+    expect(within(row(campaign.name)).queryByRole("button", { name: /^Undo/ })).toBeNull();
+    for (const ask of ["These are real people", "This is a bot"]) expect(screen.getByRole("button", { name: `${ask}: ${campaign.name}` })).toBeInTheDocument();
   });
 });
 
@@ -618,18 +617,20 @@ describe("an answer about small sources that is given again", () => {
     note: botMarkNote({ from: "2026-07-02", to: "2026-07-03", busiest: 1200, engaged: 0, version: null, spread: null, shown: [1200, 1200], kinds: [news, partner].map((code) => ({ code, shown: days })) }),
   });
 
-  it.each([["dismissed", "These are real people", "people"], ["marked", "This is a bot", "bots"]] as const)("keeps what the earlier one (%s) says about a source with a row of its own, and Undo brings that one back", async (status, ask, part) => {
+  it.each([["dismissed", "These are real people", "people"], ["marked", "This is a bot", "bots"]] as const)("keeps what the earlier one (%s) says about the source that is still here, and Undo brings that one back", async (status, ask, part) => {
+    // Only "real people" is also about the source that has a row of its own by now.
+    const moved = status === "dismissed" ? 1200 : 0;
     open(detail(two));
     const before = count(figure(part));
     cleanup();
     const { writes } = open(detail(two, { decisions: [first(status)] }));
     const decided = () => count(figure(part)) - before;
     const isOutdated = () => within(row(shared!.name)).queryByText(/It does not cover 600 visits, the first on Jul 4/) !== null;
-    expect([decided(), isOutdated()]).toEqual([2400, true]);
+    expect([decided(), isOutdated()]).toEqual([moved + 1200, true]);
     press(`${ask}: ${shared!.name}`);
-    expect([decided(), isOutdated()]).toEqual([3000, false]);
+    expect([decided(), isOutdated()]).toEqual([moved + 1800, false]);
     press(`Undo the answer about ${shared!.name}`);
-    expect([decided(), isOutdated()]).toEqual([2400, true]);
+    expect([decided(), isOutdated()]).toEqual([moved + 1200, true]);
     const key = botAnswerKey(shared!.id, "insight:shown");
     await waitFor(() => expect(writes()).toMatchObject([{ method: "POST", body: { key, status } }, { method: "DELETE", body: { key } }]));
     press(`Undo the answer about ${shared!.name}`);
@@ -762,8 +763,8 @@ describe("an answer about visits that are in another row now", () => {
     const small = odd.groups.find(({ name }) => !document.querySelector(`[data-bot-row="${name}"]`))!;
     cleanup();
     const [last] = small.days.slice(-1);
-    open(detail(odd, { decisions: [stored({ ...PHONE, id: "device:chrome:windows:800x800:en-us" }, "marked", 1, { from: last!.date, to: last!.date, kinds: small.kinds!.slice(0, 1).map(({ code }) => ({ code })) })] }));
-    expect(earlier(small.name)).toHaveTextContent(/, you called 1 a bot on Jul 3, and it counts as a bot\.$/);
+    open(detail(odd, { decisions: [stored({ ...PHONE, id: "device:chrome:windows:800x800:en-us" }, "dismissed", 1, { from: last!.date, to: last!.date, kinds: small.kinds!.slice(0, 1).map(({ code }) => ({ code })) })] }));
+    expect(earlier(small.name)).toHaveTextContent(/^Because of your answer on Jul 3, [\d,]+ of its [\d,]+ visits since [A-Z][a-z]+ \d+ count as real people\.$/);
   });
 
   it("keeps a confirmed system people in the row of a whole screen, also on later days", () => {
@@ -781,8 +782,8 @@ describe("an answer about visits that are in another row now", () => {
     expect(before.bots - count(figure("bots"))).toBeGreaterThan(0);
     expect(count(figure("people")) - before.people).toBe(before.bots - count(figure("bots")));
     expect(row(joined.name).closest("[data-bot-section]")).toHaveAttribute("data-bot-section", "Likely bots");
-    // The row shows the visits of 28 days, and the answer is about all of them.
-    expect(earlier(joined.name)).toHaveTextContent(`Of its ${joined.visits.toLocaleString("en-US")} visits since Jun 4, you called ${known.toLocaleString("en-US")} real people on Jul 3, and they count as people.`);
+    // The row shows the visits of 28 days. All of this system count as people, and the person saw ten.
+    expect(earlier(joined.name)).toHaveTextContent(`Because of your answer on Jul 3, ${known.toLocaleString("en-US")} of its ${joined.visits.toLocaleString("en-US")} visits since Jun 4 count as real people.`);
     // Notice has said what the others are, so the row asks for no more than a correction.
     expect(within(row(joined.name)).getByRole("button", { name: `These are real people: ${joined.name}` })).toBeInTheDocument();
     expect(within(row(joined.name)).queryByRole("button", { name: `This is a bot: ${joined.name}` })).toBeNull();
@@ -793,44 +794,40 @@ describe("an answer about visits that are in another row now", () => {
     cleanup();
     // Each sentence has the day of its own answer.
     open(detail(site, { decisions: [phone, readers({ ...SOUP, at: STEW.at }, "dismissed", 9000, joined.id)] }));
-    expect(earlier(joined.name)).toHaveTextContent(/, you called [\d,]+ real people on Jul 3, and they count as people\. .* can be ones that you called real people on Jul 4\./);
+    expect(earlier(joined.name)).toHaveTextContent(/^Because of your answer on Jul 3, [\d,]+ of its .* count as real people\. [\d,]+ of its .* can be ones that you called real people on Jul 4\./);
   });
 
-  it("counts as a bot what the person called one under another name, and asks about the rest", async () => {
+  it("counts as people what two answers about other rows say, asks about the rest, and takes both back", async () => {
     const odd = unsureOf(burst.name);
     const fresh = odd.groups.find((group) => group.id === burst.id)!;
     open(detail(odd));
-    const before = figure("bots");
+    const before = { bots: figure("bots"), people: figure("people") };
     cleanup();
     const kinds = fresh.kinds!.map(({ code }) => ({ code }));
-    const old = { id: "device:chrome:windows:1366x1366:en-us:old-version", at: SOUP.at };
-    const older = { id: "device:chrome:windows:1366x1366:en-us:short-version", at: STEW.at };
-    const decisions = [stored(old, "marked", 100, { kinds, beside: kinds.map(({ code: kind }) => ({ code: botCode(older.id), kind, shown: [0] })) }), stored(older, "marked", 30, { kinds, beside: kinds.map(({ code: kind }) => ({ code: botCode(old.id), kind, shown: [0] })) })];
+    // The thirty of the second page can be among the hundred of the first one.
+    const decisions = [stored(SOUP, "dismissed", 100, { kinds }), stored(STEW, "dismissed", 30, { kinds })];
     const { writes } = open(detail(odd, { decisions }));
-    expect(count(figure("bots")) - count(before)).toBe(130);
-    expect(earlier(fresh.name)).toHaveTextContent(/^You called 130 of these visits a bot on Jul 3 and Jul 4, and they count as a bot\.$/);
+    expect(count(figure("people")) - count(before.people)).toBe(100);
+    expect(earlier(fresh.name)).toHaveTextContent(/^Because of your answers on Jul 3 and Jul 4, 100 of these visits count as real people\.$/);
     expect(screen.getByRole("button", { name: `These are real people: ${fresh.name}` })).toBeInTheDocument();
     press(`This is a bot: ${fresh.name}`);
     expect(earlier(fresh.name)).toBeNull();
-    expect(count(figure("bots")) - count(before)).toBe(fresh.visits);
+    expect(count(figure("bots")) - count(before.bots)).toBe(fresh.visits);
     press(`Undo the answer about ${fresh.name}`);
     expect(earlier(fresh.name)).toBeInTheDocument();
     // One press takes back both, so the button and the line beside it say so.
     const undo = screen.getByRole("button", { name: `Undo 2 answers about ${fresh.name}` });
     expect(undo).toHaveTextContent(/^Undo 2 answers$/);
-    const takesBack = "Undo takes back “This is a bot” (2 times, on Jul 3 and Jul 4), here and in every other row.";
+    const takesBack = "Undo takes back “These are real people” (2 times, on Jul 3 and Jul 4), here and in every other row.";
     expect(row(fresh.name).querySelector("[data-bot-takes-back]")).toHaveTextContent(takesBack);
     expect(undo).toHaveAccessibleDescription(`${earlier(fresh.name)!.textContent} ${takesBack}`);
     press(`Undo 2 answers about ${fresh.name}`);
     expect(earlier(fresh.name)).toBeNull();
     expect(row(fresh.name).querySelector("[data-bot-takes-back]")).toBeNull();
     await waitFor(() => expect(writes().map(({ method, body }) => `${method} ${(body as { key: string }).key}`).sort()).toEqual(
-      [...["POST", "DELETE"].map((method) => `${method} ${botAnswerKey(fresh.id, "insight:shown")}`), ...[old, older].map(({ id }) => `DELETE ${botDecisionKey(id)}`)].sort()));
+      [...["POST", "DELETE"].map((method) => `${method} ${botAnswerKey(fresh.id, "insight:shown")}`), ...[SOUP, STEW].map(({ id }) => `DELETE ${botDecisionKey(id)}`)].sort()));
     cleanup();
-    // Two that say different things, and one alone.
-    open(detail(site, { decisions: [decisions[0]!, readers(STEW, "dismissed", 150)] }));
-    expect(row(fresh.name).querySelector("[data-bot-takes-back]")).toHaveTextContent(/^Undo takes back “This is a bot” \(on Jul 3\) and “These are real people” \(on Jul 4\), here and in every other row\.$/);
-    cleanup();
+    // One alone.
     open(detail(odd, { decisions: decisions.slice(0, 1) }));
     expect(screen.getByRole("button", { name: `Undo the earlier answer about ${fresh.name}` })).toHaveTextContent(/^Undo$/);
     expect(row(fresh.name).querySelector("[data-bot-takes-back]")).toBeNull();
@@ -840,26 +837,53 @@ describe("an answer about visits that are in another row now", () => {
     const answer = vi.fn();
     const earlier = [40, 30].map((visits, index) => ({ verdict: "people" as const, visits, on: `2026-07-0${index + 2}` }));
     render(<Reply name="Example" settled offer={["dismissed"]} answering={{ given: "marked", on: "2026-07-04", earlier, answer }} />);
-    expect(screen.getByText(/You called 70 of these visits real people on Jul 2 and Jul 3/)).toBeInTheDocument();
+    expect(screen.getByText(/Because of your answers on Jul 2 and Jul 3, 70 of these visits count as real people/)).toBeInTheDocument();
     expect(document.querySelector("[data-bot-takes-back]")).toBeNull();
     expect(screen.getByRole("button", { name: "Undo the answer about Example" })).toHaveTextContent(/^Undo$/);
     press("Undo the answer about Example");
     expect(answer).toHaveBeenCalledExactlyOnceWith(null);
   });
 
-  it("offers both answers again where an earlier one about a part of a busy time says the other thing", () => {
-    open(detail(site));
-    expect(within(row(crowd.title)).queryByRole("button", { name: `These are real people: ${crowd.title}` })).toBeNull();
-    cleanup();
-    open(detail(site, { decisions: [stored({ id: "campaign:news.example.net", at: SOUP.at }, "marked", 20, { from: crowd.to, to: crowd.to, kinds: crowd.kinds!.slice(0, 1).map(({ code }) => ({ code })) })] }));
-    expect(earlier(crowd.title)).toHaveTextContent(/^You called 20 of these visits a bot on Jul 3, and they count as a bot\.$/);
-    for (const ask of ["These are real people", "This is a bot"]) expect(within(row(crowd.title)).getByRole("button", { name: `${ask}: ${crowd.title}` })).toBeInTheDocument();
+  it("names how many visits count because of an answer, and not what the person called them", () => {
+    const told = (...earlier: { visits: number; verdict?: "bot" | "people"; on: string | null }[]) => {
+      render(<Reply name="Example" settled={false} offer={["dismissed"]} answering={{ given: null, on: null, earlier: earlier.map((one) => ({ verdict: "people", ...one })) }} />);
+      const text = document.querySelector("[data-bot-earlier]")!.textContent;
+      cleanup();
+      return text;
+    };
+    const [third, fourth] = ["2026-07-03", "2026-07-04"];
+    expect(told({ visits: 1, on: third })).toBe("Because of your answer on Jul 3, 1 of these visits counts as real people.");
+    expect(told({ visits: 50, on: third }, { visits: 320, on: fourth })).toBe("Because of your answers on Jul 3 and Jul 4, 370 of these visits count as real people.");
+    expect(told({ visits: 40, verdict: "bot", on: null })).toBe("Because of your answer, 40 of these visits count as a bot.");
   });
 
-  it("says which visits an answer covers in its own row only", () => {
+  it("says in a row that was called real people that other visits which come to it count too", () => {
+    const more = "Other visits that come to this row count as real people too, also on later days, unless Notice can tell them apart.";
+    const text = (props: Partial<Parameters<typeof Reply>[0]>, given: "dismissed" | "marked" = "dismissed") => {
+      render(<Reply name="Example" settled offer={["dismissed", "marked"]} answering={{ given, on: "2026-07-03" }} {...props} />);
+      const said = document.body.textContent;
+      cleanup();
+      return said;
+    };
+    expect(text({})).toContain(`The numbers on this page follow this answer. ${more}`);
+    expect(text({ outdated: { verdict: "people", from: "2026-07-05", visits: 300 } })).toContain(more);
+    // Not where it would be wrong: after "a bot", in a row that only follows an answer, and when the answer covers nothing.
+    expect([text({}, "marked"), text({ follows: true }), text({ settled: false })].filter((said) => said!.includes(more))).toEqual([]);
+  });
+
+  it("names an earlier answer about other days of the same busy time", () => {
+    const [monday, ...others] = crowd.days;
+    const bot = stored({ id: crowd.id, at: SOUP.at }, "marked", monday!.extra, { from: monday!.date, to: monday!.date });
+    const people = stored({ id: crowd.id.replace(monday!.date, others[0]!.date), at: STEW.at }, "dismissed", 1, { from: others[0]!.date, to: others.at(-1)!.date, shown: others.map(({ extra }) => extra) });
+    open(detail(site, { decisions: [bot, people] }));
+    expect(row(crowd.title)).toHaveTextContent("Marked as real people on Jul 4. The numbers on this page follow this answer.");
+    expect(earlier(crowd.title)).toHaveTextContent(new RegExp(`^Because of your answer on Jul 3, ${monday!.extra.toLocaleString("en-US")} of these visits count as a bot\\.$`));
+  });
+
+  it("says which visits \"real people\" covers in its own row only", () => {
     const shown = unclear.days.map(({ visits }) => visits);
     expect(shown.length).toBe((Date.parse(unclear.lastSeen) - Date.parse(unclear.firstSeen)) / 86_400_000 + 1);
-    open(detail(site, { decisions: [stored({ id: unclear.id, at: SOUP.at }, "marked", 0, { from: unclear.firstSeen, to: unclear.lastSeen, shown, kinds: [], rest: shown, unnamed: 1200 })] }));
+    open(detail(site, { decisions: [stored({ id: unclear.id, at: SOUP.at }, "dismissed", 0, { from: unclear.firstSeen, to: unclear.lastSeen, shown, kinds: [], rest: shown, unnamed: 1200 })] }));
     expect(row(unclear.name)).toHaveTextContent(/The numbers on this page follow this answer\. If 1,200 of these visits come into another row later, it does not cover them there/);
   });
 
@@ -871,7 +895,8 @@ describe("an answer about visits that are in another row now", () => {
     const note = botMarkNote({ from: crowd.from, to: crowd.to, busiest: 1, engaged: null, version: null, spread: null, shown: [last!.extra], kinds: [], rest: [last!.extra], unnamed: crowd.visits });
     open(detail(site, { decisions: [{ kind: "finding", key, status: "marked", decidedAt: at, updatedAt: at, note } as never] }));
     expect(row(crowd.title)).toHaveTextContent(`It does not cover ${left.toLocaleString("en-US")} visits, the first on Jun 15: they can be others than the visits you saw. A new answer covers them too.`);
-    expect(row(crowd.title)).toHaveTextContent(`If ${crowd.visits.toLocaleString("en-US")} of these visits come into another row later, it does not cover them there: the saved answer does not have a number for every kind of device, source and page in this row.`);
+    // "A bot" covers nothing in another row, so the row does not single out these visits.
+    expect(row(crowd.title)).not.toHaveTextContent("come into another row later");
     expect(within(row(crowd.title)).getAllByRole("button").map((button) => button.textContent)).toEqual(["", "This is a bot", "Undo"]);
   });
 

@@ -9,26 +9,13 @@ import { GONE_DAYS } from '../packages/contract/src/bot-bursts.mts';
 import { botCorrections, botDecisionKey, botMarkNote, readBotSeries } from '../packages/contract/src/bot-corrections.mts';
 import { applyBotCorrections, botAnswer, directVisitReading, summarizeBotReport } from '../packages/contract/src/bot-detector.mts';
 import { detectBots } from './bot-detector.mts';
-import { CHROMEBOOK, DIRECT, FULL, SCHOOL, SEARCH, day, device, landing, range, remainder, source } from './test-fixtures/bot-visits.mjs';
+import { CHROMEBOOK, DIRECT, FULL, SCHOOL, SEARCH, countedAs, day, device, landing, numbers, range, remainder, source } from './test-fixtures/bot-visits.mjs';
 
 const DAYS = 28;
 /** How many days a report looks back on a later morning. */
 const WINDOW = 24;
 /** The last ones each had a fault that only one site in hundreds has. */
 const SEEDS = [...range(1, 120), 1188, 1206, 1376, 1517, 1746, 2484, 10183, 10641, 10973, 20043, 20401];
-
-/** Numbers that look random and are the same in every run. */
-function numbers(seed) {
-  let state = seed * 2_654_435_761;
-  const next = () => {
-    state = (state + 0x6D2B79F5) | 0;
-    let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
-    mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
-    return ((mixed ^ (mixed >>> 14)) >>> 0) / 4_294_967_296;
-  };
-  const between = (from, to) => from + Math.floor(next() * (to - from + 1));
-  return { next, between, pick: (list) => list[between(0, list.length - 1)], chance: (part) => next() < part };
-}
 
 const from = (channel, name) => ({ sessionDefaultChannelGroup: channel, sessionSourceMedium: name });
 const FAKE = from('Referral', 'cheap-visits.example.net / referral');
@@ -113,6 +100,34 @@ const kindsOnOneComputer = (random, busy) => ({
 const kindsOnOddDevices = (random, busy) => ({
   readers: () => { const devices = random.pick(ODD); return crowdAfterBot(random, busy, [devices, devices, 1], 0.6); },
 });
+/** One screen with several systems, and people and bots on days of their own. So the same
+ * kind of device is now in a row of its own and now in one with the others. */
+const kindsOnOneScreen = ({ between, pick, chance }) => ({
+  screen: () => {
+    const screenResolution = pick(['375x812', '390x844', '412x915']);
+    const old = [118, 121, 125, 129].map((version) => `${version}.0.0.0`);
+    return SYSTEMS.slice(0, between(3, 4)).flatMap((operatingSystem) => [old, [FULL]].flatMap((versions) => [true, false].flatMap((isReal) => {
+      if (!chance(!isReal && versions === old ? 0.8 : 0.35)) return [];
+      const [start, length, size] = [between(10, 17), pick([1, 1, 2, 3, 6]), isReal ? between(5, 70) : between(8, 130)];
+      return [{ on: (index) => (index >= start && index < start + length ? size : 0), devices: versions.map((browserVersion) => ({ operatingSystem, screenResolution, browserVersion })), froms: [DIRECT],
+        page: isReal ? () => '/lesson' : (visit) => `/items/${operatingSystem}-${visit}`, stay: isReal ? pick([0, 0, 0.1, 0.5]) : 0 }];
+    })));
+  },
+});
+
+/** Something that comes on one day and again some days later, for two to four days: the
+ * same each time, or two different things. */
+const kindsThatComeTwice = (random, busy) => ({
+  twice: () => {
+    const { between, pick, chance } = random;
+    const names = ['sharedLink', 'ad', 'mail', 'schoolDay', 'unknown'];
+    const one = kinds(random, busy)[pick(names)]();
+    const [first, second, length, size] = [between(9, 12), between(15, 20), between(2, 4), between(busy, busy * 2 + 200)];
+    const isLater = (index) => index >= second && index < second + length;
+    if (chance(0.5)) return { ...one, on: (index) => (index === first || isLater(index) ? size : 0) };
+    return [{ ...one, on: (index) => (index === first ? size : 0) }, { ...kinds(random, busy)[pick(names)](), on: (index) => (isLater(index) ? size : 0) }];
+  },
+});
 
 /** The reports of a made-up site, how many of its usual readers came on a day, and
  * the visits of its named streams. */
@@ -174,10 +189,11 @@ function madeUp(seed, kindsOf = kinds) {
   const until = (last) => detectBots(new Map(reports.map(([name, list]) => [name, list.filter((row) => row.report_date <= day(last))])));
   /** As Google shows it in the morning after a day: that day is not counted to its
    * end yet, and the first days have left the report. */
-  const morningAfter = (last) => detectBots(new Map(reports.map(([name, list]) => [name, list
+  const made = new Map();
+  const morningAfter = (last) => made.get(last) ?? made.set(last, detectBots(new Map(reports.map(([name, list]) => [name, list
     .filter((row) => row.report_date <= day(last) && row.report_date > day(last - WINDOW))
     .map((row) => (row.report_date < day(last) ? row : { ...row, provisional: 1, ...Object.fromEntries(
-      ['sessions', 'engagedSessions', 'screenPageViews', 'userEngagementDuration'].filter((field) => field in row).map((field) => [field, Math.ceil(row[field] * 0.6)])) }))])));
+      ['sessions', 'engagedSessions', 'screenPageViews', 'userEngagementDuration'].filter((field) => field in row).map((field) => [field, Math.ceil(row[field] * 0.6)])) }))])))).get(last);
   return { names, until, morningAfter, usual, came };
 }
 
@@ -387,12 +403,12 @@ test('on later days an answer still decides its own visits, and no row that stoo
  * that ordinary readers do not have. */
 const kindOf = ({ kind, id }) => (kind !== 'device' ? kind : ['unread', 'short-version', 'old-version', 'no-pages'].find((name) => id.endsWith(`:${name}`)) ?? 'odd');
 const MORNINGS = [13, 14, 15, 17, 20, 21, 24, 27];
+const following = range(1, 50).map((seed) => ({ seed, ...madeUp(seed, kindsThatFollow) }));
 
-test('"a bot" never decides a visit that the row did not show, whatever row it is, unless ordinary readers do not have the device', () => {
-  const followed = [...sites.filter(({ seed }) => seed <= 50), ...[kindsThatFollow, kindsOnOneComputer].flatMap((kindsOf) => range(1, kindsOf === kindsThatFollow ? 50 : 30).map((seed) => ({ seed, ...madeUp(seed, kindsOf) })))];
+test('"a bot" stays in its own row, and never decides a visit that the row did not show, unless ordinary readers do not have the device', () => {
+  const followed = [...sites.filter(({ seed }) => seed <= 50), ...following, ...range(1, 30).map((seed) => ({ seed, ...madeUp(seed, kindsOnOneComputer) }))];
   const tried = new Map();
   let renamed = 0;
-  let elsewhere = 0;
   onEverySite(({ morningAfter }) => {
     const reports = MORNINGS.map(morningAfter);
     for (const [index, then] of reports.entries()) for (const item of itemsOf(then).filter((one) => kindOf(one) !== 'odd')) {
@@ -405,17 +421,16 @@ test('"a bot" never decides a visit that the row did not show, whatever row it i
         const now = itemsOf(report).flatMap((one, place) => (isSameRow(one, item) ? [{ visits: visitsOf(one), kinds: namesOn(one), corrected: itemsOf(corrected)[place] }] : []));
         if (now.length > 1 || (now.length === 1 && !itemsOf(report).some(({ id }) => id === item.id))) renamed += 1;
         assert.equal(new Set(itemsOf(corrected).map(({ id }) => id)).size, itemsOf(corrected).length, 'two rows have one name');
+        const other = itemsOf(corrected).find((row) => !isSameRow(row, item) && (row.corrected || row.earlierAnswers || row.days.some((entry) => entry.bots)));
+        assert.equal(other?.id, undefined, `${ahead} days after "bot" about ${item.id}`);
         for (const [position, entry] of corrected.days.entries()) {
           const before = report.days[position];
           const called = (entry.bots ?? 0) - (before.bots ?? 0);
           const most = shown.get(entry.date) ?? 0;
           assert.ok(called <= most, `${ahead} days after "bot" about ${item.id}, ${called} visits of ${entry.date} became bots, and the row had shown ${most}`);
-          // What it did show stays decided, as far as the row still has it. The name of a
-          // card is a page, a source or a day, and a row has kinds of its own.
-          const left = item.title !== undefined ? Math.min(most, sum(now.map(({ visits }) => visits.get(entry.date) ?? 0)))
-            : sum([...(namesOn(item).get(entry.date) ?? [])].map(([code, visits]) => Math.min(visits, now[0]?.kinds.get(entry.date)?.get(code) ?? 0)));
+          // What it did show stays decided, as far as the row still has it.
+          const left = sum([...(namesOn(item).get(entry.date) ?? [])].map(([code, visits]) => Math.min(visits, sum(now.map(({ kinds }) => kinds.get(entry.date)?.get(code) ?? 0)))));
           assert.ok(called >= left, `${ahead} days after "bot" about ${item.id}, ${called} visits of ${entry.date} are bots, and the row still has ${left}`);
-          if (now.length > 0 && called > left) elsewhere += 1;
           assert.equal(sum(PLACES.map((place) => entry[place] ?? 0)), entry.visits);
           if (called > 0 && ahead > 0) tried.set(kindOf(item), (tried.get(kindOf(item)) ?? 0) + 1);
         }
@@ -431,7 +446,6 @@ test('"a bot" never decides a visit that the row did not show, whatever row it i
   }, followed);
   for (const kind of ['campaign', 'page-crawl', 'page', 'source', 'busy-days', 'unread', 'short-version', 'old-version', 'no-pages']) assert.ok(tried.get(kind) > 0, `no ${kind} was followed`);
   assert.ok(renamed > 0, 'no busy time got another name');
-  assert.ok(elsewhere > 0, 'no visit was found in another row');
 });
 
 test('visits that a person called real people are never a bot later, whatever row they are in', () => {
@@ -498,4 +512,55 @@ test('"a bot" about an odd device goes on, and leaves out the people who begin t
     }
   }, range(1, 40).map((seed) => ({ seed, ...madeUp(seed, kindsOnOddDevices) })));
   for (const sign of ['square-screen', 'phone-screen', 'page-long-screen', 'changes-system']) assert.ok(goesOn.get(sign) > 0, `no ${sign} went on`);
+});
+
+const isRelated = (one, other) => isSameRow(one, other) || one.kinds?.some(({ code }) => other.kinds?.some((kind) => kind.code === code));
+
+test('a newer answer adds no bot to another row and leaves the confirmed people there, whether one or two came before it', () => {
+  // On the last ones of each kind of site a wrong rule showed.
+  const made = [[kindsOnOneScreen, [...range(1, 14), 20, 22, 45, 48, 54, 59]], [kindsThatComeTwice, [...range(1, 9), 10, 14, 22, 23, 26, 38]]]
+    .map(([kindsOf, seeds]) => seeds.map((seed) => ({ seed, ...madeUp(seed, kindsOf) })));
+  const tried = { bot: 0, people: 0, elsewhere: 0, goesOn: 0, third: 0, inBusyTime: 0 };
+  /** With each answer that the person can give on this report after the earlier ones. */
+  const tryEach = (report, words, items) => {
+    const before = itemsOf(applyBotCorrections(report, words));
+    const counted = before.map((row) => VERDICTS.map((as) => countedAs(row, as)));
+    for (const last of items) for (const verdict of VERDICTS) {
+      const after = itemsOf(applyBotCorrections(report, [...words, { ...answer(report, last, verdict), at: day(words.length) }]));
+      for (const [place, row] of after.entries()) {
+        const isMine = isSameRow(row, last);
+        if (isMine && verdict === 'bot') continue;
+        const [[bots, people], [botsBefore, peopleBefore]] = [VERDICTS.map((as) => countedAs(row, as)), counted[place]];
+        for (const date of bots.keys()) {
+          const told = `${[...words.map((word) => `"${word.verdict}" about ${word.id}`), `"${verdict}" about ${last.id}`].join(', then ')}: ${row.id} on ${date} has`;
+          assert.ok(bots.get(date) <= botsBefore.get(date), `${told} ${bots.get(date)} bots and had ${botsBefore.get(date)}`);
+          // What is no bot any more counts as what Notice says about that row.
+          const [more, fewer] = [people.get(date) - peopleBefore.get(date), botsBefore.get(date) - bots.get(date)];
+          assert.ok(more >= 0 && (isMine || more <= fewer), `${told} ${people.get(date)} people and had ${peopleBefore.get(date)}`);
+        }
+      }
+      tried[verdict] += 1;
+      if (words.length > 1) tried.third += 1;
+    }
+    return before;
+  };
+  onEverySite(({ morningAfter, isLong }) => {
+    const reports = MORNINGS.map(morningAfter);
+    const said = (step, item, verdict) => ({ ...answer(reports[step], item, verdict), id: `@${step}:${item.id}`, at: day(0) });
+    for (const [index, then] of reports.entries()) for (const first of itemsOf(then)) for (const verdict of VERDICTS) {
+      const word = said(index, first, verdict);
+      for (const report of reports.slice(index + 1, index + 3)) {
+        const before = tryEach(report, [word], itemsOf(report));
+        if (before.some((row) => row.earlierAnswers)) tried.elsewhere += 1;
+        if (before.some((row) => row.verdict === 'unclear' && row.days.some(({ extra, unclear }) => extra > unclear && unclear > 0))) tried.inBusyTime += 1;
+        if (before.some((row) => isSameRow(row, first) && countedAs(row, verdict).get(row.days.at(-1).date) > 0 && row.days.at(-1).date > word.mark.to)) tried.goesOn += 1;
+      }
+      const [next, report] = reports.slice(index + 1);
+      if (!isLong || !report) continue;
+      for (const second of itemsOf(next).filter((item) => isRelated(item, first))) for (const again of VERDICTS) {
+        tryEach(report, [word, { ...said(index + 1, second, again), at: day(1) }], itemsOf(report).filter((item) => isRelated(item, first) || isRelated(item, second)));
+      }
+    }
+  }, [...sites.filter(({ seed }) => seed <= 30), ...following.slice(0, 30), ...made[0], ...made[1].map((site) => ({ ...site, isLong: true }))]);
+  for (const [what, times] of Object.entries(tried)) assert.ok(times > 0, `no answer was ${what}`);
 });

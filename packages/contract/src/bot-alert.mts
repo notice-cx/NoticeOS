@@ -114,9 +114,9 @@ export function planBotAlerts<Id>(
   const cleared = new Set(corrected.groups.filter((group) => group.corrected && group.verdict === 'people').map((group) => group.id));
   const newestFirst = [...corrections].sort((a, b) => (a.at ?? '').localeCompare(b.at ?? '')).reverse();
   const isListed = (id: string, facts: BotAlertFacts) => report.groups.some((group) => group.id === id && group.days.some((day) => isOn(facts, day.date)));
-  /** Whether a person called this group real people on the alert's days. An answer can
-   * be about another row than the one it was given for, so the report with the answers
-   * says it, and a newer answer there can call some of the visits a bot. When the report
+  /** Whether a person called this group real people on the alert's days. That answer can
+   * be one about another row, so the report with the answers says it, and an earlier one
+   * about this row can call some of the visits a bot. When the report
    * has none of the visits any more, the newest answer that was about them counts.
    * "Real people" goes on to later days, so the alert keeps that word while an earlier
    * such answer is there. */

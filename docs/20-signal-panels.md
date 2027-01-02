@@ -598,47 +598,71 @@ Windows and not on a Mac.
     `field: "key"` when that report has no such group or crowd, or the key has the
     code of another report or none.
   - Taking an answer back needs its `key` and no report.
-- **An answer belongs to kinds and days, and not to a row.** `kinds` of a group or
-  crowd lists what GA4 names in its visits, the largest first: a kind of device
-  (browser, system, screen and language), a source or, without one, a page. Each has
-  the `code` of its cleaned name and its visits on each day. A kind is listed when at
-  least one row has five of its visits (`LEAST_KIND_VISITS`), because one person can
-  make fewer. The visits of the others are only counted, in `unlisted`. Where these
-  can be of a kind that an answer names, "Bot" does not cover them. After "People",
-  four a day for each such kind are `unclear` in the row of a bot, because a row has no
-  more of a kind that is not listed. In other rows than its own this ends when none came
-  for more than five days. They cannot be of a kind when the ids of both rows name
-  another browser, system, screen or language, and those that stood beside the answered
-  row (`beside`, see below) are not meant. The codes of an answer are looked up in
-  every row of a later report, so it does not matter which row has the visits by then.
-  Of several answers about one kind and day the newest decides, by `updatedAt` of the
-  decision.
+- **An answer is about kinds and days.** "People" finds them in every row, and "Bot"
+  counts in its own row only. `kinds` of a group or crowd lists what GA4 names in its
+  visits, the largest first: a kind of device (browser, system, screen and language), a
+  source or, without one, a page. Each has the `code` of its cleaned name and its visits
+  on each day. A kind is listed when at least one row has five of its visits
+  (`LEAST_KIND_VISITS`), because one person can make fewer. The visits of the others are
+  only counted, in `unlisted`. Each answer is worked out by itself, from the report and
+  its own note.
+  - In a row the newest answer that reaches a visit decides it, by `updatedAt` of the
+    decision. Only visits that "Bot" decides without a code, and those that come to a
+    device in `GOES_ON` later, go to an older "People" first.
+  - Of two answers about one row, only the newest counts on a day that both saw, except
+    for a kind that only an older "People" had there.
   - "People" decides all visits of its kinds on the days that the person saw, also
     those that GA4 adds later. Of a busy page or day it decides in other rows at most
     as many as it showed.
-  - "Bot" decides on each day at most as many visits of a kind as the row showed, and
-    in all rows together at most as many as the row showed. Only a device in `GOES_ON`
-    (see "Later days") also gets, in its own row, the visits that GA4 adds to such a
-    day later, when no other answer is about them.
+  - "Bot" decides on each day at most as many visits of a kind as the row showed. In any
+    other row they count as Notice says, until a person answers about that row, or as
+    people where "People" has their kind. Only a device in `GOES_ON` (see "Later days")
+    also gets the visits that GA4 adds to such a day later, when no other answer is about
+    them.
   - A row that the person saw beside the answered one had other visits. Of each of its
-    kinds an answer gets only what came since. `beside` in the stored answer has the
-    number for each kind.
+    kinds "People" gets only what came since. `beside` in the stored answer has the
+    number for each kind. When its visits are in a row with another id
+    later, or in the answered row, nothing tells them apart. So "People" gets them too,
+    also those that "Bot" was about, and also on later days. Two rows had 100 and 60 visits
+    of one device. The person called the 100 people and the 60 a bot, and then all 160 are
+    in one row: all count as people. The reports would look the same if 60 of the people
+    had moved and the bot had taken their place.
+  - After "People", visits in `unlisted` can be of a kind that the answer names and that no
+    row lists any more. Four a day for each such kind are `unclear` in the row of a bot,
+    because a row has no more of a kind that is not listed. In other rows than its own
+    this ends when none came for more than five days. They cannot be of a kind when the
+    ids of both rows name another browser, system, screen or language, and those that
+    stood beside the answered row (`beside`) are not meant.
+  - Two "People" about busy pages or days can be about the same visits. So another row has
+    as many `people` as one answer vouches for: its own visits, and those of rows that stood
+    beside it (`beside`) and were called people too. The largest number counts, and in the
+    row of a bot the others are `unclear`. So two pages with 125 visits each, answered on
+    one report, are 250 `people` in one later row. In two later rows with 150 and 100
+    visits they are only 150, because each answer uses up its own number in the first row.
   - A row in which an answer decides only a part keeps Notice's verdict, and names the
-    answer in `earlierAnswers`. The days of the row have the decided visits in `people`
-    or `bots`. A bot with visits of people has at most the certainty `medium` and no
-    rule.
+    answer in `earlierAnswers`. There `visits` has all that the answer decides. Some of
+    them can be others than the person saw, so the page says that they count because of the
+    answer, and not what the person called them. The days of the row have the decided
+    visits in `people` or `bots`. A bot with visits of people has at most the
+    certainty `medium` and no rule.
 - **A second answer about the same row** is stored beside the first one when it is
-  given on a later report. It decides what the row has on that report. The first one
-  goes on deciding the visits that are in other rows by then, and it holds for the row
-  again when the second one is taken back. So no answer removes another one, except
-  an answer on the same report.
+  given on a later report. It decides what the row has on that report. A first "People"
+  goes on deciding the visits that are in other rows by then, and the first answer holds
+  for the row again when the second one is taken back. So no answer removes another one,
+  except an answer on the same report.
 - **No report says which device opened which page.** So when visits that a person
   called people are in no row of their kind any more, they can be in the row of a bot
   that is new or has more visits than on the page that the person saw (`near` in the
   stored answer). The missing ones are counted for each kind by itself. As many visits
   of that row are `unclear` and not a bot, until a person answers about it. `unsure` in
   `earlierAnswers` is their number. The same holds for visits without a name in the row
-  that the person answered about.
+  that the person answered about. Only what the row has more than before shows this. When
+  50 of the bot's own visits leave it and 100 confirmed readers come, 50 of these are
+  `unclear` and 50 count as a bot.
+- **People can leave a row and come back.** 38 visits were called people and 30 of them
+  left the row. The person then called the other 8 a bot. When all 38 are in the row
+  again, the newer "Bot" decides 8, and 30 are `unclear`, or a bot when Notice itself calls
+  the row one.
 - **Later days** are treated differently for the two answers:
   - "People" goes on when more come, when their browser is updated, and when the
     same kind of device is in another group within five days. It ends on days on
@@ -661,7 +685,8 @@ Windows and not on a Mac.
     answer about a crowd is found by its page, source or kind and its days. When one
     crowd becomes two, both follow the answer. When two answered crowds become one,
     each answer keeps its days, and the row follows the newest. `answeredAs` of a
-    group or crowd has the id of the answer that it follows.
+    group or crowd has the id of the answer that it follows, and `follows` is set when
+    that one was given about another row.
 - **What an answer leaves out.** Visits of a group that the answer does not cover are
   `unclear`, and those of a crowd stay where they were. `outdatedCorrection` has the
   first day with any and how many they are. A new answer covers them too, except for
@@ -677,12 +702,11 @@ Windows and not on a Mac.
   smallest kinds, and then the oldest days (`fitBotMark`). Each step makes the answer
   cover less. Of the kinds that have a code and no number, "People" decides all visits
   in the answered row and none in others. "Bot" does not decide them, because nobody
-  knows how many of each the person saw, except in a busy time and in the row of a
-  device in `GOES_ON`, where the number of the day counts. With only one such kind,
-  its number is what the other kinds and `rest` leave of `shown`, so it is found in
-  other rows too. `onlyHere` is the number of visits that the answer decides only in
-  its own row. "Bot" decides nothing when its note is missing or damaged, which
-  `check` in the note shows. "People" then still decides its row.
+  knows how many of each the person saw, except in the row of a device in `GOES_ON`,
+  where it decides every visit. With only one such kind, its number is what the other
+  kinds and `rest` leave of `shown`. `onlyHere` is the number of visits that "People"
+  decides only in its own row. "Bot" decides nothing when its note is missing or
+  damaged, which `check` in the note shows. "People" then still decides its row.
 - **Page addresses, browser names and sources** are written by visitors.
   `scripts/visitor-text.mts` cleans all of them in one place before they reach
   the report: no query, no email address, token or long number, nothing after a

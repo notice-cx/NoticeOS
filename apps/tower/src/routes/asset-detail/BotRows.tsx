@@ -261,7 +261,7 @@ export function GroupRow({ group, from, to, reportDays, visits, answering, actio
   const found = group.corrected?.from ?? group.verdict;
   const settled = group.corrected !== undefined;
   const elsewhere = onOtherDays(group, from, to);
-  const reply = { name: group.name, answering, settled, outdated: group.outdatedCorrection, onlyHere: group.onlyHere, elsewhere, whole: elsewhere ? { visits: group.visits, from: group.firstSeen } : undefined };
+  const reply = { name: group.name, answering, settled, follows: group.follows, outdated: group.outdatedCorrection, onlyHere: group.onlyHere, elsewhere, whole: elsewhere ? { visits: group.visits, from: group.firstSeen } : undefined };
   const isAsked = answering.answer !== undefined && (!settled || group.outdatedCorrection !== undefined);
   // Notice has said that a likely bot is one, so the row asks only for the
   // correction, and the evidence stands before the other answer. An unclear
@@ -340,8 +340,8 @@ export function CrowdRow({ crowd, answering }: { crowd: BotCrowd; answering: Ans
       }
     >
       {!answering.answer && !answering.given && !answering.earlier?.length ? null
-        : <Reply name={crowd.title} answering={answering} settled={settled} outdated={crowd.outdatedCorrection} onlyHere={crowd.onlyHere} leftAs=""
-            offer={found === "people" && answering.given !== "dismissed" && !answering.earlier?.some(({ verdict }) => verdict === "bot") ? ["marked"] : ["dismissed", "marked"]} />}
+        : <Reply name={crowd.title} answering={answering} settled={settled} follows={crowd.follows} outdated={crowd.outdatedCorrection} onlyHere={crowd.onlyHere} leftAs=""
+            offer={found === "people" && answering.given !== "dismissed" ? ["marked"] : ["dismissed", "marked"]} />}
     </Row>
   );
 }
