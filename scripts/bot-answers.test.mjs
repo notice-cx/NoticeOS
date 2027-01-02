@@ -405,11 +405,10 @@ const kindOf = ({ kind, id }) => (kind !== 'device' ? kind : ['unread', 'short-v
 const MORNINGS = [13, 14, 15, 17, 20, 21, 24, 27];
 const following = range(1, 50).map((seed) => ({ seed, ...madeUp(seed, kindsThatFollow) }));
 
-test('"a bot" never decides a visit that the row did not show, whatever row it is, unless ordinary readers do not have the device', () => {
+test('"a bot" stays in its own row, and never decides a visit that the row did not show, unless ordinary readers do not have the device', () => {
   const followed = [...sites.filter(({ seed }) => seed <= 50), ...following, ...range(1, 30).map((seed) => ({ seed, ...madeUp(seed, kindsOnOneComputer) }))];
   const tried = new Map();
   let renamed = 0;
-  let elsewhere = 0;
   onEverySite(({ morningAfter }) => {
     const reports = MORNINGS.map(morningAfter);
     for (const [index, then] of reports.entries()) for (const item of itemsOf(then).filter((one) => kindOf(one) !== 'odd')) {
@@ -422,17 +421,16 @@ test('"a bot" never decides a visit that the row did not show, whatever row it i
         const now = itemsOf(report).flatMap((one, place) => (isSameRow(one, item) ? [{ visits: visitsOf(one), kinds: namesOn(one), corrected: itemsOf(corrected)[place] }] : []));
         if (now.length > 1 || (now.length === 1 && !itemsOf(report).some(({ id }) => id === item.id))) renamed += 1;
         assert.equal(new Set(itemsOf(corrected).map(({ id }) => id)).size, itemsOf(corrected).length, 'two rows have one name');
+        const other = itemsOf(corrected).find((row) => !isSameRow(row, item) && (row.corrected || row.earlierAnswers || row.days.some((entry) => entry.bots)));
+        assert.equal(other?.id, undefined, `${ahead} days after "bot" about ${item.id}`);
         for (const [position, entry] of corrected.days.entries()) {
           const before = report.days[position];
           const called = (entry.bots ?? 0) - (before.bots ?? 0);
           const most = shown.get(entry.date) ?? 0;
           assert.ok(called <= most, `${ahead} days after "bot" about ${item.id}, ${called} visits of ${entry.date} became bots, and the row had shown ${most}`);
-          // What it did show stays decided, as far as the row still has it. The name of a
-          // card is a page, a source or a day, and a row has kinds of its own.
-          const left = item.title !== undefined ? Math.min(most, sum(now.map(({ visits }) => visits.get(entry.date) ?? 0)))
-            : sum([...(namesOn(item).get(entry.date) ?? [])].map(([code, visits]) => Math.min(visits, now[0]?.kinds.get(entry.date)?.get(code) ?? 0)));
+          // What it did show stays decided, as far as the row still has it.
+          const left = sum([...(namesOn(item).get(entry.date) ?? [])].map(([code, visits]) => Math.min(visits, sum(now.map(({ kinds }) => kinds.get(entry.date)?.get(code) ?? 0)))));
           assert.ok(called >= left, `${ahead} days after "bot" about ${item.id}, ${called} visits of ${entry.date} are bots, and the row still has ${left}`);
-          if (now.length > 0 && called > left) elsewhere += 1;
           assert.equal(sum(PLACES.map((place) => entry[place] ?? 0)), entry.visits);
           if (called > 0 && ahead > 0) tried.set(kindOf(item), (tried.get(kindOf(item)) ?? 0) + 1);
         }
@@ -448,7 +446,6 @@ test('"a bot" never decides a visit that the row did not show, whatever row it i
   }, followed);
   for (const kind of ['campaign', 'page-crawl', 'page', 'source', 'busy-days', 'unread', 'short-version', 'old-version', 'no-pages']) assert.ok(tried.get(kind) > 0, `no ${kind} was followed`);
   assert.ok(renamed > 0, 'no busy time got another name');
-  assert.ok(elsewhere > 0, 'no visit was found in another row');
 });
 
 test('visits that a person called real people are never a bot later, whatever row they are in', () => {

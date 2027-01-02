@@ -28,9 +28,9 @@ const ANSWER = {
 /** All visits of a row and their first day, when the row shows only some. */
 interface Whole { visits: number; from: string }
 
-/** What the person said before about some of the visits. An answer stays with its kind
- * of device, source or page in any row. No report says which device opened which page,
- * so visits that can be confirmed readers are only named, and the row asks about them. */
+/** What the person said before about some of the visits: "real people" about any row, and
+ * "a bot" about other days of this one. No report says which device opened which page, so
+ * visits that can be confirmed readers are only named, and the row asks about them. */
 function Earlier({ earlier, id, asks, whole }: { earlier: NonNullable<Answering["earlier"]>; id: string; asks: boolean; whole?: Whole }) {
   const all = whole ? `Of its ${countVisits(whole.visits)} since ${formatSeriesDate(whole.from)}, ` : "";
   const daysOf = (answers: typeof earlier) => {
@@ -52,16 +52,11 @@ function Earlier({ earlier, id, asks, whole }: { earlier: NonNullable<Answering[
   );
 }
 
-/** What one press takes back when the row has no answer of its own: every earlier one
- * that decides some of its visits, in all rows. */
+/** What one press takes back when the row has no answer of its own: every "real people"
+ * about another row that decides some of its visits, in all rows. */
 function TakesBack({ earlier, id }: { earlier: NonNullable<Answering["earlier"]>; id: string }) {
-  const said = (["marked", "dismissed"] as const).flatMap((decision) => {
-    const answers = earlier.filter(({ verdict }) => verdict === (decision === "marked" ? "bot" : "people"));
-    const days = [...new Set(answers.flatMap(({ on }) => on ?? []))].sort().map((day) => formatSeriesDate(day));
-    const when = [answers.length > 1 && `${answers.length} times`, days.length > 0 && `on ${listed(days)}`].filter(Boolean).join(", ");
-    return answers.length > 0 ? [`“${ANSWER[decision].ask}”${when && ` (${when})`}`] : [];
-  });
-  return <span id={id} className="text-xs text-muted-foreground" data-bot-takes-back="">Undo takes back {listed(said)}, here and in every other row.</span>;
+  const days = [...new Set(earlier.flatMap(({ on }) => on ?? []))].sort().map((day) => formatSeriesDate(day));
+  return <span id={id} className="text-xs text-muted-foreground" data-bot-takes-back="">Undo takes back “{ANSWER.dismissed.ask}” ({earlier.length} times{days.length > 0 ? `, on ${listed(days)}` : ""}), here and in every other row.</span>;
 }
 
 /** The two answers, or the one that was given with the way back. An answer
@@ -76,7 +71,7 @@ export function Reply({ name, answering, settled, outdated, onlyHere, leftAs = "
   settled: boolean;
   /** The visits that the answer does not cover. */
   outdated?: OutdatedCorrection;
-  /** The visits that the answer covers in this row only. */
+  /** The visits that "real people" covers in this row only. */
   onlyHere?: number;
   /** Where those count. */
   leftAs?: string;

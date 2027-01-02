@@ -341,7 +341,7 @@ export function CrowdRow({ crowd, answering }: { crowd: BotCrowd; answering: Ans
     >
       {!answering.answer && !answering.given && !answering.earlier?.length ? null
         : <Reply name={crowd.title} answering={answering} settled={settled} outdated={crowd.outdatedCorrection} onlyHere={crowd.onlyHere} leftAs=""
-            offer={found === "people" && answering.given !== "dismissed" && !answering.earlier?.some(({ verdict }) => verdict === "bot") ? ["marked"] : ["dismissed", "marked"]} />}
+            offer={found === "people" && answering.given !== "dismissed" ? ["marked"] : ["dismissed", "marked"]} />}
     </Row>
   );
 }

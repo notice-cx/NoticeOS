@@ -349,27 +349,24 @@ test('the alert is only about the other systems when Notice joins one that a per
   assert.match(words(late.alerts[0]).headline, /^Real people/);
 });
 
-test('the alert and the finding about direct visits keep the part of a row of real people that a newer answer calls a bot', () => {
-  // The visits with Linux come to the row of the other three systems after the answer about it.
-  const site = (...views) => morning(13, { devices: [12, 13].flatMap((index) => views.flatMap((view) => phoneView(index, ...view))) });
-  const [three, linux] = [[['Windows', 'iOS', 'Android']], [['Linux'], 100]];
-  const [now, before, then] = [site(three, linux), site(three), site(linux)];
+test('the alert and the finding about direct visits keep the days of a row of real people that an earlier answer calls a bot', () => {
+  const site = (...indexes) => morning(13, { devices: indexes.flatMap((index) => phoneView(index, ['Windows', 'iOS', 'Android', 'Linux'])) });
+  const [now, first, second] = [site(12, 13), site(12), site(13)];
   const answer = (found, verdict, index) => ({ id: found.groups[0].id, verdict, mark: botMark(found, found.groups[0].id, verdict), at: `${day(index)}T08:00:00Z` });
-  const [row] = now.groups;
-  assert.ok(now.groups.length === 1 && before.groups[0].id === row.id && then.groups[0].id !== row.id);
-  const both = [answer(before, 'people', 14), answer(then, 'bot', 15)];
+  assert.ok([now, first, second].every(({ groups }) => groups.length === 1 && groups[0].id === now.groups[0].id));
+  const both = [answer(second, 'bot', 14), answer(first, 'people', 15)];
   const box = inbox();
   box.read(now, 13);
-  assert.equal(box.alerts[0].facts.bots, 1680);
+  assert.equal(box.alerts[0].facts.bots, 1440);
   box.read(now, 13, both);
-  assert.deepEqual([box.events, box.alerts[0].facts.bots, box.alerts[0].facts.people], [['raise 13'], 600, false]);
+  assert.deepEqual([box.events, box.alerts[0].facts.bots, box.alerts[0].facts.people], [['raise 13'], 720, false]);
   assert.match(words(box.alerts[0]).headline, /^A bot made/);
   const corrected = applyBotCorrections(now, both);
-  assert.deepEqual([corrected.groups[0].verdict, summarizeBotReport(corrected, day(12), day(13)).bots], ['people', 600]);
+  assert.deepEqual([corrected.groups[0].verdict, summarizeBotReport(corrected, day(12), day(13)).bots], ['people', 720]);
   // All visits of this report were Direct.
-  assert.deepEqual([directVisitReading(corrected).bots, directVisitReading(corrected).botDays], [600, [day(12), day(13)]]);
-  // Visits that the person called real people in this very row stay people there.
-  box.read(now, 13, [answer(now, 'people', 14), both[1]]);
+  assert.deepEqual([directVisitReading(corrected).bots, directVisitReading(corrected).botDays], [720, [day(13)]]);
+  // Once the person calls both days real people, nothing of the row is a bot.
+  box.read(now, 13, [both[0], answer(now, 'people', 16)]);
   assert.deepEqual([box.events.at(-1), box.alerts[0].facts.people], ['close 13', true]);
 });
 
