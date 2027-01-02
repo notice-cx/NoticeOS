@@ -69,7 +69,7 @@ function TakesBack({ earlier, id }: { earlier: NonNullable<Answering["earlier"]>
  * something else: then the person is asked again, about some of the visits or
  * about all of them. Those can lie between days that the answer covers, or on one
  * of them, so the sentences do not call them later visits. */
-export function Reply({ name, answering, settled, follows = false, outdated, onlyHere, leftAs = ", so they count as unclear", elsewhere, whole, offer, question, quiet = false }: {
+export function Reply({ name, answering, settled, follows = false, outdated, onlyHere, joined, leftAs = ", so they count as unclear", elsewhere, whole, offer, question, quiet = false }: {
   name: string;
   answering: Answering;
   /** The detection's report follows the answer. */
@@ -80,6 +80,8 @@ export function Reply({ name, answering, settled, follows = false, outdated, onl
   outdated?: OutdatedCorrection;
   /** The visits that "real people" covers in this row only. */
   onlyHere?: number;
+  /** The visits that this row has got since then on the days that the person saw. */
+  joined?: number;
   /** Where those count. */
   leftAs?: string;
   /** What an answer decides beside the visits that the row shows. */
@@ -107,13 +109,14 @@ export function Reply({ name, answering, settled, follows = false, outdated, onl
   const undo = <Button type="button" variant="outline" size="sm" aria-label={isSeveral ? `Undo ${earlier.length} answers about ${name}` : `Undo the ${given ? "" : "earlier "}answer about ${name}`}
     aria-describedby={given ? said : isSeveral ? `${before} ${back}` : before} onClick={press(null)}><Undo2 aria-hidden />{isSeveral ? `Undo ${earlier.length} answers` : "Undo"}</Button>;
   const told = earlier.length > 0 ? <Earlier id={before} earlier={earlier} asks={given === null && answer !== undefined} whole={whole} /> : null;
+  const isMore = joined ? ` On the days that you saw, this row now has ${formatInt(joined)} more visits than then. They count as people too, because Notice cannot tell them apart.` : "";
   const isHere = onlyHere ? ` If ${formatInt(onlyHere)} of these visits come into another row later, it does not cover them there: the saved answer does not have a number for every kind of device, source and page in this row.` : "";
   const marked = given ? <><strong className="font-semibold text-foreground">{follows ? "Counted as real people" : ANSWER[given].said}</strong>{follows ? ", as in your answer about another row" : ""}{on ? ` on ${formatSeriesDate(on)}` : ""}.</> : null;
   if (given && settled && !outdated) {
     return (
       <>
         <p role="status" className="m-0 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-secondary-foreground" data-bot-answer="" data-bot-answered={given}>
-          <span id={said}>{marked} The numbers on this page follow this answer.{isHere}</span>
+          <span id={said}>{marked} The numbers on this page follow this answer.{isMore}{isHere}</span>
           {answer ? undo : null}
         </p>
         {told}
@@ -129,8 +132,8 @@ export function Reply({ name, answering, settled, follows = false, outdated, onl
     <p id={said} className="m-0 w-full max-w-prose text-sm leading-relaxed text-secondary-foreground" data-bot-answer-outdated="">
       {marked} {!settled || !uncovered ? `It does not cover these visits: ${why}, so Notice shows its own answer again.`
         : noRoom > 0 && !isFull
-          ? `${uncovered}${leftAs}. A saved answer has no room for ${formatInt(noRoom)} of them. The rest can be others than the visits you saw${answer ? ", and a new answer covers those" : ""}.${isHere}`
-          : `${uncovered}: ${why}${leftAs}.${answer && !isFull ? " A new answer covers them too." : ""}${isHere}`}
+          ? `${uncovered}${leftAs}. A saved answer has no room for ${formatInt(noRoom)} of them. The rest can be others than the visits you saw${answer ? ", and a new answer covers those" : ""}.${isMore}${isHere}`
+          : `${uncovered}: ${why}${leftAs}.${answer && !isFull ? " A new answer covers them too." : ""}${isMore}${isHere}`}
     </p>
   ) : null;
   if (!answer) return <>{left}{told}</>;

@@ -211,6 +211,9 @@ export interface BotGroup {
   earlierAnswers?: BotEarlierAnswer[];
   /** As many visits as the "real people" that is used here decides in this row only. */
   onlyHere?: number;
+  /** So many more visits than the person saw the row has now on the same days. They are
+   * people too, because nothing tells them apart. Absent when few or none. */
+  joined?: number;
 }
 
 /** A busy day, page or source that could be mistaken for a bot. It has only the
@@ -256,6 +259,7 @@ export interface BotCrowd {
   outdatedCorrection?: OutdatedCorrection;
   earlierAnswers?: BotEarlierAnswer[];
   onlyHere?: number;
+  joined?: number;
 }
 
 /** One day. Null is unknown, and never zero. */
@@ -886,7 +890,8 @@ function daysOfKind({ row, on }: Place, code: string): LookDay[] {
 const isReplaced = (answer: Answer, { about }: Place, date: string, code: string | null): boolean => about.some((other, index) => {
   const [{ mark }, { mark: seen }] = [answer, other];
   if (other === answer) return false;
-  if (index > about.indexOf(answer)) return mark !== null && seen !== null && seen.from > mark.to && date >= seen.from;
+  // One that says the same decides only its own days.
+  if (index > about.indexOf(answer)) return mark !== null && seen !== null && seen.from > mark.to && date >= seen.from && (other.verdict !== answer.verdict || date <= seen.to);
   if (mark && !sees(mark, date)) return other.verdict !== answer.verdict && (!seen || (date > mark.to ? seen.to >= mark.to : seen.from <= mark.from));
   return sees(seen, date) && !(answer.verdict === 'people' && mark && seen?.kinds && kindOn(mark, code, date) > 0 && kindOn(seen, code, date) === 0);
 });
@@ -1095,7 +1100,7 @@ interface Word {
   /** Visits that can be real people's, in a row that Notice calls a bot. */
   heldOn: (date: string) => number;
   isTouched: boolean;
-  more: Pick<BotGroup, 'outdatedCorrection' | 'earlierAnswers' | 'onlyHere' | 'answeredAs' | 'follows'>;
+  more: Pick<BotGroup, 'outdatedCorrection' | 'earlierAnswers' | 'onlyHere' | 'answeredAs' | 'follows' | 'joined'>;
 }
 
 /** As many of the visits of these days as no answer decides and a new one would leave
@@ -1150,6 +1155,8 @@ function wordOn(place: Place, answers: readonly Answer[], report: BotReport, pla
   // answer that somebody gives now.
   const noRoom = isTold ? withoutRoom(place, own.verdict, open.map(({ date }) => date), report) : 0;
   const onlyHere = mark && own?.verdict === 'people' ? (mark.unnamed ?? 0) + sum((mark.shown ?? []).map((_, back) => kindsOn(mark, unnumbered, dayBefore(mark.to, back)))) : 0;
+  const joined = word && word === own && own.verdict === 'people' && mark?.shown
+    ? sum([...on].filter(([date]) => sees(mark, date)).map(([date]) => Math.max(0, sum(taken.filter((share) => share.answer === own && share.date === date).map(({ visits }) => visits)) - shownOn(mark, date)))) : 0;
   const unsure = new Map<Answer, number>();
   for (const date of on.keys()) {
     let left = unclearOn(date);
@@ -1176,6 +1183,7 @@ function wordOn(place: Place, answers: readonly Answer[], report: BotReport, pla
       ...(isTold ? { outdatedCorrection: { verdict: own.verdict, from: first.date, visits, ...(noRoom > 0 ? { noRoom } : {}) } } : {}),
       ...(earlier.length > 0 ? { earlierAnswers: earlier } : {}),
       ...(word && word === own && onlyHere >= LATER.askAgain ? { onlyHere } : {}),
+      ...(joined >= LATER.askAgain ? { joined } : {}),
     },
   };
 }

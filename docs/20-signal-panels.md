@@ -621,8 +621,10 @@ Windows and not on a Mac.
     them.
   - A row that the person saw beside the answered one had other visits. Of each of its
     kinds "People" gets only what came since. `beside` in the stored answer has the
-    number for each kind. When both become one row, nobody can tell which visits
-    are whose, so "People" gets all of the kind there, also those that "Bot" was about.
+    number for each kind. When its visits are in a row with another id
+    later, or in the answered row, nothing tells them apart. So "People" gets them too,
+    also those that "Bot" was about. `joined` of the answered row is how many more visits
+    it has on the days that the person saw, from twenty.
   - After "People", visits in `unlisted` can be of a kind that the answer names and that no
     row lists any more. Four a day for each such kind are `unclear` in the row of a bot,
     because a row has no more of a kind that is not listed. In other rows than its own

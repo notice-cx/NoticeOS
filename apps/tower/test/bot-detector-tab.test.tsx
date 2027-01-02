@@ -860,6 +860,12 @@ describe("an answer about visits that are in another row now", () => {
       "You called 40 of these visits real people on Jul 4, and they count as people. So do 330 others that Notice cannot tell apart from them.");
   });
 
+  it("says how many visits the row has got since the person answered", () => {
+    const shown = unclear.days.map(({ visits }) => visits - 10);
+    open(detail(site, { decisions: [stored({ id: unclear.id, at: SOUP.at }, "dismissed", 0, { from: unclear.firstSeen, to: unclear.lastSeen, shown, kinds: unclear.kinds!.slice(0, 1).map(({ code }) => ({ code })) })] }));
+    expect(row(unclear.name)).toHaveTextContent(new RegExp(`The numbers on this page follow this answer\\. On the days that you saw, this row now has ${shown.length * 10} more visits than then\\. They count as people too, because Notice cannot tell them apart\\.`));
+  });
+
   it("names an earlier answer about other days of the same busy time", () => {
     const [monday, ...others] = crowd.days;
     const bot = stored({ id: crowd.id, at: SOUP.at }, "marked", monday!.extra, { from: monday!.date, to: monday!.date });

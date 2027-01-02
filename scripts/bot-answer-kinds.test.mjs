@@ -552,6 +552,11 @@ test('when two rows of one kind become one, no confirmed visit is lost there, wh
       // The row does not say that the person called more than 100 of them people.
       assert.deepEqual(now.row(MANY).earlierAnswers.map(({ visits: all, unseen = 0 }) => [all, all - unseen]), [[visits, Math.min(visits, 100)]]);
     }
+    // The confirmed row says what it has got since then, unless it is little.
+    assert.deepEqual([160, 110].map((visits) => decide(reportOf({ [known]: { k: visits } }), ...give(['people', 'bot'], order)).row(known).joined), [60, undefined]);
+    // The other row alone can get a new name. Its visits are people too, and the row does not say that the person called them so.
+    const renamed = decide(reportOf({ [known]: { k: 100 }, [MANY]: { k: 60, l: 30, verdict } }), ...give(['people', 'bot'], order));
+    assert.deepEqual([renamed.days[0][2], renamed.row(known).joined, renamed.row(MANY).earlierAnswers.map(({ visits, unseen }) => [visits, unseen])], [160, undefined, [[60, 60]]]);
     // An answer about the joined row decides all of it.
     const joined = reportOf({ [MANY]: { k: 160 } });
     assert.deepEqual(['bot', 'people'].map((last) => decide(joined, ...give(['people', 'bot'], order), said(joined, MANY, last, 3)).days), [[[160, 0, 0]], [[0, 0, 160]]]);
@@ -622,6 +627,16 @@ test('a newer "real people" that cannot be read stops an older "a bot" in its ro
   assert.deepEqual(oneByOne(row, bot(1), damaged(people(2))), [[[100, 0, 0]], [[0, 0, 100]]]);
   // Nobody knows what the person saw then. So the visits are neither.
   assert.deepEqual(oneByOne(row, people(1), damaged(bot(2))), [[[0, 0, 100]], [[0, 100, 0]]]);
+});
+
+test('an older "real people" about later days does not end a newer one, and an older "a bot" does', () => {
+  // The second answer comes from a page that was still open from the day before.
+  const row = (engaged, days) => reportOf({ [MANY]: { k: days.map(() => 100), engaged: { k: engaged } } }, days);
+  const now = row([0, 0, 0], [20, 21, 22]);
+  const newer = early(row([0], [20]), MANY, 'people', 2);
+  const older = (verdict) => early(row([100], [21]), MANY, verdict, 1);
+  assert.deepEqual([[newer], [newer, older('people')], [newer, older('bot')]].map((words) => decide(now, ...words).days.map(([bots, , people]) => [bots, people])),
+    [[[0, 100], [0, 100], [0, 100]], [[0, 100], [0, 100], [0, 100]], [[0, 100], [100, 0], [0, 0]]]);
 });
 
 test('"real people" said again after "a bot" about another row keeps its people from being a bot there', () => {
