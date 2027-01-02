@@ -798,13 +798,14 @@ function stoodOn(answer: Answer, mark: BotMark, name: string, code: string, date
   return !beside ? 0 : daysFrom(date, mark.to) < beside.shown.length ? onDay(beside.shown, mark, date) : Infinity;
 }
 
-/** Whether a newer answer about another row is about none of the visits of a kind in this
- * one: the person saw them there too. Of a kind without a number nobody knows, and then
- * the answer is about its own row only. */
-function isBeside(newer: Answer, name: string, code: string, date: string): boolean {
+/** Whether a newer answer is about none of the visits of a kind in a row that it was not
+ * given about: the person saw them there too. Two busy times of one page or source are on
+ * different days. Of a kind without a number nobody knows, and then the answer is about
+ * its own row only. */
+function isBeside(newer: Answer, { row, name }: Place, code: string, date: string): boolean {
   const { mark } = newer;
-  if (!mark || newer.name === name) return false;
-  return unnumberedIn(mark).includes(code) || (date > mark.to ? besideOf(newer, name, code) !== undefined : stoodOn(newer, mark, name, code, date) > 0);
+  if (!mark || isOwn(newer, row)) return false;
+  return newer.name === name || unnumberedIn(mark).includes(code) || (date > mark.to ? besideOf(newer, name, code) !== undefined : stoodOn(newer, mark, name, code, date) > 0);
 }
 
 /** How many visits of a kind an answer and a newer one can both be about. None of them
@@ -945,18 +946,19 @@ function lay({ answer, mark, newer, own, others, older, begins, named }: Laid & 
   /** Whether a row can have visits of an answer's kind without saying so, because no row
    * has enough of it to be listed. */
   const canHide = (other: Answer, { row, name: place }: Place) => row.unlisted !== undefined && canShare(other.name, place) && unlistedOf(other).length > 0;
-  /** Whether a newer answer that says the other thing can be about such visits. */
-  const isContested = (place: Place, date: string) => newer.some((other) => other.verdict !== verdict && canHide(other, place) &&
-    (!isSeen(date) || (other.mark !== null && date >= other.mark.from && date <= other.mark.to)));
+  /** The newer answers that say the other thing and can be about a day. They saw it, or
+   * neither of the two did. Then this one goes on to that day only when the newer one is
+   * about days on the other side of it. */
+  const against = (date: string) => newer.filter(({ verdict: said, mark: seen }) => said !== verdict && (!seen ||
+    (date > mark.to ? seen.to >= mark.to : date < mark.from ? seen.from <= mark.from : date >= seen.from && date <= seen.to)));
+  /** Whether one of them can be about such visits. */
+  const isContested = (place: Place, date: string) => against(date).some((other) => canHide(other, place));
   /** Whether a newer answer says the other thing about these visits of a row. Then this
-   * one does not come back for what that leaves out, and it does not go on to days that
-   * nobody saw. */
-  const isOver = (code: string | null, date: string, place: Place) => newer.some((other) => {
-    if (other.verdict === verdict) return false;
-    const isIn = other.mark !== null && date >= other.mark.from && date <= other.mark.to;
-    if (other.name === name && own.includes(place) && (!other.mark || !isSeen(date) || isIn)) return true;
-    if (code === null || !codesOf(other).includes(code) || isBeside(other, place.name, code, date)) return false;
-    return isSeen(date) ? isIn && (!isPeople || inBoth(answer, other, code, date) > 0) : !besideOf(answer, other.name, code) && !besideOf(other, name, code);
+   * one does not come back for what that leaves out. */
+  const isOver = (code: string | null, date: string, place: Place) => against(date).some((other) => {
+    if (own.includes(place) && isOwn(other, place.row)) return true;
+    if (code === null || !codesOf(other).includes(code) || isBeside(other, place, code, date)) return false;
+    return isSeen(date) ? !isPeople || inBoth(answer, other, code, date) > 0 : !besideOf(answer, other.name, code) && !besideOf(other, name, code);
   });
   /** Whether the person said the other thing about the same page, source or day when it
    * was busy again later. Then this answer does not go on to that day. */

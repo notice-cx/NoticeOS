@@ -128,6 +128,20 @@ const kindsOnOneScreen = ({ between, pick, chance }) => ({
   },
 });
 
+/** Something that comes on one day and again some days later, for two to four days: the
+ * same each time, or two different things. */
+const kindsThatComeTwice = (random, busy) => ({
+  twice: () => {
+    const { between, pick, chance } = random;
+    const names = ['sharedLink', 'ad', 'mail', 'schoolDay', 'unknown'];
+    const one = kinds(random, busy)[pick(names)]();
+    const [first, second, length, size] = [between(9, 12), between(15, 20), between(2, 4), between(busy, busy * 2 + 200)];
+    const isLater = (index) => index >= second && index < second + length;
+    if (chance(0.5)) return { ...one, on: (index) => (index === first || isLater(index) ? size : 0) };
+    return [{ ...one, on: (index) => (index === first ? size : 0) }, { ...kinds(random, busy)[pick(names)](), on: (index) => (isLater(index) ? size : 0) }];
+  },
+});
+
 /** The reports of a made-up site, how many of its usual readers came on a day, and
  * the visits of its named streams. */
 function madeUp(seed, kindsOf = kinds) {
@@ -521,16 +535,17 @@ const countedAs = (row, verdict) => new Map(row.days.map(({ date, visits, extra,
   [date, (verdict === 'bot' ? bots : people) + (row.verdict === verdict ? (visits ?? extra) - unclear - notChecked - people - bots : 0)]));
 
 test('a second answer adds no bot to another row, and leaves the confirmed people there', () => {
-  // On the last of these sites a wrong rule showed.
-  const oneScreen = [...range(1, 14), 20, 22, 45, 48, 54, 59].map((seed) => ({ seed, ...madeUp(seed, kindsOnOneScreen) }));
-  const tried = { bot: 0, people: 0 };
+  // On the last ones of each kind of site a wrong rule showed.
+  const more = [[kindsOnOneScreen, [...range(1, 14), 20, 22, 45, 48, 54, 59]], [kindsThatComeTwice, [...range(1, 9), 10, 14, 22, 23, 26, 38]]]
+    .flatMap(([kindsOf, seeds]) => seeds.map((seed) => ({ seed, ...madeUp(seed, kindsOf) })));
+  const tried = { bot: 0, people: 0, elsewhere: 0, goesOn: 0 };
   onEverySite(({ morningAfter }) => {
     const reports = MORNINGS.map(morningAfter);
-    for (const [index, then] of reports.entries()) for (const report of reports.slice(index + 1)) for (const first of itemsOf(then)) for (const verdict of VERDICTS) {
+    for (const [index, then] of reports.entries()) for (const report of reports.slice(index + 1, index + 3)) for (const first of itemsOf(then)) for (const verdict of VERDICTS) {
       const word = { ...answer(then, first, verdict), id: `@before:${first.id}`, at: day(0) };
       const before = itemsOf(applyBotCorrections(report, [word]));
-      // Only where the first answer decides visits that are in another row now.
-      if (!before.some((row) => row.earlierAnswers)) continue;
+      if (before.some((row) => row.earlierAnswers)) tried.elsewhere += 1;
+      if (before.some((row) => isSameRow(row, first) && countedAs(row, verdict).get(row.days.at(-1).date) > 0 && row.days.at(-1).date > word.mark.to)) tried.goesOn += 1;
       for (const second of itemsOf(report)) for (const last of VERDICTS) {
         const after = itemsOf(applyBotCorrections(report, [word, { ...answer(report, second, last), at: day(1) }]));
         for (const [place, row] of after.entries()) {
@@ -546,6 +561,6 @@ test('a second answer adds no bot to another row, and leaves the confirmed peopl
         tried[last] += 1;
       }
     }
-  }, [...sites.filter(({ seed }) => seed <= 30), ...following.slice(0, 30), ...oneScreen]);
-  for (const [verdict, times] of Object.entries(tried)) assert.ok(times > 0, `no second answer was ${verdict}`);
+  }, [...sites.filter(({ seed }) => seed <= 30), ...following.slice(0, 30), ...more]);
+  for (const [what, times] of Object.entries(tried)) assert.ok(times > 0, `no answer was ${what}`);
 });

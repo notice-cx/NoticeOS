@@ -534,3 +534,35 @@ test('a newer answer leaves an older one no more visits in another row, and conf
   const gone = reportOf({ [MANY]: { l: 50, m: 80 }, 'device:z': { '': 250, verdict: 'bot' } });
   assert.deepEqual([[readers], [readers, { ...said(gone, MANY, 'people', 2), id: `@later:${MANY}` }]].map((words) => decide(gone, ...words).days), [[[150, 180, 50]], [[150, 100, 130]]]);
 });
+
+/** [bots, unclear, people] of each day after "real people" about one of two busy times,
+ * and then after "a bot" about the other one too. The first answer's busy time has gone on
+ * for a day since then. */
+function twoTimes(name, kinds, isLater) {
+  const [first, second] = [10, 15].map((date) => `${name}:${day(date)}`);
+  const at = (more) => (isLater ? [[100, 0, 0], [0, 80, more]] : [[80, more, 0], [0, 0, 100]]);
+  const site = (more, days) => reportOf({ [first]: { [kinds[0]]: at(more)[0] }, [second]: { [kinds[1]]: at(more)[1] } }, days);
+  const days = isLater ? [10, 15, 16] : [10, 11, 15];
+  const [people, now] = [said(site(0, days), isLater ? second : first, 'people', 1), site(90, days)];
+  return [[people], [people, said(now, isLater ? first : second, 'bot', 2)]].map((words) => decide(now, ...words).days);
+}
+const STAY = [[0, 0, 80], [0, 0, 90]];
+const LATER = [[[0, 100, 0], ...STAY], [[100, 0, 0], ...STAY]];
+const EARLIER = [[...STAY, [0, 100, 0]], [...STAY, [100, 0, 0]]];
+
+test('an answer about one busy day takes nothing from a busy time on other days', () => {
+  for (const kinds of ['ab', 'aa']) assert.deepEqual([true, false].map((isLater) => twoTimes('busy', kinds, isLater)), [LATER, EARLIER]);
+});
+
+test('an answer about one busy time of a page or a source takes nothing from another one of the same', () => {
+  for (const [name, kind] of [['page:/soup', '/soup'], ['source:a', 'a']]) assert.deepEqual([true, false].map((isLater) => twoTimes(name, [kind, kind], isLater)), [LATER, EARLIER]);
+});
+
+test('two busy times with different answers that become one keep their own days, and a day between them has no answer', () => {
+  const busy = (first, kinds, days) => reportOf({ [`busy:${day(first)}`]: kinds }, days);
+  const [early, late] = [10, 15].map((date) => (verdict, at) => said(busy(date, { a: 100 }, [date]), `busy:${day(date)}`, verdict, at));
+  const joined = busy(10, { a: [100, 100, 100, 100] }, [10, 12, 15, 16]);
+  // "Real people" goes on away from the other answer, and not past it.
+  assert.deepEqual(decide(joined, late('people', 1), early('bot', 2)).days, [[100, 0, 0], [0, 100, 0], [0, 0, 100], [0, 0, 100]]);
+  assert.deepEqual(decide(joined, early('people', 1), late('bot', 2)).days, [[0, 0, 100], [0, 100, 0], [100, 0, 0], [0, 100, 0]]);
+});
